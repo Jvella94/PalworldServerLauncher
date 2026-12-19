@@ -47,4 +47,28 @@ public class GameSettingsCatalogTests
             .ToList();
         Assert.True(badEnums.Count == 0, $"Enum settings without options: {string.Join(", ", badEnums)}");
     }
+
+    [Fact]
+    public void Every_setting_has_a_description()
+    {
+        var missing = GameSettingsCatalog.All
+            .Where(setting => string.IsNullOrWhiteSpace(setting.Description))
+            .Select(setting => setting.Key)
+            .ToList();
+        Assert.True(missing.Count == 0, $"Settings without descriptions: {string.Join(", ", missing)}");
+    }
+
+    [Fact]
+    public void Documented_numeric_ranges_match_official_values()
+    {
+        var fishing = GameSettingsCatalog.All.Single(setting => setting.Key == "FishingDifficultyRate");
+        Assert.Equal(0.1, fishing.Min);
+        Assert.Equal(1.0, fishing.Max);
+        Assert.Equal(1, fishing.Precision);
+
+        var cull = GameSettingsCatalog.All.Single(setting => setting.Key == "ServerReplicatePawnCullDistance");
+        Assert.Equal(5000, cull.Min);
+        Assert.Equal(15000, cull.Max);
+        Assert.Equal(0, cull.Precision);
+    }
 }

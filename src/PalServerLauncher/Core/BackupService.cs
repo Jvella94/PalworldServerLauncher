@@ -39,6 +39,7 @@ public sealed class BackupService
     /// <summary>Where backup archives are written: the custom <see cref="LauncherConfig.BackupFolder"/> when set,
     /// otherwise the default <c>&lt;ServerRoot&gt;\backups</c>.</summary>
     private string BackupsDir => ResolveBackupsDir(_config.ServerRoot, _config.BackupFolder);
+    public string BackupDirectory => BackupsDir;
 
     /// <summary>Resolve the backup folder from the server root and the (possibly empty) custom override. A blank
     /// override falls back to <c>&lt;serverRoot&gt;\backups</c>. Pure so it's unit-tested directly.</summary>
@@ -70,6 +71,133 @@ public sealed class BackupService
         {
             error = Strings.BackupLoc_ErrorInvalid;
             return false;
+        }
+    }
+
+    public sealed record BackupInfo(string Path, string FileName, DateTime CreatedUtc, long SizeBytes, int SaveEntryCount, bool HasPalWorldSettings, bool HasGameUserSettings);
+
+    /// <summary>List complete archives in this launcher's backup folder, newest first.</summary>
+    public IReadOnlyList<BackupInfo> ListBackups()
+    {
+        if (!Directory.Exists(BackupsDir))
+            return Array.Empty<BackupInfo>();
+        var result = new List<BackupInfo>();
+        foreach (var path in Directory.EnumerateFiles(BackupsDir, "*.zip"))
+        {
+            try
+            {
+                using var zip = ZipFile.OpenRead(path);
+                var entries = zip.Entries;
+                result.Add(new BackupInfo(
+                    path,
+                    Path.GetFileName(path),
+                    File.GetLastWriteTimeUtc(path),
+                    new FileInfo(path).Length,
+                    entries.Count(entry => entry.FullName.StartsWith("SaveGames/", StringComparison.OrdinalIgnoreCase)),
+                    entries.Any(entry => entry.FullName.Equals("Config/WindowsServer/PalWorldSettings.ini", StringComparison.OrdinalIgnoreCase)),
+                    entries.Any(entry => entry.FullName.Equals("Config/WindowsServer/GameUserSettings.ini", StringComparison.OrdinalIgnoreCase))));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                _logger.Info($"Skipping unreadable backup archive: {Path.GetFileName(path)} ({ex.Message})");
+            }
+        }
+        return result.OrderByDescending(info => info.CreatedUtc).ToList();
+    }
+
+    /// <summary>
+    /// Restore a complete launcher backup while the server is stopped. Saves and the two relevant config
+    /// files are staged and validated before any live file is replaced.
+    /// </summary>
+    public RestoreResult RestoreBackup(string archivePath)
+    {
+        if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
+            return new RestoreResult(false, "", "The backup file no longer exists.");
+
+        var staging = Path.Combine(BackupsDir, $".restore-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(staging);
+            using (var zip = ZipFile.OpenRead(archivePath))
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    var relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+                    var target = Path.GetFullPath(Path.Combine(staging, relative));
+                    if (!target.StartsWith(Path.GetFullPath(staging + Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                        return new RestoreResult(false, "", "The backup contains an unsafe archive path.");
+                    if (entry.FullName.EndsWith("/", StringComparison.Ordinal))
+                    {
+                        Directory.CreateDirectory(target);
+                        continue;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    entry.ExtractToFile(target, overwrite: true);
+                }
+            }
+
+            var stagedSaveGames = Path.Combine(staging, "SaveGames");
+            if (!Directory.Exists(stagedSaveGames))
+                return new RestoreResult(false, "", "The backup does not contain a SaveGames folder.");
+
+            var liveSaveGames = SaveGamesDir;
+            var liveConfig = ConfigDir;
+            var safety = Directory.Exists(liveSaveGames)
+                ? $@"{liveSaveGames}.restore-{DateTime.Now:yyyyMMdd-HHmmss}"
+                : "";
+            if (safety.Length > 0)
+                Directory.Move(liveSaveGames, safety);
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(liveSaveGames)!);
+                CopyDirectory(stagedSaveGames, liveSaveGames);
+
+                foreach (var name in ArchivedConfigFiles)
+                {
+                    var staged = Path.Combine(staging, "Config", "WindowsServer", name);
+                    if (!File.Exists(staged))
+                        continue;
+                    Directory.CreateDirectory(liveConfig);
+                    File.Copy(staged, Path.Combine(liveConfig, name), overwrite: true);
+                }
+            }
+            catch
+            {
+                if (Directory.Exists(liveSaveGames))
+                    Directory.Delete(liveSaveGames, recursive: true);
+                if (safety.Length > 0 && Directory.Exists(safety))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(liveSaveGames)!);
+                    Directory.Move(safety, liveSaveGames);
+                }
+                throw;
+            }
+
+            _logger.Info($"Restored backup: {Path.GetFileName(archivePath)}.");
+            return new RestoreResult(true, safety, "");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _logger.Error($"Couldn't restore backup {Path.GetFileName(archivePath)}", ex);
+            return new RestoreResult(false, "", ex.Message);
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    public sealed record RestoreResult(bool Success, string ReplacedSaveSafetyPath, string Error);
+
+    private static void CopyDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
         }
     }
 

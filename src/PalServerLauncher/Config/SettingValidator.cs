@@ -79,7 +79,7 @@ public static class SettingValidator
     /// 65535"). Empty/whitespace is allowed unless <paramref name="required"/>.
     /// </summary>
     public static (bool Ok, string Reason) Validate(
-        SettingType type, string text, double? min = null, double? max = null, bool required = false)
+        SettingType type, string text, double? min = null, double? max = null, bool required = false, int? precision = null)
     {
         var trimmed = text.Trim();
         if (trimmed.Length == 0)
@@ -94,6 +94,8 @@ public static class SettingValidator
             case SettingType.Float:
                 if (!double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
                     return (false, "a number");
+                if (precision is >= 0 && HasTooManyDecimalPlaces(trimmed, precision.Value))
+                    return (false, $"a number with at most {precision.Value} decimal place(s)");
                 return RangeReason(d, min, max, "a number");
             case SettingType.Text:
                 return IsTextAllowed(type, text) ? (true, "") : (false, "text without quotes or backslashes");
@@ -143,6 +145,15 @@ public static class SettingValidator
 
     private static string Format(double v) =>
         v == Math.Floor(v) ? ((long)v).ToString(CultureInfo.InvariantCulture) : v.ToString(CultureInfo.InvariantCulture);
+
+    private static bool HasTooManyDecimalPlaces(string text, int precision)
+    {
+        var dot = text.IndexOf('.');
+        if (dot < 0)
+            return false;
+        var decimals = text[(dot + 1)..].TrimEnd('0');
+        return decimals.Length > precision;
+    }
 
     /// <summary>Strict dotted-quad IPv4 check: exactly four octets, each a 0-255 integer.</summary>
     private static bool IsIPv4(string s)

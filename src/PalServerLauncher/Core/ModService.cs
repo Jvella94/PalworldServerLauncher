@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.IO.Compression;
 using PalServerLauncher.Config;
 using PalServerLauncher.Logging;
 
@@ -20,11 +23,18 @@ public sealed class ModService
 {
     private readonly string _serverRoot;
     private readonly Logger _logger;
+    private string _customModsDirectory;
 
-    public ModService(string serverRoot, Logger logger)
+    public ModService(string serverRoot, Logger logger, string? customModsDirectory = null)
     {
         _serverRoot = serverRoot;
         _logger = logger;
+        _customModsDirectory = customModsDirectory?.Trim() ?? "";
+    }
+
+    public void SetCustomModsDirectory(string? directory)
+    {
+        _customModsDirectory = directory?.Trim() ?? "";
     }
 
     /// <summary>The server's Mods folder: <c>&lt;ServerRoot&gt;\PalServer\Mods</c> (or the legacy folder name).</summary>
@@ -43,7 +53,12 @@ public sealed class ModService
 
     /// <summary>One mod folder found under <c>Mods\Workshop</c>. <see cref="PackageName"/> is empty and
     /// <see cref="HasInfo"/> false when the folder has no readable Info.json yet.</summary>
-    public sealed record InstalledMod(string FolderId, string PackageName, bool IsServer, bool HasInfo);
+    public sealed record InstalledMod(
+        string FolderId,
+        string PackageName,
+        bool IsServer,
+        bool HasInfo,
+        IReadOnlyList<string>? Dependencies = null);
 
     /// <summary>
     /// Mirror a freshly-downloaded Workshop item out of SteamCMD's cache (<paramref name="sourceDir"/>, from
@@ -71,17 +86,21 @@ public sealed class ModService
     /// resolving a downloaded mod's PackageName and discovering dropped-in mods the user placed themselves.</summary>
     public IReadOnlyList<InstalledMod> ScanInstalledMods()
     {
-        if (!Directory.Exists(WorkshopDir))
-            return Array.Empty<InstalledMod>();
-
         var mods = new List<InstalledMod>();
-        foreach (var dir in Directory.EnumerateDirectories(WorkshopDir))
+        var dirs = new List<string>();
+        if (Directory.Exists(WorkshopDir))
+            dirs.AddRange(Directory.EnumerateDirectories(WorkshopDir));
+        if (!string.IsNullOrWhiteSpace(_customModsDirectory) && Directory.Exists(_customModsDirectory))
+            dirs.AddRange(Directory.EnumerateDirectories(_customModsDirectory));
+        foreach (var dir in dirs
+                     .Distinct(StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
         {
             var folderId = Path.GetFileName(dir);
             var info = ReadModInfo(dir);
             mods.Add(info is null
                 ? new InstalledMod(folderId, "", IsServer: false, HasInfo: false)
-                : new InstalledMod(folderId, info.PackageName, info.IsServer, HasInfo: true));
+                : new InstalledMod(folderId, info.PackageName, info.IsServer, HasInfo: true, info.Dependencies));
         }
         return mods;
     }
@@ -89,8 +108,17 @@ public sealed class ModService
     /// <summary>Read the parsed Info.json for a mod folder under <c>Mods\Workshop</c> (its WorkshopId or scanned
     /// folder name), or null if it's absent/unreadable. Gives the caller PackageName + IsServer in one read, so
     /// the sync can decide ActiveModList membership from whether the mod declares server support.</summary>
-    public ModInfo? GetModInfo(string folder) =>
-        string.IsNullOrWhiteSpace(folder) ? null : ReadModInfo(Path.Combine(WorkshopDir, folder));
+    public ModInfo? GetModInfo(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+            return null;
+        var canonical = ReadModInfo(Path.Combine(WorkshopDir, folder));
+        if (canonical is not null)
+            return canonical;
+        if (!string.IsNullOrWhiteSpace(_customModsDirectory))
+            return ReadModInfo(Path.Combine(_customModsDirectory, folder));
+        return null;
+    }
 
     /// <summary>
     /// Force a mod to deploy server-side by injecting <c>IsServer: true</c> into its source
@@ -169,6 +197,484 @@ public sealed class ModService
     /// <summary>Loose-paks folder: <c>Pal\Content\Paks\~mods</c>. Raw .pak mods (no Info.json) dropped here are
     /// mounted by the engine directly, outside the managed Workshop system.</summary>
     public string LoosePaksDir => Path.Combine(LauncherConfig.ServerDir(_serverRoot), "Pal", "Content", "Paks", "~mods");
+
+    public string PalSchemaDir => Path.Combine(ModsDir, "PalSchema");
+    public string PalSchemaContentDir => Path.Combine(PalSchemaDir, "Content");
+
+    public bool PalSchemaInstalled =>
+        Directory.Exists(PalSchemaDir)
+        || File.Exists(Path.Combine(LauncherConfig.ServerDir(_serverRoot), "Pal", "Binaries", "Win64", "PalSchema.dll"));
+
+    public void OpenPalSchemaFolder() => OpenFolder(PalSchemaContentDir);
+
+    /// <summary>Install a mod archive from a local ZIP. Supports packed .pak/.utoc/.ucas files and server mods
+    /// with an <c>Info.json</c>. Local ZIP imports are tracked separately from Workshop/Nexus downloads.</summary>
+    public ModEntry? InstallLocalModZip(string zipPath)
+    {
+        if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath))
+            return null;
+        if (!Path.GetExtension(zipPath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var staging = Path.Combine(_serverRoot, "local-mod-install");
+        if (Directory.Exists(staging))
+            Directory.Delete(staging, recursive: true);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            ZipFile.ExtractToDirectory(zipPath, staging, overwriteFiles: true);
+            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var pakFiles = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
+                .Where(file => LoosePakMods.IsPakFamily(file))
+                .ToList();
+            if (pakFiles.Count > 0)
+            {
+                Directory.CreateDirectory(LoosePaksDir);
+                foreach (var file in pakFiles)
+                {
+                    var target = Path.Combine(LoosePaksDir, Path.GetFileName(file));
+                    File.Copy(file, target, overwrite: true);
+                }
+                var baseName = LoosePakMods.Scan(pakFiles.Select(file => Path.GetFileName(file)!)).FirstOrDefault()?.BaseName
+                    ?? Path.GetFileNameWithoutExtension(zipPath);
+                _logger.Info($"Installed loose Pak-family mod ZIP '{Path.GetFileName(zipPath)}'.");
+                return new ModEntry
+                {
+                    ModName = baseName,
+                    FolderName = baseName,
+                    Source = "ZIP",
+                    Enabled = true,
+                    TimeInstalled = now,
+                };
+            }
+
+            var infoPath = Directory.EnumerateFiles(staging, "Info.json", SearchOption.AllDirectories)
+                .FirstOrDefault();
+            if (infoPath is null)
+                return null;
+            var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            var folderName = $"local-{stamp}-{Guid.NewGuid():N}";
+            folderName = folderName[..Math.Min(folderName.Length, 48)];
+            var destination = Path.Combine(WorkshopDir, folderName);
+            Directory.CreateDirectory(destination);
+            CopyDirectory(staging, destination);
+
+            var info = infoPath is null ? null : ReadModInfo(Path.GetDirectoryName(infoPath)!);
+            _logger.Info($"Installed local mod ZIP '{Path.GetFileName(zipPath)}'.");
+            return new ModEntry
+            {
+                ModName = info?.PackageName is { Length: > 0 } package ? package : Path.GetFileNameWithoutExtension(zipPath),
+                PackageName = info?.PackageName ?? "",
+                Dependencies = info?.Dependencies.ToList() ?? new List<string>(),
+                FolderName = folderName,
+                Source = "ZIP",
+                Enabled = true,
+                TimeInstalled = now,
+            };
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    public bool ImportPalSchemaJson(string sourcePath)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+            return false;
+        Directory.CreateDirectory(PalSchemaContentDir);
+        var target = Path.Combine(PalSchemaContentDir, Path.GetFileName(sourcePath));
+        File.Copy(sourcePath, target, overwrite: true);
+        _logger.Info($"Imported PalSchema JSON content: {Path.GetFileName(sourcePath)}.");
+        return true;
+    }
+
+    public bool InstallUe4ssFrameworkZip(string zipPath)
+    {
+        if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath))
+            return false;
+
+        var win64 = Path.Combine(LauncherConfig.ServerDir(_serverRoot), "Pal", "Binaries", "Win64");
+        Directory.CreateDirectory(win64);
+        var staging = Path.Combine(_serverRoot, "ue4ss-install");
+        if (Directory.Exists(staging))
+            Directory.Delete(staging, recursive: true);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            ZipFile.ExtractToDirectory(zipPath, staging, overwriteFiles: true);
+            var packagedWin64 = Directory.EnumerateDirectories(staging, "Win64", SearchOption.AllDirectories)
+                .FirstOrDefault(dir => Path.GetFileName(Path.GetDirectoryName(dir.TrimEnd(Path.DirectorySeparatorChar)))
+                    ?.Equals("Binaries", StringComparison.OrdinalIgnoreCase) == true);
+            if (packagedWin64 is not null)
+            {
+                CopyDirectory(packagedWin64, win64);
+                _logger.Info($"Installed UE4SS framework from {Path.GetFileName(zipPath)}.");
+                return true;
+            }
+
+            var dwmapi = Directory.EnumerateFiles(staging, "dwmapi.dll", SearchOption.AllDirectories).FirstOrDefault();
+            var ue4ssDll = Directory.EnumerateFiles(staging, "UE4SS.dll", SearchOption.AllDirectories).FirstOrDefault();
+            if (dwmapi is null || ue4ssDll is null)
+                return false;
+
+            File.Copy(dwmapi, Path.Combine(win64, "dwmapi.dll"), overwrite: true);
+            var customDir = Path.Combine(win64, "ue4ss");
+            Directory.CreateDirectory(customDir);
+            File.Copy(ue4ssDll, Path.Combine(customDir, "UE4SS.dll"), overwrite: true);
+            foreach (var file in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
+            {
+                if (file.Equals(dwmapi, StringComparison.OrdinalIgnoreCase)
+                    || file.Equals(ue4ssDll, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var relative = Path.GetRelativePath(staging, file);
+                var target = relative.StartsWith("ue4ss" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    ? Path.Combine(win64, relative)
+                    : Path.Combine(customDir, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+            }
+            _logger.Info($"Installed UE4SS framework from {Path.GetFileName(zipPath)}.");
+            return true;
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    public bool InstallPalSchemaFrameworkZip(string zipPath)
+    {
+        if (string.IsNullOrWhiteSpace(zipPath) || !File.Exists(zipPath))
+            return false;
+        var win64 = Path.Combine(LauncherConfig.ServerDir(_serverRoot), "Pal", "Binaries", "Win64");
+        Directory.CreateDirectory(win64);
+        var staging = Path.Combine(_serverRoot, "pal-schema-install");
+        if (Directory.Exists(staging))
+            Directory.Delete(staging, recursive: true);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            ZipFile.ExtractToDirectory(zipPath, staging, overwriteFiles: true);
+
+            var packageDirs = Directory.EnumerateDirectories(staging, "*", SearchOption.AllDirectories)
+                .Where(dir => Path.GetFileName(dir).Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            foreach (var packageDir in packageDirs)
+            {
+                var target = Path.Combine(win64, "ue4ss", "Mods", "PalSchema");
+                Directory.CreateDirectory(target);
+                CopyDirectory(packageDir, target);
+                _logger.Info($"Installed PalSchema UE4SS package into {target}.");
+            }
+
+            var dlls = Directory.EnumerateFiles(staging, "PalSchema*.dll", SearchOption.AllDirectories).ToList();
+            foreach (var dll in dlls)
+                File.Copy(dll, Path.Combine(win64, Path.GetFileName(dll)), overwrite: true);
+            foreach (var json in Directory.EnumerateFiles(staging, "*.json", SearchOption.AllDirectories))
+            {
+                Directory.CreateDirectory(PalSchemaContentDir);
+                File.Copy(json, Path.Combine(PalSchemaContentDir, Path.GetFileName(json)), overwrite: true);
+            }
+            _logger.Info($"Installed PalSchema framework from {Path.GetFileName(zipPath)}.");
+            return true;
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    public ModEntry? InstallNexusArchive(byte[] archive, string fileName, long modId)
+    {
+        var staging = Path.Combine(_serverRoot, "nexus-mod-install");
+        if (Directory.Exists(staging))
+            Directory.Delete(staging, recursive: true);
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var zipPath = Path.Combine(staging, Path.GetFileName(fileName));
+            if (Path.GetExtension(zipPath).Equals(".zip", StringComparison.OrdinalIgnoreCase))
+            {
+                File.WriteAllBytes(zipPath, archive);
+                ZipFile.ExtractToDirectory(zipPath, staging, overwriteFiles: true);
+            }
+            else
+            {
+                var extension = Path.GetExtension(zipPath);
+                if (extension.Equals(".pak", StringComparison.OrdinalIgnoreCase)
+                    || extension.Equals(".utoc", StringComparison.OrdinalIgnoreCase)
+                    || extension.Equals(".ucas", StringComparison.OrdinalIgnoreCase))
+                {
+                    Directory.CreateDirectory(LoosePaksDir);
+                    File.WriteAllBytes(Path.Combine(LoosePaksDir, Path.GetFileName(fileName)), archive);
+                    return new ModEntry
+                    {
+                        ModName = Path.GetFileNameWithoutExtension(fileName),
+                        FolderName = Path.GetFileNameWithoutExtension(fileName),
+                        Source = "Nexus",
+                        ExternalId = modId.ToString(),
+                        Enabled = true,
+                        TimeInstalled = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    };
+                }
+                return null;
+            }
+
+            var infoPath = Directory.EnumerateFiles(staging, "Info.json", SearchOption.AllDirectories)
+                .FirstOrDefault();
+            var folderName = $"nexus-{modId}";
+            var destination = Path.Combine(WorkshopDir, folderName);
+            Directory.CreateDirectory(destination);
+            if (File.Exists(zipPath))
+                File.Delete(zipPath);
+            CopyDirectory(staging, destination);
+
+            var info = infoPath is null ? null : ReadModInfo(Path.GetDirectoryName(infoPath)!);
+            return new ModEntry
+            {
+                ModName = info?.PackageName is { Length: > 0 } package ? package : $"Nexus mod {modId}",
+                PackageName = info?.PackageName ?? "",
+                Dependencies = info?.Dependencies.ToList() ?? new List<string>(),
+                FolderName = folderName,
+                ExternalId = modId.ToString(),
+                Source = "Nexus",
+                Enabled = true,
+                TimeInstalled = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+            };
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    /// <summary>Resolve a configured local Palworld install root or direct <c>~mods</c> folder.</summary>
+    public static string ResolveLocalClientPaksDirectory(string configuredDirectory)
+    {
+        var value = configuredDirectory?.Trim() ?? "";
+        if (value.Length == 0)
+            return "";
+        var leaf = Path.GetFileName(value.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        return leaf.Equals("~mods", StringComparison.OrdinalIgnoreCase)
+            ? value
+            : Path.Combine(value, "Pal", "Content", "Paks", "~mods");
+    }
+
+    public static string ResolveLocalClientRoot(string configuredDirectory)
+    {
+        var value = configuredDirectory?.Trim() ?? "";
+        if (value.Length == 0)
+            return "";
+        var leaf = Path.GetFileName(value.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (!leaf.Equals("~mods", StringComparison.OrdinalIgnoreCase))
+            return value;
+        var paks = Directory.GetParent(value);
+        var content = paks?.Parent;
+        var pal = content?.Parent;
+        return pal?.Parent?.FullName ?? "";
+    }
+
+    /// <summary>Copy enabled Workshop/local mod Pak-family files into a local client's <c>~mods</c> folder.
+    /// Previously copied files are removed when disabled or removed, but unrelated user files are never touched.</summary>
+    public bool SyncToLocalClientPaks(IReadOnlyList<ModEntry> enabledMods, string configuredDirectory)
+    {
+        var target = ResolveLocalClientPaksDirectory(configuredDirectory);
+        if (target.Length == 0)
+        {
+            _logger.Info("Local client mod sync skipped: no local client directory is configured.");
+            return false;
+        }
+
+        Directory.CreateDirectory(target);
+        var manifestPath = Path.Combine(target, ".palworld-launcher-mods.json");
+        var manifest = LoadLocalModManifest(manifestPath);
+
+        foreach (var oldFile in manifest.CopiedFiles)
+        {
+            var oldPath = Path.Combine(target, oldFile);
+            if (File.Exists(oldPath))
+            {
+                try { File.Delete(oldPath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.Info($"Couldn't remove stale local mod file '{oldFile}': {ex.Message}");
+                }
+            }
+        }
+
+        var copied = new List<string>();
+        foreach (var mod in enabledMods
+                     .OrderBy(mod => mod.LoadOrder)
+                     .ThenBy(mod => mod.ModName, StringComparer.OrdinalIgnoreCase))
+        {
+            var folder = !string.IsNullOrWhiteSpace(mod.WorkshopId) ? mod.WorkshopId : mod.FolderName;
+            if (folder.Length == 0)
+                continue;
+            var source = Path.Combine(WorkshopDir, folder);
+            if (!Directory.Exists(source)
+                && !string.IsNullOrWhiteSpace(_customModsDirectory))
+                source = Path.Combine(_customModsDirectory, folder);
+            if (!Directory.Exists(source))
+                continue;
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var extension = Path.GetExtension(file);
+                if (!extension.Equals(".pak", StringComparison.OrdinalIgnoreCase)
+                    && !extension.Equals(".utoc", StringComparison.OrdinalIgnoreCase)
+                    && !extension.Equals(".ucas", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var fileName = Path.GetFileName(file);
+                var destination = Path.Combine(target, fileName);
+                try
+                {
+                    if (!File.Exists(destination) || !FilesEqual(file, destination))
+                        File.Copy(file, destination, overwrite: true);
+                    copied.Add(fileName);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.Info($"Couldn't sync local mod file '{fileName}' to {target}: {ex.Message}");
+                }
+            }
+
+            SyncFrameworkFilesToLocalClient(mod, source, configuredDirectory, copied);
+        }
+
+        var next = new LocalModManifest
+        {
+            CopiedFiles = copied.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name).ToList(),
+        };
+        try
+        {
+            File.WriteAllText(manifestPath,
+                System.Text.Json.JsonSerializer.Serialize(next, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Info($"Couldn't write local mod sync manifest '{manifestPath}': {ex.Message}");
+        }
+        _logger.Info($"Synced {next.CopiedFiles.Count} Pak-family file(s) to local client mods folder: {target}");
+        return true;
+    }
+
+    private void SyncFrameworkFilesToLocalClient(
+        ModEntry mod,
+        string source,
+        string configuredDirectory,
+        List<string> copied)
+    {
+        var root = ResolveLocalClientRoot(configuredDirectory);
+        if (root.Length == 0)
+            return;
+        var win64 = Path.Combine(root, "Pal", "Binaries", "Win64");
+        Directory.CreateDirectory(win64);
+
+        var ue4ssMarker = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
+            .Any(file => Path.GetFileName(file).Equals("UE4SS.dll", StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileName(file).Equals("dwmapi.dll", StringComparison.OrdinalIgnoreCase));
+        if (ue4ssMarker)
+        {
+            var ue4ssRoot = Path.Combine(win64, "ue4ss");
+            Directory.CreateDirectory(ue4ssRoot);
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+            {
+                var name = Path.GetFileName(file);
+                if (name.Equals("dwmapi.dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    CopyFrameworkFile(file, Path.Combine(win64, name));
+                    continue;
+                }
+                if (name.Equals("UE4SS.dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    CopyFrameworkFile(file, Path.Combine(ue4ssRoot, name));
+                    continue;
+                }
+                var relative = Path.GetRelativePath(source, file);
+                if (relative.StartsWith("Mods" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || relative.StartsWith("ue4ss" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    CopyFrameworkFile(file, Path.Combine(ue4ssRoot, relative.Replace("ue4ss" + Path.DirectorySeparatorChar, "", StringComparison.OrdinalIgnoreCase)));
+                }
+            }
+            _logger.Info($"Synced UE4SS framework/files for '{mod.ModName}' to local client.");
+        }
+
+        var palSchemaDlls = Directory.EnumerateFiles(source, "PalSchema*.dll", SearchOption.AllDirectories).ToList();
+        if (palSchemaDlls.Count > 0)
+        {
+            var palSchemaRoot = Path.Combine(win64, "ue4ss", "Mods", "PalSchema");
+            Directory.CreateDirectory(palSchemaRoot);
+            foreach (var dll in palSchemaDlls)
+                CopyFrameworkFile(dll, Path.Combine(palSchemaRoot, Path.GetFileName(dll)));
+            foreach (var json in Directory.EnumerateFiles(source, "*.json", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(palSchemaRoot, "Content", Path.GetFileName(json));
+                CopyFrameworkFile(json, target);
+            }
+            _logger.Info($"Synced PalSchema framework/files for '{mod.ModName}' to local client.");
+        }
+    }
+
+    private void CopyFrameworkFile(string source, string destination)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            if (!File.Exists(destination) || !FilesEqual(source, destination))
+                File.Copy(source, destination, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Info($"Couldn't sync framework file '{Path.GetFileName(source)}': {ex.Message}");
+        }
+    }
+
+    private sealed class LocalModManifest
+    {
+        public List<string> CopiedFiles { get; set; } = new();
+    }
+
+    private static LocalModManifest LoadLocalModManifest(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                return System.Text.Json.JsonSerializer.Deserialize<LocalModManifest>(File.ReadAllText(path))
+                    ?? new LocalModManifest();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+        }
+        return new LocalModManifest();
+    }
+
+    private static bool FilesEqual(string left, string right)
+    {
+        var leftInfo = new FileInfo(left);
+        var rightInfo = new FileInfo(right);
+        if (leftInfo.Length != rightInfo.Length)
+            return false;
+        using var leftStream = File.OpenRead(left);
+        using var rightStream = File.OpenRead(right);
+        Span<byte> leftBuffer = stackalloc byte[81920];
+        Span<byte> rightBuffer = stackalloc byte[81920];
+        while (true)
+        {
+            var leftRead = leftStream.Read(leftBuffer);
+            var rightRead = rightStream.Read(rightBuffer);
+            if (leftRead != rightRead)
+                return false;
+            if (leftRead == 0)
+                return true;
+            if (!leftBuffer[..leftRead].SequenceEqual(rightBuffer[..rightRead]))
+                return false;
+        }
+    }
 
     /// <summary>UE4SS script-mods folder: <c>Mods\NativeMods\UE4SS\Mods</c>, where UE4SS (installed via a Workshop
     /// mod) keeps its Lua mods. Only exists once a UE4SS mod has been deployed.</summary>
@@ -263,6 +769,105 @@ public sealed class ModService
             Directory.Delete(dir, recursive: true);
             _logger.Info($"Deleted mod files: Mods\\Workshop\\{folderName}.");
         }
+    }
+
+    /// <summary>Move a mod folder to the Windows Recycle Bin instead of permanently deleting it. Falls back to
+    /// permanent deletion only if a caller explicitly chooses the existing DeleteModFolder API.</summary>
+    public bool MoveModFolderToRecycleBin(string folderName)
+    {
+        if (string.IsNullOrWhiteSpace(folderName))
+            return false;
+        var dir = Path.Combine(WorkshopDir, folderName);
+        if (!Directory.Exists(dir))
+            return false;
+
+        var result = MoveToRecycleBin(dir);
+        if (result)
+            _logger.Info($"Moved mod files to Recycle Bin: Mods\\Workshop\\{folderName}.");
+        else
+            _logger.Info($"Couldn't move mod files to Recycle Bin: Mods\\Workshop\\{folderName}.");
+        return result;
+    }
+
+    private static bool MoveToRecycleBin(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+        var operation = new ShFileOperationData
+        {
+            wFunc = FoDelete,
+            pFrom = path + "\0\0",
+            fFlags = FofAllowUndo | FofNoConfirmation | FofSilent,
+        };
+        return ShFileOperation(ref operation) == 0 && !Directory.Exists(path);
+    }
+
+    public string? CreateModRollback(string folderName)
+    {
+        var source = Path.Combine(WorkshopDir, folderName);
+        if (!Directory.Exists(source))
+            return null;
+        var rollbackDir = Path.Combine(_serverRoot, "mod-rollbacks");
+        Directory.CreateDirectory(rollbackDir);
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var archive = Path.Combine(rollbackDir, $"{SanitizeFileName(folderName)}-{stamp}.zip");
+        ZipFile.CreateFromDirectory(source, archive, CompressionLevel.Optimal, includeBaseDirectory: false);
+        _logger.Info($"Created mod rollback: {Path.GetFileName(archive)}.");
+        return archive;
+    }
+
+    public IReadOnlyList<string> ListModRollbacks(string folderName)
+    {
+        var rollbackDir = Path.Combine(_serverRoot, "mod-rollbacks");
+        if (!Directory.Exists(rollbackDir))
+            return Array.Empty<string>();
+        var prefix = SanitizeFileName(folderName) + "-";
+        return Directory.EnumerateFiles(rollbackDir, "*.zip")
+            .Where(path => Path.GetFileName(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public bool RestoreLatestModRollback(string folderName)
+    {
+        var latest = ListModRollbacks(folderName).FirstOrDefault();
+        if (latest is null)
+            return false;
+        var destination = Path.Combine(WorkshopDir, folderName);
+        if (Directory.Exists(destination))
+            Directory.Delete(destination, recursive: true);
+        Directory.CreateDirectory(destination);
+        ZipFile.ExtractToDirectory(latest, destination, overwriteFiles: true);
+        _logger.Info($"Restored mod rollback: {Path.GetFileName(latest)}.");
+        return true;
+    }
+
+    private static string SanitizeFileName(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = value.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray();
+        return new string(chars);
+    }
+
+    private const ushort FoDelete = 3;
+    private const ushort FofAllowUndo = 0x40;
+    private const ushort FofNoConfirmation = 0x10;
+    private const ushort FofSilent = 0x4;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int ShFileOperation(ref ShFileOperationData fileOperation);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShFileOperationData
+    {
+        public IntPtr hwnd;
+        public ushort wFunc;
+        public string pFrom;
+        public string pTo;
+        public ushort fFlags;
+        public bool fAnyOperationsAborted;
+        public IntPtr hNameMappings;
+        public string lpszProgressTitle;
     }
 
     /// <summary>Scan the loose-paks folder (<c>~mods</c>) and group the files into mods. Empty when the folder

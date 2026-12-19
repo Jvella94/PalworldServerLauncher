@@ -1,0 +1,107 @@
+using PalServerLauncher.Config;
+using PalServerLauncher.Core;
+
+namespace PalServerLauncher.Tests;
+
+public class ModProfileTests
+{
+    [Fact]
+    public void Export_import_round_trips_mod_setup()
+    {
+        var mods = new[]
+        {
+            new ModEntry
+            {
+                WorkshopId = "123",
+                ModName = "Example",
+                Enabled = true,
+                PackageName = "ExamplePackage",
+                LoadOrder = 2,
+                Dependencies = new List<string> { "Framework" },
+            },
+        };
+
+        var json = ModProfileService.Export(true, mods);
+        Assert.True(ModProfileService.TryImport(json, out var profile, out var error), error);
+        Assert.True(profile.ModsEnabled);
+        Assert.Equal("123", profile.Mods.Single().WorkshopId);
+        Assert.Equal("ExamplePackage", profile.Mods.Single().PackageName);
+        Assert.Equal(0, profile.Mods.Single().LoadOrder);
+        Assert.Equal(new[] { "Framework" }, profile.Mods.Single().Dependencies);
+    }
+
+    [Fact]
+    public void Import_rejects_unknown_format()
+    {
+        Assert.False(ModProfileService.TryImport(
+            "{\"FormatVersion\":999,\"ModsEnabled\":true,\"Mods\":[]}",
+            out _,
+            out var error));
+        Assert.Contains("not supported", error);
+    }
+
+    [Fact]
+    public void Dependency_validation_reports_disabled_dependency()
+    {
+        var mods = new[]
+        {
+            new ModEntry
+            {
+                ModName = "Feature",
+                Enabled = true,
+                PackageName = "Feature",
+                Dependencies = new List<string> { "Framework" },
+            },
+        };
+
+        var errors = ModProfileService.ValidateDependencies(mods);
+        Assert.Contains(errors, error => error.Contains("Framework"));
+    }
+
+    [Fact]
+    public void Dependency_validation_accepts_enabled_dependency()
+    {
+        var mods = new[]
+        {
+            new ModEntry { ModName = "Framework", Enabled = true, PackageName = "Framework" },
+            new ModEntry
+            {
+                ModName = "Feature",
+                Enabled = true,
+                PackageName = "Feature",
+                Dependencies = new List<string> { "Framework" },
+            },
+        };
+
+        Assert.Empty(ModProfileService.ValidateDependencies(mods));
+    }
+
+    [Fact]
+    public void Local_client_directory_accepts_install_root_or_direct_mod_folder()
+    {
+        Assert.Equal(
+            @"C:\Palworld\Pal\Content\Paks\~mods",
+            ModService.ResolveLocalClientPaksDirectory(@"C:\Palworld"));
+        Assert.Equal(
+            @"C:\Palworld\Pal\Content\Paks\~mods",
+            ModService.ResolveLocalClientPaksDirectory(@"C:\Palworld\Pal\Content\Paks\~mods"));
+    }
+
+    [Fact]
+    public void Dependency_validation_reports_cycle()
+    {
+        var mods = new[]
+        {
+            new ModEntry { ModName = "A", Enabled = true, PackageName = "A", Dependencies = new List<string> { "B" } },
+            new ModEntry { ModName = "B", Enabled = true, PackageName = "B", Dependencies = new List<string> { "A" } },
+        };
+        Assert.Contains(ModProfileService.ValidateModGraph(mods), error => error.Contains("cycle"));
+    }
+
+    [Fact]
+    public void Per_mod_local_sync_is_preserved_by_clone()
+    {
+        var mod = new ModEntry { SyncToLocalClient = true };
+        Assert.True(mod.Clone().SyncToLocalClient);
+    }
+}

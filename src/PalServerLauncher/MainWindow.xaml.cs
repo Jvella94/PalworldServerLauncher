@@ -478,7 +478,7 @@ public partial class MainWindow : Window
                 }
                 _viewModel.PropertyChanged += OnStatePropertyChanged;
                 return () => _viewModel.PropertyChanged -= OnStatePropertyChanged;
-            });
+            }, _logger);
 
         // RESTAPIEnabled / AdminPassword are editable in there, and they gate the unresponsive-check controls.
         _viewModel.RefreshRestApiState();
@@ -486,7 +486,7 @@ public partial class MainWindow : Window
 
     private void OnOpenMods(object sender, RoutedEventArgs e)
     {
-        if (ModsDialog.Show(this, _viewModel.Config, _viewModel.ModService, _viewModel.ConnectSteamAsync, _viewModel.CheckSteamLoginAsync, _viewModel.RestoreOriginalModInfo))
+        if (ModsDialog.Show(this, _viewModel.Config, _viewModel.ModService, _viewModel.ConnectSteamAsync, _viewModel.CheckSteamLoginAsync, _viewModel.RestoreOriginalModInfo, _viewModel.UpdateWorkshopModsAsync))
             _viewModel.ApplyModSettings();
     }
 
@@ -505,6 +505,9 @@ public partial class MainWindow : Window
     private void OnBackupLocation(object sender, RoutedEventArgs e) =>
         BackupLocationDialog.Show(this, _viewModel.BackupFolder, _viewModel.BackupFolderDefault,
             path => _viewModel.BackupFolder = path, _logger);
+
+    private void OnRestoreBackup(object sender, RoutedEventArgs e) =>
+        BackupRestoreDialog.Show(this, _viewModel.Config, _logger, _viewModel.IsServerRunning);
 
     private void OnForceShutdown(object sender, RoutedEventArgs e)
     {

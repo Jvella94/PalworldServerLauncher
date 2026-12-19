@@ -26,6 +26,10 @@ public sealed class LauncherConfig
     /// it is normally <c>palworlddedicatedserver</c>. Existing installs keep this name forever: renaming several GB
     /// buys nothing and can only go wrong.</summary>
     public const string LegacyServerFolderName = "PalworldDedicatedServer";
+    /// <summary>Locked Nexus mod ID for the supported UE4SS framework release.</summary>
+    public const long Ue4ssNexusModId = 2237;
+    /// <summary>Locked Nexus mod ID for the supported PalSchema framework release.</summary>
+    public const long PalSchemaNexusModId = 2361;
 
     /// <summary>
     /// The server folder under <paramref name="serverRoot"/>: the legacy folder when one is there, under whatever
@@ -282,6 +286,16 @@ public sealed class LauncherConfig
     public string SteamUsername { get; set; } = "";
     /// <summary>The tracked mods: added Workshop ids (downloaded) plus any local/dropped-in mods.</summary>
     public List<ModEntry> Mods { get; set; } = new();
+    /// <summary>Optional source/mods directory override. An empty value uses the server's normal Mods directory.</summary>
+    public string CustomModsDirectory { get; set; } = "";
+    /// <summary>Optional Nexus Mods API key. Never written to logs.</summary>
+    public string NexusApiKey { get; set; } = "";
+    /// <summary>When true, each server start checks Workshop and re-syncs tracked enabled Workshop mods.</summary>
+    public bool SyncWorkshopModsOnLaunch { get; set; } = true;
+    /// <summary>When true, enabled Pak-family files are copied to the configured local Palworld client folder.</summary>
+    public bool SyncModsToLocalClient { get; set; } = false;
+    /// <summary>Local Palworld client folder or the <c>Pal\Content\Paks\~mods</c> folder.</summary>
+    public string LocalClientModsDirectory { get; set; } = "";
 
     [JsonIgnore] public static string DefaultPath => Path.Combine(DataRoot, "launcher.json");
 

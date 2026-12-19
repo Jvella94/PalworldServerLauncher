@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -9,6 +11,7 @@ using System.Windows.Media;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Localization;
+using PalServerLauncher.Logging;
 using static PalServerLauncher.Views.DarkControls;
 
 namespace PalServerLauncher.Views;
@@ -31,6 +34,7 @@ public sealed class SettingsDialog : Window
 
     private readonly LauncherConfig _config;
     private readonly GameSettingsService _gameSettings;
+    private readonly Logger? _logger;
     // Not readonly: the dialog is modal, but the server can still start or stop underneath it (the Discord bot,
     // a scheduled or update restart, crash recovery), and the ini tabs must follow. See SetServerRunning.
     private bool _serverRunning;
@@ -57,14 +61,14 @@ public sealed class SettingsDialog : Window
     private readonly List<(GameSetting Setting, System.Func<string> Read, System.Action<string> Set, string Original)> _gameInputs = new();
 
     // Extra (non-catalog) inputs: (key, read-current-value, original-value).
-    private readonly List<(string Key, System.Func<string> Read, string Original)> _extraInputs = new();
+    private readonly List<(string Key, System.Func<string> Read, System.Action<string> Set, string Original)> _extraInputs = new();
 
     // Keys whose "does nothing on a dedicated server" warning has already been shown this dialog session.
     private readonly HashSet<string> _noEffectWarned = new();
 
     // Text fields (launch args + typed game settings) with character gating, live red, and Save validation.
     private readonly List<ValidatedField> _validated = new();
-    private sealed record ValidatedField(string Label, TextBox Box, SettingType Type, double? Min, double? Max, bool Required);
+    private sealed record ValidatedField(string Label, TextBox Box, SettingType Type, double? Min, double? Max, bool Required, int? Precision);
 
     // Per-field reset-to-default actions (each ↺ button; also driven by the "Reset to defaults" button).
     private readonly List<System.Action> _resetActions = new();
@@ -104,11 +108,12 @@ public sealed class SettingsDialog : Window
         public int LastMatchCount { get; set; }
     }
 
-    private SettingsDialog(LauncherConfig config, GameSettingsService gameSettings, bool serverRunning)
+    private SettingsDialog(LauncherConfig config, GameSettingsService gameSettings, bool serverRunning, Logger? logger)
     {
         _config = config;
         _gameSettings = gameSettings;
         _serverRunning = serverRunning;
+        _logger = logger;
 
         Title = Strings.Settings_ServerTitle;
         Background = Theme.Window;
@@ -223,6 +228,36 @@ public sealed class SettingsDialog : Window
         gameTop.Children.Add(DocBlurb(Strings.Settings_WorldBlurb,
             "https://docs.palworldgame.com/settings-and-operation/configuration#features", Strings.Settings_WorldBlurbLink));
         gameTop.Children.Add(_presetRow);
+        var configActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+        var savePreset = MakeButton("Save preset", OnSaveConfigPreset);
+        savePreset.ToolTip = "Save the current game settings as a named JSON preset.";
+        var loadPreset = MakeButton("Load preset", OnLoadConfigPreset);
+        loadPreset.ToolTip = "Load a JSON preset into the game-setting fields. Save is still required.";
+        var compare = MakeButton("Compare", OnCompareConfig);
+        compare.ToolTip = "Show unsaved changes side by side with the values loaded when this dialog opened.";
+        var exportArchive = MakeButton("Export archive", OnExportConfigArchive);
+        exportArchive.ToolTip = "Export launcher and Palworld configuration files to a ZIP archive.";
+        var importArchive = MakeButton("Import archive", OnImportConfigArchive);
+        importArchive.ToolTip = "Replace launcher and Palworld configuration files from a previously exported ZIP.";
+        var backupConfig = MakeButton("Config backup", OnBackupConfig);
+        backupConfig.ToolTip = "Create a timestamped backup of launcher and Palworld configuration files.";
+        var restoreConfig = MakeButton("Restore config", OnRestoreConfig);
+        restoreConfig.ToolTip = "Restore a previously created configuration archive.";
+        configActions.Children.Add(savePreset);
+        configActions.Children.Add(loadPreset);
+        configActions.Children.Add(compare);
+        configActions.Children.Add(exportArchive);
+        configActions.Children.Add(importArchive);
+        configActions.Children.Add(backupConfig);
+        configActions.Children.Add(restoreConfig);
+        _iniGates.Add(enabled =>
+        {
+            savePreset.IsEnabled = enabled;
+            loadPreset.IsEnabled = enabled;
+            importArchive.IsEnabled = enabled;
+            restoreConfig.IsEnabled = enabled;
+        });
+        gameTop.Children.Add(configActions);
         var gameHost = new DockPanel();
         DockPanel.SetDock(gameTop, Dock.Top);
         gameHost.Children.Add(gameTop);
@@ -503,10 +538,12 @@ public sealed class SettingsDialog : Window
     {
         var value = current.TryGetValue(setting.Key, out var v) ? v ?? "" : "";
         var hasDefault = defaults.TryGetValue(setting.Key, out var dv);
+        value = FormatSettingValue(setting, value);
+        if (dv is not null)
+            dv = FormatSettingValue(setting, dv);
         // Tooltip leads with the real ini key (the "true" name) so it's discoverable, then the description.
         var label = CatalogText.Label(setting);
         var desc = CatalogText.Description(setting);
-        var tip = string.IsNullOrEmpty(desc) ? setting.Key : $"{setting.Key}\n{desc}";
         // An app-preferred default (e.g. RESTAPIEnabled = True) overrides the game default for reset: the ↺
         // resets toward it (so it only shows when the value differs, i.e. REST is off) and the key is left out
         // of bulk "Reset to defaults" so a blanket reset can't disable a feature the launcher relies on.
@@ -519,8 +556,9 @@ public sealed class SettingsDialog : Window
         // Whether the ↺ EXISTS keys off the install (no ini, nothing to reset toward); whether it is usable
         // keys off the running server, so it grays with its row instead of vanishing when the server comes up.
         var offerReset = _gameAvailable && !setting.Secret && (setting.AppDefault is not null || hasDefault);
-        var row = Row(label, input, tip, offerReset ? reset : null, setting.Doc,
-            includeInBulkReset: setting.AppDefault is null, gateResetOnServer: true);
+        var row = Row(label, input, reset: offerReset ? reset : null, doc: setting.Doc,
+            includeInBulkReset: setting.AppDefault is null, gateResetOnServer: true,
+            tooltip: SettingTooltipText(setting, desc, hasDefault ? dv : null));
         stack.Children.Add(row);
         // Searchable text: the literal ini key (always English, so it works in any UI language) plus the
         // localized label and description the user actually sees.
@@ -632,14 +670,201 @@ public sealed class SettingsDialog : Window
             string.Format(Strings.Settings_PresetAppliedMessage, label, changes.Count), Strings.Common_OK);
     }
 
+    private ConfigurationProfileService ConfigurationProfiles =>
+        new(_config, _gameSettings, _logger);
+
+    private IReadOnlyDictionary<string, string?> ReadProfileValues()
+    {
+        var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var input in _gameInputs)
+            values[input.Setting.Key] = input.Read();
+        foreach (var input in _extraInputs)
+            values[input.Key] = input.Read();
+        return values;
+    }
+
+    private void OnSaveConfigPreset()
+    {
+        var profiles = ConfigurationProfiles;
+        Directory.CreateDirectory(profiles.PresetDirectory);
+        var dialog = new SaveFileDialog
+        {
+            Title = "Save configuration preset",
+            Filter = "Configuration preset (*.json)|*.json",
+            InitialDirectory = profiles.PresetDirectory,
+            FileName = "world-settings.json",
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        var name = Path.GetFileNameWithoutExtension(dialog.FileName);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(dialog.FileName)!);
+            File.WriteAllText(dialog.FileName,
+                profiles.ExportProfile(name, ReadProfileValues()));
+            ChoiceDialog.Show(this, "Preset saved",
+                $"Configuration preset saved:\n{dialog.FileName}", Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ChoiceDialog.Show(this, "Preset save failed", ex.Message, Strings.Common_OK);
+        }
+    }
+
+    private void OnLoadConfigPreset()
+    {
+        var profiles = ConfigurationProfiles;
+        var dialog = new OpenFileDialog
+        {
+            Title = "Load configuration preset",
+            Filter = "Configuration preset (*.json)|*.json",
+            InitialDirectory = Directory.Exists(profiles.PresetDirectory) ? profiles.PresetDirectory : null,
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        try
+        {
+            if (!profiles.TryImportProfile(File.ReadAllText(dialog.FileName), out var profile, out var error))
+            {
+                ChoiceDialog.Show(this, "Preset import failed", error, Strings.Common_OK);
+                return;
+            }
+            if (profile is null)
+                return;
+            foreach (var input in _gameInputs)
+            {
+                if (profile.GameSettings.TryGetValue(input.Setting.Key, out var value))
+                    input.Set(value ?? "");
+            }
+            foreach (var input in _extraInputs)
+            {
+                if (profile.GameSettings.TryGetValue(input.Key, out var value))
+                    input.Set(value ?? "");
+            }
+            ChoiceDialog.Show(this, "Preset loaded",
+                $"Loaded preset '{profile.Name}'. Review the values, then press Save.", Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ChoiceDialog.Show(this, "Preset load failed", ex.Message, Strings.Common_OK);
+        }
+    }
+
+    private void OnCompareConfig()
+    {
+        var original = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var input in _gameInputs)
+            original[input.Setting.Key] = input.Original;
+        foreach (var input in _extraInputs)
+            original[input.Key] = input.Original;
+        var differences = ConfigurationProfileService.Diff(original, ReadProfileValues());
+        var text = differences.Count == 0
+            ? "No unsaved configuration changes."
+            : string.Join("\n\n", differences.Select(diff =>
+                $"{diff.Key}\n- {diff.Before}\n+ {diff.After}"));
+        ChoiceDialog.Show(this, "Configuration comparison",
+            text, Strings.Common_OK);
+    }
+
+    private void OnExportConfigArchive()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export configuration archive",
+            Filter = "Configuration archive (*.zip)|*.zip",
+            FileName = $"palworld-config-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        try
+        {
+            var archive = ConfigurationProfiles.CreateConfigArchive(Path.GetDirectoryName(dialog.FileName)!);
+            if (!string.Equals(archive, dialog.FileName, StringComparison.OrdinalIgnoreCase))
+                File.Copy(archive, dialog.FileName, overwrite: true);
+            ChoiceDialog.Show(this, "Configuration exported",
+                $"Configuration archive saved:\n{dialog.FileName}", Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ChoiceDialog.Show(this, "Configuration export failed", ex.Message, Strings.Common_OK);
+        }
+    }
+
+    private void OnImportConfigArchive()
+    {
+        if (_serverRunning)
+        {
+            ChoiceDialog.Show(this, "Server is running",
+                "Stop the server before importing configuration.", Strings.Common_OK);
+            return;
+        }
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import configuration archive",
+            Filter = "Configuration archive (*.zip)|*.zip",
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        if (ChoiceDialog.Show(this, "Import configuration?",
+            "This replaces launcher.json and Palworld WindowsServer configuration files. A restart may be required.",
+            "Import", Strings.Common_Cancel) != 0)
+            return;
+        var ok = ConfigurationProfiles.TryRestoreConfigArchive(dialog.FileName);
+        ChoiceDialog.Show(this, ok ? "Configuration restored" : "Configuration import failed",
+            ok ? "The configuration archive was restored. Reopen Server Settings to verify all values." : "The archive could not be restored.",
+            Strings.Common_OK);
+    }
+
+    private void OnBackupConfig()
+    {
+        try
+        {
+            var archive = ConfigurationProfiles.CreateConfigBackup();
+            ChoiceDialog.Show(this, "Configuration backup created",
+                $"Configuration backup:\n{archive}", Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ChoiceDialog.Show(this, "Configuration backup failed", ex.Message, Strings.Common_OK);
+        }
+    }
+
+    private void OnRestoreConfig()
+    {
+        if (_serverRunning)
+        {
+            ChoiceDialog.Show(this, "Server is running",
+                "Stop the server before restoring configuration.", Strings.Common_OK);
+            return;
+        }
+        var directory = Path.Combine(_config.ServerRoot, "config-backups");
+        var dialog = new OpenFileDialog
+        {
+            Title = "Restore configuration backup",
+            Filter = "Configuration archive (*.zip)|*.zip",
+            InitialDirectory = Directory.Exists(directory) ? directory : null,
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        if (ChoiceDialog.Show(this, "Restore configuration backup?",
+            $"Restore:\n{Path.GetFileName(dialog.FileName)}\n\nA current copy is not automatically created.",
+            "Restore", Strings.Common_Cancel) != 0)
+            return;
+        var ok = ConfigurationProfiles.TryRestoreConfigArchive(dialog.FileName);
+        ChoiceDialog.Show(this, ok ? "Configuration restored" : "Configuration restore failed",
+            ok ? "Reopen Server Settings to verify the restored values." : "The backup could not be restored.",
+            Strings.Common_OK);
+    }
+
     /// <param name="watchRunning">Subscribes the caller's server-state signal to the callback it is handed, and
     /// returns the matching unsubscribe. The dialog is modal, but the server can still start or stop under it
     /// (the Discord bot, a scheduled or update restart, crash recovery), and the ini tabs must follow. The
     /// callback must be invoked on the UI thread.</param>
     public static bool ShowServerSettings(Window? owner, LauncherConfig config, GameSettingsService gs,
-        bool serverRunning, System.Func<System.Action<bool>, System.Action>? watchRunning = null)
+        bool serverRunning, System.Func<System.Action<bool>, System.Action>? watchRunning = null,
+        Logger? logger = null)
     {
-        var dialog = new SettingsDialog(config, gs, serverRunning) { Owner = owner };
+        var dialog = new SettingsDialog(config, gs, serverRunning, logger) { Owner = owner };
         var unsubscribe = watchRunning?.Invoke(dialog.SetServerRunning);
         try
         {
@@ -885,12 +1110,14 @@ public sealed class SettingsDialog : Window
                 foreach (var c in e.Text)
                     if (c is '"' or '\\') { e.Handled = true; return; }
             };
-            _extraInputs.Add((extra.Key, () => box.Text, extra.Value));
+            _extraInputs.Add((extra.Key, () => box.Text, value => box.Text = value, extra.Value));
             // Only offer a reset when the default template actually has this key.
             ResetSpec? reset = available && defaults.TryGetValue(extra.Key, out var dv)
                 ? TextReset(box, dv ?? "")
                 : null;
-            var row = Row(extra.Key, box, null, reset, DocStatus.Unknown, gateResetOnServer: true);
+            var row = Row(extra.Key, box,
+                $"Undocumented setting. It was found in PalWorldSettings.ini or the server default template. Its effect and allowed range are not verified.",
+                reset, DocStatus.Unknown, gateResetOnServer: true);
             stack.Children.Add(row);
             // The shown label IS the raw key (these keys aren't in the catalog), and there's no description.
             rows.Add(new SearchRow(row, extra.Key, extra.Key, ""));
@@ -927,11 +1154,140 @@ public sealed class SettingsDialog : Window
                         () => secret.SetValue(defaultValue), () => secret.Value == defaultValue, cb => secret.OnChanged(cb)),
                         secret.SetEditable);
                 }
-                var box = ValidatedTextField(CatalogText.Label(setting), value, enabled, setting.Type, setting.Min, setting.Max);
+                if (setting.Type is SettingType.Int or SettingType.Float
+                    && setting.Min is { } min && setting.Max is { } max)
+                    return SliderField(setting, value, defaultValue, enabled, min, max);
+
+                var box = ValidatedTextField(CatalogText.Label(setting), value, enabled, setting.Type,
+                    setting.Min, setting.Max, precision: setting.Type == SettingType.Float ? setting.Precision : null);
                 _gameInputs.Add((setting, () => box.Text, s => box.Text = s, value));
                 return (box, TextReset(box, defaultValue), e => box.IsEnabled = e);
             }
         }
+    }
+
+    private (FrameworkElement Input, ResetSpec Reset, System.Action<bool> SetEnabled) SliderField(
+        GameSetting setting, string value, string defaultValue, bool enabled, double min, double max)
+    {
+        var box = ValidatedTextField(CatalogText.Label(setting), value, enabled, setting.Type, min, max,
+            precision: setting.Type == SettingType.Float ? setting.Precision : null);
+        var parsedValue = TryParseSliderValue(setting.Type, value, out var current) && current >= min && current <= max
+            ? current
+            : min;
+        var slider = new Slider
+        {
+            Minimum = min,
+            Maximum = max,
+            Value = parsedValue,
+            SmallChange = setting.Type == SettingType.Int ? 1 : (max - min) / 100,
+            LargeChange = (max - min) / 10,
+            IsSnapToTickEnabled = setting.Type == SettingType.Int,
+            TickFrequency = setting.Type == SettingType.Int ? 1 : (max - min) / 100,
+            IsMoveToPointEnabled = true,
+            IsEnabled = enabled,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0),
+        };
+
+        var updatingFromSlider = false;
+        slider.ValueChanged += (_, _) =>
+        {
+            updatingFromSlider = true;
+            box.Text = FormatSliderValue(setting.Type, slider.Value);
+            updatingFromSlider = false;
+        };
+        box.TextChanged += (_, _) =>
+        {
+            if (!updatingFromSlider
+                && TryParseSliderValue(setting.Type, box.Text, out var typed)
+                && typed >= min && typed <= max)
+                slider.Value = typed;
+        };
+
+        var limits = new Grid();
+        limits.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        limits.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        limits.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        limits.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        slider.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Grid.SetRow(slider, 0);
+        Grid.SetColumn(slider, 0);
+        Grid.SetColumnSpan(slider, 2);
+        limits.Children.Add(slider);
+
+        var minLabel = new TextBlock
+        {
+            Text = FormatSliderValue(setting.Type, min),
+            Foreground = Muted,
+            FontSize = 10,
+        };
+        var maxLabel = new TextBlock
+        {
+            Text = FormatSliderValue(setting.Type, max),
+            Foreground = Muted,
+            FontSize = 10,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        Grid.SetRow(minLabel, 1);
+        Grid.SetColumn(minLabel, 0);
+        Grid.SetRow(maxLabel, 1);
+        Grid.SetColumn(maxLabel, 1);
+        limits.Children.Add(minLabel);
+        limits.Children.Add(maxLabel);
+
+        var input = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        input.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        input.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        input.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        input.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(limits, 0);
+        Grid.SetColumn(limits, 0);
+        Grid.SetRowSpan(limits, 2);
+        input.Children.Add(limits);
+        Grid.SetColumn(box, 1);
+        Grid.SetRowSpan(box, 2);
+        box.Width = 78;
+        box.Margin = new Thickness(8, 0, 0, 0);
+        box.VerticalAlignment = VerticalAlignment.Center;
+        input.Children.Add(box);
+
+        _gameInputs.Add((setting, () => box.Text, s => box.Text = s, value));
+        return (input, TextReset(box, defaultValue), e =>
+        {
+            slider.IsEnabled = e;
+            box.IsEnabled = e;
+        });
+    }
+
+    private static bool TryParseSliderValue(SettingType type, string text, out double value)
+    {
+        if (type == SettingType.Int)
+        {
+            var parsed = int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var integer);
+            value = integer;
+            return parsed;
+        }
+
+        return double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static string FormatSliderValue(SettingType type, double value) =>
+        type == SettingType.Int
+            ? Math.Round(value).ToString(CultureInfo.InvariantCulture)
+            : value.ToString("0.######", CultureInfo.InvariantCulture);
+
+    private static string FormatSettingValue(GameSetting setting, string value)
+    {
+        if (setting.Type != SettingType.Float
+            || !double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            return value;
+        return setting.Precision switch
+        {
+            0 => Math.Round(number).ToString("0", CultureInfo.InvariantCulture),
+            1 => number.ToString("0.0", CultureInfo.InvariantCulture),
+            2 => number.ToString("0.00", CultureInfo.InvariantCulture),
+            _ => number.ToString("0.###", CultureInfo.InvariantCulture),
+        };
     }
 
     private static bool IsTrue(string s) => s.Trim().Equals("True", System.StringComparison.OrdinalIgnoreCase);
@@ -1032,7 +1388,7 @@ public sealed class SettingsDialog : Window
     {
         var errors = _validated
             .Where(f => f.Box.IsEnabled) // grayed-out game fields (server running) aren't user-editable
-            .Select(f => (f.Label, Result: SettingValidator.Validate(f.Type, f.Box.Text, f.Min, f.Max, f.Required)))
+            .Select(f => (f.Label, Result: SettingValidator.Validate(f.Type, f.Box.Text, f.Min, f.Max, f.Required, f.Precision)))
             .Where(x => !x.Result.Ok)
             .Select(x => string.Format(Strings.Settings_ValidationError, x.Label, x.Result.Reason))
             .ToList();
@@ -1059,10 +1415,10 @@ public sealed class SettingsDialog : Window
     /// is invalid or out of range. Registered in <see cref="_validated"/> for the blocking Save check.
     /// </summary>
     private TextBox ValidatedTextField(string label, string value, bool enabled, SettingType type,
-        double? min = null, double? max = null, bool required = false)
+        double? min = null, double? max = null, bool required = false, int? precision = null)
     {
         var box = TextField(value, enabled);
-        var field = new ValidatedField(label, box, type, min, max, required);
+        var field = new ValidatedField(label, box, type, min, max, required, precision);
         _validated.Add(field);
 
         box.PreviewTextInput += (_, e) =>
@@ -1082,7 +1438,7 @@ public sealed class SettingsDialog : Window
 
     private static void Recolor(ValidatedField field)
     {
-        var (ok, _) = SettingValidator.Validate(field.Type, field.Box.Text, field.Min, field.Max, field.Required);
+        var (ok, _) = SettingValidator.Validate(field.Type, field.Box.Text, field.Min, field.Max, field.Required, field.Precision);
         field.Box.BorderBrush = ok ? NormalBorder : ErrorBorder;
     }
 
@@ -1110,7 +1466,8 @@ public sealed class SettingsDialog : Window
     }
 
     private Border Row(string label, FrameworkElement input, string? tip = null, ResetSpec? reset = null,
-        DocStatus doc = DocStatus.Documented, bool includeInBulkReset = true, bool gateResetOnServer = false)
+        DocStatus doc = DocStatus.Documented, bool includeInBulkReset = true, bool gateResetOnServer = false,
+        string? tooltip = null)
     {
         // A uniform row height so every input lines up: text boxes and secret fields stretch to it, combos
         // already match it, and checkboxes/labels center within it. Fixes the ragged 23px-vs-28px rows.
@@ -1128,6 +1485,11 @@ public sealed class SettingsDialog : Window
         {
             text.ToolTip = tip;
             input.ToolTip ??= tip; // also on the field itself, so hovering the control shows it too
+        }
+        else if (tooltip is not null)
+        {
+            text.ToolTip = tooltip;
+            SetTooltipText(input, tooltip);
         }
         Grid.SetColumn(text, 0);
         Grid.SetColumn(input, 1);
@@ -1148,6 +1510,73 @@ public sealed class SettingsDialog : Window
         band.MouseEnter += (_, _) => band.Background = Theme.RowHover;
         band.MouseLeave += (_, _) => band.Background = band.Tag as Brush ?? Brushes.Transparent;
         return band;
+    }
+
+    private static void SetTooltipText(FrameworkElement element, string tooltip)
+    {
+        element.ToolTip ??= tooltip;
+        if (element is Panel panel)
+            foreach (var child in panel.Children.OfType<FrameworkElement>())
+                SetTooltipText(child, tooltip);
+    }
+
+    private static string FormatRange(double value)
+    {
+        if (value == Math.Floor(value))
+            return value.ToString("0", CultureInfo.InvariantCulture);
+        return value.ToString("0.###", CultureInfo.InvariantCulture);
+    }
+
+    private static string SettingTooltipText(GameSetting setting, string description, string? defaultValue)
+    {
+        var lines = new List<string> { setting.Key };
+        if (!string.IsNullOrWhiteSpace(description))
+            lines.Add(description);
+        if (!setting.Secret && !string.IsNullOrWhiteSpace(defaultValue))
+            lines.Add(string.Format(CultureInfo.CurrentCulture, Strings.Settings_OfflineDefault, defaultValue));
+        if (setting.Min is not null || setting.Max is not null)
+        {
+            var range = setting.Min is not null && setting.Max is not null
+                ? $"Allowed range: {FormatRange(setting.Min.Value)} to {FormatRange(setting.Max.Value)}"
+                : setting.Min is not null
+                    ? $"Minimum: {FormatRange(setting.Min.Value)}"
+                    : $"Maximum: {FormatRange(setting.Max!.Value)}";
+            lines.Add(range);
+        }
+        if (setting.Type == SettingType.Float)
+            lines.Add(setting.Precision == 0
+                ? "Precision: whole numbers"
+                : $"Precision: up to {setting.Precision} decimal place(s)");
+        if (setting.Options is { Count: > 0 } options)
+        {
+            var choices = options
+                .Select(option => (Canonical: option, Display: CatalogText.Option(setting.Key, option)))
+                .ToArray();
+            if (!choices.All(choice =>
+                    description.Contains(choice.Canonical, System.StringComparison.CurrentCultureIgnoreCase)
+                    || description.Contains(choice.Display, System.StringComparison.CurrentCultureIgnoreCase)))
+                lines.Add(string.Format(CultureInfo.CurrentCulture, Strings.Settings_OfflineChoices,
+                    string.Join(", ", choices.Select(choice => choice.Display))));
+        }
+        if (SettingDocumentationUrl(setting) is { } url)
+            lines.Add("Official docs: " + url);
+        return string.Join("\n", lines);
+    }
+
+    private static string? SettingDocumentationUrl(GameSetting setting)
+    {
+        if (setting.Doc != DocStatus.Documented)
+            return null;
+
+        var section = setting.Category switch
+        {
+            SettingCategory.ServerAdmin => "server-management",
+            SettingCategory.Performance => "performances",
+            SettingCategory.Gameplay => "features",
+            SettingCategory.GameBalance => "game-balances",
+            _ => null,
+        };
+        return section is null ? null : $"{ConfigDocsUrl}#{section}";
     }
 
     /// <summary>A field's reset behavior: set it to its default, report whether it's currently AT the default,

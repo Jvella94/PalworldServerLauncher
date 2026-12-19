@@ -17,6 +17,15 @@ public class ModInfoTests
     }
 
     [Fact]
+    public void Parses_common_dependency_fields()
+    {
+        var info = ModInfo.Parse(
+            """{"PackageName":"Feature","Dependencies":["Framework",{"PackageName":"ContentPack"}],"RequiredMods":"Utilities"}""");
+        Assert.NotNull(info);
+        Assert.Equal(new[] { "Framework", "ContentPack", "Utilities" }, info!.Dependencies);
+    }
+
+    [Fact]
     public void Server_flag_true_for_single_array_rule()
     {
         Assert.True(ModInfo.Parse("""{"PackageName":"X","InstallRule":[{"Type":"Lua","IsServer":true}]}""")!.IsServer);

@@ -54,6 +54,18 @@ public sealed class ServerController : IDisposable
     /// <summary>Steam Workshop mod management (the Mods dialog scans / opens the folder through it; the launch
     /// path downloads + applies mods through it).</summary>
     public ModService ModService { get; }
+
+    /// <summary>Update and re-sync all enabled Workshop mods immediately. Reuses the startup SteamCMD gate and
+    /// mod-sync state, and creates a rollback snapshot of each installed folder first.</summary>
+    public Task UpdateWorkshopModsAsync(CancellationToken ct = default) =>
+        UpdateWorkshopModsCoreAsync(ct);
+
+    private async Task UpdateWorkshopModsCoreAsync(CancellationToken ct)
+    {
+        foreach (var mod in _config.Mods.Where(mod => mod.Enabled && !string.IsNullOrWhiteSpace(mod.WorkshopId)))
+            ModService.CreateModRollback(mod.WorkshopId);
+        await SyncModsAsync(ct, forceWorkshopSync: true).ConfigureAwait(false);
+    }
     private readonly RestartBudget _restartBudget = new();
     private DateTime? _serverStartedUtc;
     private bool _sawRunning;
@@ -75,7 +87,7 @@ public sealed class ServerController : IDisposable
         _backup = new BackupService(config, logger);
         _discord = new DiscordNotifier(config, logger);
         GameSettings = new GameSettingsService(config.ServerRoot, logger);
-        ModService = new ModService(config.ServerRoot, logger);
+        ModService = new ModService(config.ServerRoot, logger, config.CustomModsDirectory);
         StateChanged += NotifyDiscordOnStateChange;
 
         _scheduler = new RestartScheduler(config, logger,
@@ -1693,7 +1705,7 @@ public sealed class ServerController : IDisposable
     /// on. A failed sync never blocks launch, it logs and continues, same posture as the update step. SteamCMD
     /// work runs under <see cref="_steamGate"/>.
     /// </summary>
-    private async Task SyncModsAsync(CancellationToken ct)
+    private async Task SyncModsAsync(CancellationToken ct, bool forceWorkshopSync = false)
     {
         try
         {
@@ -1706,16 +1718,26 @@ public sealed class ServerController : IDisposable
                     ModService.ApplyPalModSettings(globalEnable: false, Array.Empty<string>());
                     _logger.Info("Mods are off, disabled them in PalModSettings.ini.");
                 }
+                if (_config.SyncModsToLocalClient)
+                    ModService.SyncToLocalClientPaks(Array.Empty<ModEntry>(), _config.LocalClientModsDirectory);
                 return;
             }
 
             var enabled = _config.Mods.Where(m => m.Enabled).ToList();
             var toDownload = enabled.Where(m => !string.IsNullOrWhiteSpace(m.WorkshopId)).ToList();
 
-            if (toDownload.Count > 0 && string.IsNullOrWhiteSpace(_config.SteamUsername))
-                _logger.Info("Mods are on but no Steam account is connected, skipping Workshop downloads. Dropped-in mods still apply. Connect an account in the Mods dialog.");
-            else if (toDownload.Count > 0)
-                await DownloadModsAsync(toDownload, ct).ConfigureAwait(false);
+            var shouldSyncWorkshop = forceWorkshopSync || _config.SyncWorkshopModsOnLaunch;
+            if (shouldSyncWorkshop)
+            {
+                if (toDownload.Count > 0 && string.IsNullOrWhiteSpace(_config.SteamUsername))
+                    _logger.Info("Mods are on and launch sync is enabled, but no Steam account is connected. Skipping Workshop downloads; existing server and local cache files will still be reconciled.");
+                else if (toDownload.Count > 0)
+                    await DownloadModsAsync(toDownload, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                _logger.Info("Workshop launch sync is off; using the currently installed server mods without contacting Steam.");
+            }
 
             // ActiveModList = enabled mods that actually deploy server-side: a mod whose Info.json declares
             // IsServer (a real server mod, or one we inject here via Force). A client-only, un-forced mod is left
@@ -1723,7 +1745,9 @@ public sealed class ServerController : IDisposable
             // injection is a local file edit (no Steam needed), applied here every start and idempotent, so it
             // holds even when there was no download this start (no account, or an unchanged mod).
             var active = new List<string>();
-            foreach (var mod in enabled)
+            foreach (var mod in enabled
+                         .OrderBy(m => m.LoadOrder)
+                         .ThenBy(m => m.ModName, StringComparer.OrdinalIgnoreCase))
             {
                 var folder = !string.IsNullOrWhiteSpace(mod.WorkshopId) ? mod.WorkshopId : mod.FolderName;
                 var info = ModService.GetModInfo(folder);
@@ -1733,6 +1757,7 @@ public sealed class ServerController : IDisposable
                     continue;
                 }
                 mod.PackageName = info.PackageName; // keep the cached name fresh for the dialog
+                mod.Dependencies = info.Dependencies.ToList();
 
                 var serverDeployable = info.IsServer;
                 if (mod.ForceServerInstall && !string.IsNullOrWhiteSpace(mod.WorkshopId))
@@ -1743,7 +1768,13 @@ public sealed class ServerController : IDisposable
                 else
                     _logger.Info($"Mod '{ModDisplayName(mod)}' isn't marked to run on dedicated servers (no IsServer). Leaving it out of the active list. Tick Force to run it anyway.");
             }
+            foreach (var dependencyError in ModProfileService.ValidateModGraph(enabled))
+                _logger.Info($"Mod dependency warning: {dependencyError}");
             ModService.ApplyPalModSettings(globalEnable: true, active);
+            if (_config.SyncModsToLocalClient)
+                ModService.SyncToLocalClientPaks(
+                    enabled.Where(mod => mod.SyncToLocalClient).ToList(),
+                    _config.LocalClientModsDirectory);
         }
         catch (Exception ex)
         {

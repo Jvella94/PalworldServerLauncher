@@ -1197,6 +1197,15 @@ Full details in:
   <data name="Settings_UndocumentedBlurbLink" xml:space="preserve">
     <value>Palworld configuration reference</value>
   </data>
+  <data name="Settings_OfflineDefault" xml:space="preserve">
+    <value>Installed game default: {0}</value>
+  </data>
+  <data name="Settings_OfflineChoices" xml:space="preserve">
+    <value>Allowed values: {0}</value>
+  </data>
+  <data name="Settings_CheckUpdatedDocs" xml:space="preserve">
+    <value>Check for updated documentation</value>
+  </data>
   <data name="Settings_UndocKnownHeader" xml:space="preserve">
     <value>Known to the Launcher</value>
   </data>
@@ -1983,6 +1992,12 @@ Save these changes?</value>
   </data>
   <data name="Cat_ExpRate_Label" xml:space="preserve">
     <value>EXP Rate</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Label" xml:space="preserve">
+    <value>Fishing difficulty</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Desc" xml:space="preserve">
+    <value>Fishing difficulty. The documented range is 0.1 to 1.0.</value>
   </data>
   <data name="Cat_ExpRate_Desc" xml:space="preserve">
     <value>EXP gain multiplier.</value>

@@ -298,6 +298,8 @@
                         <TextBlock Text="{x:Static loc:Strings.Main_BackupLocationLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <Button Content="{Binding BackupLocationLabel}" Click="OnBackupLocation" Margin="0,2,0,0"
                                 ToolTip="{x:Static loc:Strings.Main_BackupLocationTip}"/>
+                        <Button Content="Restore…" Click="OnRestoreBackup" Margin="6,2,0,0"
+                                ToolTip="Browse, preview, and restore a saved world backup. The server must be stopped."/>
                     </WrapPanel>
                 </StackPanel>
             </Border>

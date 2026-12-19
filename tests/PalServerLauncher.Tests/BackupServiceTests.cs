@@ -473,6 +473,33 @@ public class BackupServiceTests
     }
 
     [Fact]
+    public async Task RestoreBackup_replaces_save_and_config_from_archive()
+    {
+        const string worldId = "FDD3EE684AEC6FCB1BCB53A576EBB0E4";
+        var root = WriteFakeInstall(worldId);
+        try
+        {
+            var service = new BackupService(new LauncherConfig { ServerRoot = root }, new Logger(verbose: false));
+            var archive = await service.BackupNowAsync(BackupReason.Manual, rest: null, serverRunning: false);
+            Assert.NotNull(archive);
+
+            var liveWorld = Path.Combine(LauncherConfig.ServerDir(root), "Pal", "Saved", "SaveGames", "0", worldId);
+            File.WriteAllText(Path.Combine(liveWorld, "Level.sav"), "changed");
+            File.WriteAllText(Path.Combine(liveWorld, "Extra.sav"), "changed-only");
+
+            var result = service.RestoreBackup(archive!);
+            Assert.True(result.Success, result.Error);
+            Assert.Equal("level", File.ReadAllText(Path.Combine(liveWorld, "Level.sav")));
+            Assert.False(File.Exists(Path.Combine(liveWorld, "Extra.sav")));
+
+            var config = Path.Combine(LauncherConfig.ServerDir(root), "Pal", "Saved", "Config", "WindowsServer", "PalWorldSettings.ini");
+            Assert.Contains("OptionSettings", File.ReadAllText(config));
+            Assert.Contains(service.ListBackups(), info => info.Path == archive);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task A_save_that_shrinks_mid_archive_is_never_reported_as_a_backup()
     {
         // Palworld replaces Level.sav rather than rewriting it, so this guard is a tripwire for a writer

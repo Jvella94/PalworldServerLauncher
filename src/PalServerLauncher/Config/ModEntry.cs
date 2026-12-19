@@ -30,9 +30,27 @@ public sealed class ModEntry
     /// <summary>Steam's last-updated timestamp for the Workshop item, for an "update available" hint.</summary>
     public long TimeUpdated { get; set; }
 
+    /// <summary>UTC Unix timestamp recorded when this mod was first installed or imported.</summary>
+    public long TimeInstalled { get; set; }
+
+    /// <summary>Zero-based load/activation order. Lower values load first.</summary>
+    public int LoadOrder { get; set; }
+
+    /// <summary>Package names this mod requires to be enabled.</summary>
+    public List<string> Dependencies { get; set; } = new();
+
     /// <summary>Force this mod to deploy server-side even if its Info.json doesn't declare server support (adds
     /// <c>IsServer: true</c> to the source Info.json on sync). Opt-in per mod, gated by a warning. Off by default.</summary>
     public bool ForceServerInstall { get; set; }
+
+    /// <summary>Where this mod came from: Steam, Nexus, PalSchema, or local.</summary>
+    public string Source { get; set; } = "Steam";
+
+    /// <summary>Source-specific external identifier, such mod id or Nexus file id.</summary>
+    public string ExternalId { get; set; } = "";
+
+    /// <summary>Include this mod when synchronizing selected mods to a local Palworld client.</summary>
+    public bool SyncToLocalClient { get; set; } = false;
 
     /// <summary>A field-for-field copy, so the Mods dialog can edit a working copy and discard it on Cancel.</summary>
     public ModEntry Clone() => new()
@@ -44,6 +62,12 @@ public sealed class ModEntry
         PackageName = PackageName,
         FolderName = FolderName,
         TimeUpdated = TimeUpdated,
+        TimeInstalled = TimeInstalled,
+        LoadOrder = LoadOrder,
+        Dependencies = new List<string>(Dependencies),
         ForceServerInstall = ForceServerInstall,
+        Source = Source,
+        ExternalId = ExternalId,
+        SyncToLocalClient = SyncToLocalClient,
     };
 }

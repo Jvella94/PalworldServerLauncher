@@ -44,6 +44,9 @@ public class LauncherConfigTests
         Assert.Equal("en", cfg.Language);
         Assert.False(cfg.AutoReconnectSingleInstance);
         Assert.True(cfg.WarnUnknownServers);
+        Assert.True(cfg.SyncWorkshopModsOnLaunch);
+        Assert.False(cfg.SyncModsToLocalClient);
+        Assert.Equal("", cfg.LocalClientModsDirectory);
     }
 
     [Fact]
@@ -75,6 +78,9 @@ public class LauncherConfigTests
                 BackupTimes = new() { new TimeOnly(4, 0) },
                 RestartAnnounceMessage = "Down in {minutes}!",
                 UpdateAnnounceMessage = "Update! {minutes}",
+                SyncWorkshopModsOnLaunch = false,
+                SyncModsToLocalClient = true,
+                LocalClientModsDirectory = @"C:\Palworld",
             };
             original.Save(path);
 
@@ -101,6 +107,9 @@ public class LauncherConfigTests
             Assert.Equal(new[] { new TimeOnly(4, 0) }, loaded.BackupTimes);
             Assert.Equal("Down in {minutes}!", loaded.RestartAnnounceMessage);
             Assert.Equal("Update! {minutes}", loaded.UpdateAnnounceMessage);
+            Assert.False(loaded.SyncWorkshopModsOnLaunch);
+            Assert.True(loaded.SyncModsToLocalClient);
+            Assert.Equal(@"C:\Palworld", loaded.LocalClientModsDirectory);
         }
         finally
         {

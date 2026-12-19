@@ -1119,6 +1119,15 @@ REST API を有効にしますか？ランチャーはこれを使用してサ�
   <data name="Settings_UndocumentedBlurbLink" xml:space="preserve">
     <value>Palworld 設定リファレンス</value>
   </data>
+  <data name="Settings_OfflineDefault" xml:space="preserve">
+    <value>このサーバーの既定値: {0}</value>
+  </data>
+  <data name="Settings_OfflineChoices" xml:space="preserve">
+    <value>選択可能な値: {0}</value>
+  </data>
+  <data name="Settings_CheckUpdatedDocs" xml:space="preserve">
+    <value>最新のドキュメントを確認</value>
+  </data>
   <data name="Settings_UndocKnownHeader" xml:space="preserve">
     <value>ランチャーが認識している設定</value>
   </data>
@@ -1894,6 +1903,12 @@ None : ランダム化しない, Region : 地域ごとにランダム化, All : 
   </data>
   <data name="Cat_ExpRate_Label" xml:space="preserve">
     <value>経験値の入手倍率</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Label" xml:space="preserve">
+    <value>釣りの難易度</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Desc" xml:space="preserve">
+    <value>釣りの難易度。ドキュメント記載の範囲は0.1～1.0です。</value>
   </data>
   <data name="Cat_ExpRate_Desc" xml:space="preserve">
     <value>経験値の入手倍率</value>

@@ -1166,6 +1166,15 @@ Detalles completos en:
   <data name="Settings_UndocumentedBlurbLink" xml:space="preserve">
     <value>referencia de configuración de Palworld</value>
   </data>
+  <data name="Settings_OfflineDefault" xml:space="preserve">
+    <value>Valor predeterminado de esta instalación: {0}</value>
+  </data>
+  <data name="Settings_OfflineChoices" xml:space="preserve">
+    <value>Valores permitidos: {0}</value>
+  </data>
+  <data name="Settings_CheckUpdatedDocs" xml:space="preserve">
+    <value>Consultar documentación actualizada</value>
+  </data>
   <data name="Settings_UndocKnownHeader" xml:space="preserve">
     <value>Conocidas por el launcher</value>
   </data>
@@ -1937,6 +1946,12 @@ Cualquier valor no listado arriba permanecerá igual.
   </data>
   <data name="Cat_ExpRate_Label" xml:space="preserve">
     <value>Multiplicador de los puntos de EXP adquiridos</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Label" xml:space="preserve">
+    <value>Dificultad de pesca</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Desc" xml:space="preserve">
+    <value>Dificultad de pesca. Rango documentado: 0.1 a 1.0.</value>
   </data>
   <data name="Cat_ExpRate_Desc" xml:space="preserve">
     <value>Multiplicador de ganancia de EXP.</value>

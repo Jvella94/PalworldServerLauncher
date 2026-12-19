@@ -127,6 +127,11 @@ Simplified Chinese (shown here), Traditional Chinese, and Korean.
 port forwarding, CGNAT). It also has getting listed in the community server browser, updating and pinning
 versions, importing a server you already have, modding, and where your files live.
 
+## Modding
+
+**[docs/mods.md](docs/mods.md)** explains Workshop, loose `.pak`/`.utoc`/`.ucas`, UE4SS, PalSchema, local client
+sync, mod profiles, and the server folders used by each installation type.
+
 ## Advanced usage
 
 **[docs/advanced-usage.md](docs/advanced-usage.md)** covers running more than one server on a machine, and the

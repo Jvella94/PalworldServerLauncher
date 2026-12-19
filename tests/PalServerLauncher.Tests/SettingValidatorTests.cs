@@ -43,6 +43,16 @@ public class SettingValidatorTests
     }
 
     [Fact]
+    public void Fishing_difficulty_enforces_the_documented_range()
+    {
+        var setting = GameSettingsCatalog.All.Single(s => s.Key == "FishingDifficultyRate");
+        Assert.False(SettingValidator.Validate(setting.Type, "0.09", setting.Min, setting.Max).Ok);
+        Assert.True(SettingValidator.Validate(setting.Type, "0.1", setting.Min, setting.Max).Ok);
+        Assert.True(SettingValidator.Validate(setting.Type, "1.0", setting.Min, setting.Max).Ok);
+        Assert.False(SettingValidator.Validate(setting.Type, "1.01", setting.Min, setting.Max).Ok);
+    }
+
+    [Fact]
     public void Int_accepts_negative_one_sentinel_when_min_allows()
     {
         Assert.True(SettingValidator.Validate(SettingType.Int, "-1", min: -1).Ok);
@@ -139,4 +149,13 @@ public class SettingValidatorTests
     [InlineData("(\"a)", false)]                         // unbalanced quote
     public void Validate_raw_flags_malformed_tuples(string value, bool ok) =>
         Assert.Equal(ok, SettingValidator.Validate(SettingType.Raw, value).Ok);
+
+    [Fact]
+    public void Float_precision_is_enforced_when_supplied()
+    {
+        Assert.True(SettingValidator.Validate(SettingType.Float, "1.5", precision: 1).Ok);
+        Assert.True(SettingValidator.Validate(SettingType.Float, "1.50", precision: 1).Ok);
+        Assert.False(SettingValidator.Validate(SettingType.Float, "1.505", precision: 1).Ok);
+        Assert.True(SettingValidator.Validate(SettingType.Float, "1.505", precision: 3).Ok);
+    }
 }

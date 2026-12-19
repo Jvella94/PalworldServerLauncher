@@ -1166,6 +1166,15 @@ REST API на этом сервере пока не включён, поэтом
   <data name="Settings_UndocumentedBlurbLink" xml:space="preserve">
     <value>справочнике по конфигурации Palworld</value>
   </data>
+  <data name="Settings_OfflineDefault" xml:space="preserve">
+    <value>Значение по умолчанию в этой установке: {0}</value>
+  </data>
+  <data name="Settings_OfflineChoices" xml:space="preserve">
+    <value>Допустимые значения: {0}</value>
+  </data>
+  <data name="Settings_CheckUpdatedDocs" xml:space="preserve">
+    <value>Проверить актуальную документацию</value>
+  </data>
   <data name="Settings_UndocKnownHeader" xml:space="preserve">
     <value>Известные лаунчеру</value>
   </data>
@@ -1937,6 +1946,12 @@ REST API на этом сервере пока не включён, поэтом
   </data>
   <data name="Cat_ExpRate_Label" xml:space="preserve">
     <value>Коэффициент получаемого опыта</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Label" xml:space="preserve">
+    <value>Сложность рыбалки</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Desc" xml:space="preserve">
+    <value>Сложность рыбалки. Документированный диапазон: 0.1–1.0.</value>
   </data>
   <data name="Cat_ExpRate_Desc" xml:space="preserve">
     <value>Множитель получаемого опыта (EXP).</value>

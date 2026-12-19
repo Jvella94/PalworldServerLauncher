@@ -1166,6 +1166,15 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Settings_UndocumentedBlurbLink" xml:space="preserve">
     <value>Palworld 설정 참고 자료</value>
   </data>
+  <data name="Settings_OfflineDefault" xml:space="preserve">
+    <value>이 서버 설치의 기본값: {0}</value>
+  </data>
+  <data name="Settings_OfflineChoices" xml:space="preserve">
+    <value>허용 값: {0}</value>
+  </data>
+  <data name="Settings_CheckUpdatedDocs" xml:space="preserve">
+    <value>최신 문서 확인</value>
+  </data>
   <data name="Settings_UndocKnownHeader" xml:space="preserve">
     <value>런처가 인식하는 설정</value>
   </data>
@@ -1937,6 +1946,12 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   </data>
   <data name="Cat_ExpRate_Label" xml:space="preserve">
     <value>경험치 획득 배율</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Label" xml:space="preserve">
+    <value>낚시 난이도</value>
+  </data>
+  <data name="Cat_FishingDifficultyRate_Desc" xml:space="preserve">
+    <value>낚시 난이도입니다. 문서에 명시된 범위는 0.1~1.0입니다.</value>
   </data>
   <data name="Cat_ExpRate_Desc" xml:space="preserve">
     <value>경험치 획득량 배율입니다.</value>
