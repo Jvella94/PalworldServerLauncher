@@ -467,6 +467,33 @@ Save them as fixed messages anyway?</value>
   <data name="Main_ServerCommandsTip" xml:space="preserve">
     <value>Send live commands to the running server: announce, kick / ban / unban, save, shutdown. Available while the server is up.</value>
   </data>
+  <data name="Nav_Overview" xml:space="preserve">
+    <value>Overview</value>
+  </data>
+  <data name="Nav_Server" xml:space="preserve">
+    <value>Server</value>
+  </data>
+  <data name="Nav_Logs" xml:space="preserve">
+    <value>Logs</value>
+  </data>
+  <data name="Nav_Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Nav_StatusCard" xml:space="preserve">
+    <value>Server status</value>
+  </data>
+  <data name="Nav_PlayersCard" xml:space="preserve">
+    <value>Players</value>
+  </data>
+  <data name="Nav_NextActionsCard" xml:space="preserve">
+    <value>Next maintenance</value>
+  </data>
+  <data name="Nav_BackupCard" xml:space="preserve">
+    <value>Backup</value>
+  </data>
+  <data name="Nav_Diagnostics" xml:space="preserve">
+    <value>Diagnostics</value>
+  </data>
   <!-- Main window prompts (code-behind dialogs) -->
   <data name="Main_MultiServerTitle" xml:space="preserve">
     <value>Multiple Servers Running</value>

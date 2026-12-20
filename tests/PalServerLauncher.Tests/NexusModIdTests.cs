@@ -31,4 +31,20 @@ public class NexusModIdTests
         Assert.False(NexusModsClient.TryParseModId(input, out var modId));
         Assert.Equal(0, modId);
     }
+
+    [Fact]
+    public void Prefers_primary_zip_over_manual_or_other_files()
+    {
+        var files = new[]
+        {
+            new NexusModFile(3, "Manual", "1.0", false, 0, Array.Empty<string>()),
+            new NexusModFile(2, "OtherFile.rar", "1.0", false, 0, Array.Empty<string>()),
+            new NexusModFile(1, "Main.zip", "1.0", true, 0, Array.Empty<string>()),
+        };
+
+        var selected = NexusModsClient.SelectInstallFile(files);
+
+        Assert.NotNull(selected);
+        Assert.Equal(1, selected!.FileId);
+    }
 }

@@ -18,6 +18,24 @@ files when the mod author does not explicitly support hot changes.
 
 Open **Mods** from the main window to use the mod tools described below.
 
+The Mods window is organized into separate areas:
+
+- **Steam Workshop** - account, add/update/rollback controls, and Workshop mod sources
+- **Other Mod Sources** - Nexus/ZIP installs, frameworks, and loose `.pak` files
+- **Installed Mod Library** - tracked mods, enable states, load order, and local-client sync
+
+Use **Refresh directories** to discover mods added directly to the server's Workshop, loose Paks,
+UE4SS Mods, or PalSchema Content folders without restarting the launcher. The refresh adds new entries only;
+existing tracked rows and unsaved edits are preserved.
+UE4SS framework folders are excluded from discovery and tracked mod entries because they are shipped as framework
+infrastructure rather than user-installed script mods. These include `shared`, `ActorDumperMod`,
+`CheatManagerEnablerMod`, `ConsoleCommandsMod`, `ConsoleEnablerMod`, `SplitScreenMod`, `LineTraceMod`,
+`BPML_GenericFunctions`, `BPModLoaderMod`, `jsbLuaProfilerMod`, and `Keybinds`.
+
+The Installed Mod Library includes name/source search, source and enable-state filters, bulk enable/disable
+controls, bulk local-client sync controls, and an unsaved-change summary. Mod removals use the mod's actual
+source layout: Workshop/Nexus/ZIP folders, loose Pak-family files, or a PalSchema content package.
+
 ## Steam Workshop mods
 
 1. Start Steam sign-in from the Mods window if you have not already signed in.
@@ -43,6 +61,28 @@ The Mods panel also provides update checks, bulk updates, rollback snapshots, lo
 dependency warnings, profile export/import, and **Force** for mods whose author did not mark them server
 compatible. Force should be used only when the mod is known to be safe for a dedicated server.
 
+The Mods panel checks Steam Workshop and Nexus primary-file updates. UE4SS and PalSchema also show whether
+their framework files are detected and provide a dedicated **Check for updates** button.
+
+## Editing mod config files
+
+The **Installed Mod Library** shows a **Config** button for tracked mods with recognized config files.
+The launcher detects common Palworld mod formats including:
+
+- Lua: `config.lua`, `settings.lua`, `options.lua`, and related Lua config names
+- TOML, INI, CFG, and CONF
+- JSON and JSONC
+- YAML/YML
+- XML and Java `.properties`
+- text files with `key=value` settings
+
+Select a detected file in the editor, make changes, and use **Save**. Saving preserves the file's encoding
+and keeps comments and unrelated text intact; it also creates a timestamped `.bak` copy beside the config.
+Use **Open folder** to inspect or edit a file outside the built-in editor.
+
+The Config button is intentionally disabled for loose `.pak` sets and mods for which the launcher cannot
+identify a config file. Binary and executable mod files are never rewritten by this feature.
+
 ## Nexus Mods
 
 The Nexus Mods fields accept either a numeric mod ID or a full Nexus mod-page URL, for example:
@@ -57,14 +97,20 @@ installing Nexus mods or downloading the PalSchema framework.
 
 ## Local ZIP mods
 
-Use **Install ZIP** in the mod profile buttons to select a local mod archive. ZIP imports support:
+Use **Install ZIP** in the **Other Mod Sources > Nexus / ZIP** tab to select a local mod archive. ZIP imports support:
 
 - server mods containing `Info.json`, which are copied into `Mods\Workshop`
 - loose `.pak`, `.utoc`, or `.ucas` sets, which are copied into `Pal\Content\Paks\~mods`
+- bundled UE4SS/Pak packages, which copy `.pak` files into `Pal\Content\Paks\~mods` and copy
+  `Pal/Binaries/Win64/ue4ss/Mods/<mod>` scripts into the active server UE4SS Mods folder
+- standalone UE4SS script packages containing `enabled.txt` and `Scripts`, which are copied into the active
+  UE4SS Mods folder
+- PalSchema content packages containing `.jsonc` files below a `blueprints` directory, which are identified
+  automatically and copied into `Mods\PalSchema\Content`
 
-ZIP-installed mods are marked with source `ZIP` and their UTC install time is stored in the mod profile and
-displayed in the Mods list. Unknown installation times remain visible for mods discovered or imported before
-this metric existed.
+For example, `BaseCampItemStacker/blueprints/BaseCampItemStacker.jsonc` is detected as the PalSchema package
+`BaseCampItemStacker`. ZIP-installed regular mods are marked with source `ZIP`; PalSchema packages are marked
+with source `PalSchema`. Their UTC install time is stored in the mod profile and displayed in the Mods list.
 
 ## Loose `.pak`, `.utoc`, and `.ucas` mods
 
@@ -91,6 +137,51 @@ ExampleMod.ucas
 Use **Open loose Paks folder** in the Mods window to reach this location. The launcher groups pak-family files
 by base name and lets you enable or disable each mod. Disabled files are renamed with `.disabled` so the engine
 does not load them; no files are deleted.
+
+When a loose `.pak` mod prevents the server from finishing launch, use the included diagnostic script:
+
+```powershell
+pwsh -File scripts/find-broken-pak.ps1
+```
+
+By default, the script uses the repository's Debug build:
+
+```text
+src\PalServerLauncher\bin\Debug\net10.0-windows\win-x64\PalworldServerLauncher\
+```
+
+`-ServerRoot` can be a launcher data folder or a direct server install folder. The script automatically
+checks `PalServer`, the legacy `PalworldDedicatedServer` folder, and the `PalworldServerLauncher`
+subfolder layout.
+
+The diagnostic requires REST API to be enabled and an admin password to be configured in
+`Pal\Saved\Config\WindowsServer\PalWorldSettings.ini`. It considers launch successful when
+`GET /v1/api/metrics` responds with valid Basic-authenticated metrics, matching the launcher health
+monitor. `-RestApiPort`, `-AdminPassword`, and `-RestHost` can override the detected values.
+
+Each run writes both a timestamped log and `last-run.log` under
+`.pak-diagnostic-logs` next to the server root:
+
+```text
+<server root>\.pak-diagnostic-logs\find-broken-pak-<timestamp>.log
+<server root>\.pak-diagnostic-logs\last-run.log
+```
+
+The logs record candidate groups, every test result, files moved and restored, and the confirmed culprit.
+
+If the server executable is installed somewhere else or the automatic lookup cannot find it, pass its full
+path explicitly:
+
+```powershell
+pwsh -File scripts/find-broken-pak.ps1 `
+  -ServerRoot "C:\Servers\PalworldServerLauncher" `
+  -ServerExecutable "D:\Palworld\PalServer\Pal\Binaries\Win64\PalServer-Win64-Shipping-Cmd.exe"
+```
+
+The script first moves every loose pak-family group outside the Paks tree and verifies that the server starts
+with no loose pak mods loaded. It then adds each group back one at a time. Groups that load successfully stay
+in `~mods`; the first group that causes the REST launch check to fail is moved into a timestamped
+`<server root>\.pak-diagnostic-...\confirmed\` folder outside the Paks tree. It never deletes pak files.
 
 Always use the file layout required by the mod author. Palworld mod archives commonly differ in whether they
 are mounted through `~mods`, a framework, or another loader.

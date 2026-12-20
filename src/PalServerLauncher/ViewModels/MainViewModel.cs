@@ -34,6 +34,8 @@ public partial class MainViewModel : ObservableObject
     private readonly DispatcherTimer _forceShutdownRevealTimer;
     // Ticks the display-only mirror countdown for a timed shutdown (1s), while the server runs the real countdown.
     private readonly DispatcherTimer _shutdownCountdownTimer;
+    private readonly ServerMetricsHistory _metricsHistory;
+    private readonly List<string> _monitoringEvents = new();
 
     // The up-to-3 announce lead-minute marks as independent slots (blank = off), so a user can announce
     // at just one mark. Populated from config in the constructor; digit-gated in the view.
@@ -180,6 +182,9 @@ public partial class MainViewModel : ObservableObject
         _logger = logger;
         _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
         _config = config;
+        _metricsHistory = new ServerMetricsHistory(
+            Path.Combine(LauncherConfig.DataRoot, "logs", "server-metrics.json"));
+        _metricsHistory.Load(_config.MetricsHistoryHours);
         InitLeadSlots();
         _controller = new ServerController(_config, _logger);
         _restApiConfigured = _controller.IsRestApiConfigured;
@@ -571,6 +576,112 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Inverse of <see cref="CompactMode"/>, drives the settings-boxes Visibility.</summary>
     public bool ShowConfigBoxes => !_config.CompactMode;
+
+    public bool ModsEnabled
+    {
+        get => _config.ModsEnabled;
+        set { _config.ModsEnabled = value; _config.Save(); ApplyModSettings(); OnPropertyChanged(); }
+    }
+
+    public bool SyncWorkshopModsOnLaunch
+    {
+        get => _config.SyncWorkshopModsOnLaunch;
+        set { _config.SyncWorkshopModsOnLaunch = value; _config.Save(); OnPropertyChanged(); }
+    }
+
+    public bool SyncModsToLocalClient
+    {
+        get => _config.SyncModsToLocalClient;
+        set { _config.SyncModsToLocalClient = value; _config.Save(); OnPropertyChanged(); }
+    }
+
+    public int MetricsHistoryHours
+    {
+        get => _config.MetricsHistoryHours;
+        set
+        {
+            var hours = Math.Clamp(value, 1, 168);
+            _config.MetricsHistoryHours = hours;
+            _config.Save();
+            _metricsHistory.Load(hours);
+            OnPropertyChanged();
+        }
+    }
+
+    public IReadOnlyList<ServerMetricsHistory.Sample> MetricsSamples => _metricsHistory.Samples;
+
+    public string MonitoringEventsText
+    {
+        get
+        {
+            lock (_monitoringEvents)
+                return _monitoringEvents.Count == 0
+                    ? "No recent server events."
+                    : string.Join(Environment.NewLine, _monitoringEvents.Take(12));
+        }
+    }
+
+    public void ClearMetricsHistory()
+    {
+        _metricsHistory.Clear();
+        OnPropertyChanged(nameof(MetricsSamples));
+    }
+
+    public void RecordMonitoringEvent(string message)
+    {
+        lock (_monitoringEvents)
+        {
+            _monitoringEvents.Insert(0, $"{DateTime.Now:T}  {message}");
+            while (_monitoringEvents.Count > 12)
+                _monitoringEvents.RemoveAt(_monitoringEvents.Count - 1);
+        }
+        OnPropertyChanged(nameof(MonitoringEventsText));
+    }
+
+    public string WorldSaveFolder => Path.Combine(
+        LauncherConfig.ServerDir(_config.ServerRoot), "Pal", "Saved", "SaveGames");
+
+    public string CurrentWorldSaveFolder
+    {
+        get
+        {
+            var worldId = _controller.CheckWorldSelection().WorldId;
+            return string.IsNullOrWhiteSpace(worldId)
+                ? ""
+                : Path.Combine(WorldSaveFolder, "0", worldId);
+        }
+    }
+
+    public bool DiscordBotEnabled
+    {
+        get => _config.DiscordBotEnabled;
+        set { _config.DiscordBotEnabled = value; _config.Save(); ApplyDiscordSettings(); OnPropertyChanged(); }
+    }
+
+    public bool DiscordEnabled
+    {
+        get => _config.DiscordEnabled;
+        set { _config.DiscordEnabled = value; _config.Save(); ApplyDiscordSettings(); OnPropertyChanged(); }
+    }
+
+    /// <summary>Currently selected destination in the main-window navigation rail.</summary>
+    public string NavigationSection
+    {
+        get => _config.NavigationSection;
+        set
+        {
+            var normalized = value switch
+            {
+                "Server" or "Logs" or "Settings" or "Mods" or "Discord" or "Diagnostics" or "Monitoring" or "Health" => value,
+                _ => "Overview",
+            };
+            if (_config.NavigationSection == normalized)
+                return;
+            _config.NavigationSection = normalized;
+            _config.Save();
+            OnPropertyChanged();
+        }
+    }
 
     public bool VerifyOnUpdate
     {
@@ -1106,6 +1217,7 @@ public partial class MainViewModel : ObservableObject
     private void OnControllerStateChanged(ServerState state) => _dispatcher.BeginInvoke(() =>
     {
         State = state;
+        RecordMonitoringEvent($"Server state: {StateText}");
         if (state is ServerState.Stopped or ServerState.Backoff)
             ResetTiles();
     });
@@ -1118,6 +1230,13 @@ public partial class MainViewModel : ObservableObject
         Players = s.Players;
         Uptime = s.Uptime;
         Memory = s.Memory;
+        var fps = ServerMetricsHistory.ParseNumber(s.Fps);
+        var cpu = ServerMetricsHistory.ParseNumber(s.Cpu);
+        var players = (int)ServerMetricsHistory.ParseNumber(s.Players);
+        var memoryBytes = ParseMemoryBytes(s.Memory);
+        _metricsHistory.Add(new ServerMetricsHistory.Sample(DateTime.UtcNow, fps, cpu, memoryBytes, players),
+            _config.MetricsHistoryHours);
+        OnPropertyChanged(nameof(MetricsSamples));
         // Once REST reports the version (a few seconds after a pinned start), the cache fills in, so refresh the
         // pin caption to swap build-only for "version (build)".
         OnPropertyChanged(nameof(PinnedBuildDisplay));
@@ -1133,6 +1252,18 @@ public partial class MainViewModel : ObservableObject
             return (rawVersion, rawVersion);
         var build = _controller.InstalledBuildId;
         return (shortVersion, string.IsNullOrEmpty(build) ? shortVersion : $"{shortVersion} ({build})");
+    }
+
+    private static double ParseMemoryBytes(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text == "-")
+            return 0;
+        var number = ServerMetricsHistory.ParseNumber(text);
+        if (text.Contains("GiB", StringComparison.OrdinalIgnoreCase) || text.Contains("GB", StringComparison.OrdinalIgnoreCase))
+            return number * 1024d * 1024d * 1024d;
+        if (text.Contains("MiB", StringComparison.OrdinalIgnoreCase) || text.Contains("MB", StringComparison.OrdinalIgnoreCase))
+            return number * 1024d * 1024d;
+        return number;
     }
 
     private void ResetTiles()

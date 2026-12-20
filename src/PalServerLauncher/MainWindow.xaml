@@ -8,7 +8,7 @@
         xmlns:vm="clr-namespace:PalServerLauncher.ViewModels"
         xmlns:loc="clr-namespace:PalServerLauncher.Localization;assembly=PalServerLauncher.Localization"
         mc:Ignorable="d"
-        Title="{x:Static loc:Strings.Common_AppName}" Height="656" Width="1000"
+        Title="{x:Static loc:Strings.Common_AppName}" Height="720" Width="1120"
         Icon="logo.png"
         Background="{x:Static local:Theme.Window}" Foreground="{x:Static local:Theme.Text}"
         FontFamily="Segoe UI" FontSize="{x:Static local:Metrics.FontBody}"
@@ -47,12 +47,65 @@
             <Setter Property="Padding" Value="12,10"/>
             <Setter Property="Margin" Value="0,0,12,0"/>
         </Style>
+
+        <Style x:Key="NavigationButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Margin" Value="8,2"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+        </Style>
+
+        <Style x:Key="DashboardCard" TargetType="Border">
+            <Setter Property="Background" Value="{x:Static local:Theme.Inset}"/>
+            <Setter Property="BorderBrush" Value="{x:Static local:Theme.Divider}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{x:Static local:Metrics.Radius}"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Margin" Value="0,0,8,8"/>
+        </Style>
     </Window.Resources>
 
-    <!-- Tighter at the bottom than the other three edges: the footer now carries 28px controls, so a full
-         edge inset under them read heavy. -->
-    <Grid Margin="16,16,16,8">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="168"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Background="{x:Static local:Theme.Sunken}" BorderBrush="{x:Static local:Theme.Divider}"
+                BorderThickness="0,0,1,0" Padding="0,12,0,8">
+            <DockPanel LastChildFill="True">
+                <TextBlock DockPanel.Dock="Top" Text="{x:Static loc:Strings.Common_AppName}"
+                           FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold"
+                           Margin="16,4,12,14"/>
+                <StackPanel DockPanel.Dock="Top">
+                    <Button x:Name="NavOverview" Content="{x:Static loc:Strings.Nav_Overview}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateOverview"/>
+                    <Button x:Name="NavServer" Content="{x:Static loc:Strings.Nav_Server}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateServer"/>
+                    <Button x:Name="NavLogs" Content="{x:Static loc:Strings.Nav_Logs}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateLogs"/>
+                    <Button x:Name="NavSettings" Content="{x:Static loc:Strings.Nav_Settings}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateSettings"/>
+                    <Button x:Name="NavMods" Content="{x:Static loc:Strings.Main_Mods}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateMods"/>
+                    <Button x:Name="NavDiscord" Content="{x:Static loc:Strings.Main_DiscordBot}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateDiscord"/>
+                    <Button x:Name="NavDiagnostics" Content="{x:Static loc:Strings.Nav_Diagnostics}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateDiagnostics"/>
+                    <Button x:Name="NavMonitoring" Content="Monitoring"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateMonitoring"/>
+                    <Button x:Name="NavHealth" Content="Setup Health"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateHealth"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- The existing main workflow remains intact, but it now lives in a focused content area. -->
+        <Grid x:Name="MainContent" Grid.Column="1" Margin="16,16,16,8">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>   <!-- overview cards -->
             <RowDefinition Height="Auto"/>   <!-- action buttons -->
             <RowDefinition Height="Auto"/>   <!-- status / update + public IP -->
             <RowDefinition Height="Auto"/>   <!-- settings sections (collapsible) -->
@@ -60,8 +113,52 @@
             <RowDefinition Height="Auto"/>   <!-- footer: server stats + log controls -->
         </Grid.RowDefinitions>
 
+        <!-- Overview cards keep the most common server signals visible without changing existing workflows. -->
+        <Grid x:Name="OverviewCards" Grid.Row="0" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource DashboardCard}">
+                <StackPanel>
+                    <TextBlock Text="{x:Static loc:Strings.Nav_StatusCard}" Style="{StaticResource Caption}"/>
+                    <TextBlock Text="{Binding StateText}" FontSize="{x:Static local:Metrics.FontSubhead}"
+                               FontWeight="SemiBold" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource DashboardCard}">
+                <StackPanel>
+                    <TextBlock Text="{x:Static loc:Strings.Nav_PlayersCard}" Style="{StaticResource Caption}"/>
+                    <TextBlock Text="{Binding Players}" FontSize="{x:Static local:Metrics.FontSubhead}"
+                               FontWeight="SemiBold" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource DashboardCard}">
+                <StackPanel>
+                    <TextBlock Text="{x:Static loc:Strings.Nav_NextActionsCard}" Style="{StaticResource Caption}"/>
+                    <TextBlock Text="{Binding NextRestart}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               Margin="0,2,0,0" ToolTip="{Binding NextRestart}"/>
+                    <TextBlock Text="{Binding NextBackup}" Foreground="{x:Static local:Theme.TextMuted}"
+                               FontSize="{x:Static local:Metrics.FontCaption}" TextTrimming="CharacterEllipsis"
+                               Margin="0,1,0,0" ToolTip="{Binding NextBackup}"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Style="{StaticResource DashboardCard}" Margin="0,0,0,8">
+                <StackPanel>
+                    <TextBlock Text="{x:Static loc:Strings.Nav_BackupCard}" Style="{StaticResource Caption}"/>
+                    <TextBlock Text="{Binding NextBackup}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               Margin="0,2,0,0" ToolTip="{Binding NextBackup}"/>
+                    <TextBlock Text="{Binding UpdateStatus}" Foreground="{x:Static local:Theme.TextMuted}"
+                               FontSize="{x:Static local:Metrics.FontCaption}" TextTrimming="CharacterEllipsis"
+                               Margin="0,1,0,0" ToolTip="{Binding UpdateStatus}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
         <!-- Row 0: action buttons (left) + settings dialogs (right) -->
-        <DockPanel Grid.Row="0" LastChildFill="False" Margin="0,0,0,8">
+        <DockPanel x:Name="ActionBar" Grid.Row="1" LastChildFill="False" Margin="0,0,0,8">
             <Button DockPanel.Dock="Left" Content="{Binding PrimaryActionText}" Command="{Binding PrimaryActionCommand}" MinWidth="46"
                     FontSize="{x:Static local:Metrics.FontAction}" FontWeight="SemiBold"
                     ToolTip="{x:Static loc:Strings.Main_PrimaryTip}">
@@ -149,7 +246,7 @@
         </DockPanel>
 
         <!-- Row 1: status + update (left), public IP + port check (right) -->
-        <DockPanel Grid.Row="1" LastChildFill="False" Margin="0,0,0,12">
+        <DockPanel x:Name="StatusBar" Grid.Row="2" LastChildFill="False" Margin="0,0,0,12">
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="{x:Static loc:Strings.Main_StatusLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBlock Text="{Binding StateText}" Style="{StaticResource StatValue}" FontSize="{x:Static local:Metrics.FontSubhead}" VerticalAlignment="Center" Margin="0,0,24,0"/>
@@ -176,7 +273,7 @@
         </DockPanel>
 
         <!-- Footer: live server stats on the left, log controls on the right. -->
-        <Border Grid.Row="4" BorderBrush="{x:Static local:Theme.Divider}" BorderThickness="0,1,0,0" Padding="0,4,0,0" Margin="0,4,0,0">
+        <Border x:Name="LogFooter" Grid.Row="5" BorderBrush="{x:Static local:Theme.Divider}" BorderThickness="0,1,0,0" Padding="0,4,0,0" Margin="0,4,0,0">
         <DockPanel LastChildFill="False">
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Margin="0,0,16,0" ToolTip="{Binding VersionDetail}"><TextBlock Text="{x:Static loc:Strings.Main_StatVersion}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding Version}" Style="{StaticResource StatValue}" VerticalAlignment="Center"/></StackPanel>
@@ -220,7 +317,7 @@
         </Border>
 
         <!-- Settings sections (Restarts / Backups / Misc) with a collapse bar, hidden in Compact mode -->
-        <StackPanel Grid.Row="2" Margin="0,0,0,12">
+        <StackPanel x:Name="SettingsPage" Grid.Row="3" Margin="0,0,0,12">
             <DockPanel Margin="0,0,0,8">
                 <ToggleButton DockPanel.Dock="Left" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CompactMode}"
                               VerticalAlignment="Center" Margin="2,0,8,0" ToolTip="{x:Static loc:Strings.Main_CollapseTip}"/>
@@ -354,7 +451,206 @@
         </Grid>
         </StackPanel>
 
-        <Grid Grid.Row="3">
+        <Grid x:Name="PageHost" Grid.Row="4">
+            <StackPanel x:Name="ServerPage" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="Server" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource Box}">
+                        <StackPanel>
+                            <TextBlock Text="Server controls" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                            <TextBlock Text="{Binding StateText}" FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <WrapPanel>
+                                <Button Content="{Binding PrimaryActionText}" Command="{Binding PrimaryActionCommand}" MinWidth="110"/>
+                                <Button Content="Restart" Command="{Binding RestartCommand}"/>
+                                <Button Content="{x:Static loc:Strings.Main_ServerCommands}" Click="OnOpenServerCommands"
+                                        IsEnabled="{Binding CanUseServerCommands}"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource Box}" Margin="0">
+                        <StackPanel>
+                            <TextBlock Text="World save" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="WorldSavePath" Foreground="{x:Static local:Theme.TextMuted}"
+                                       TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <Button Content="Open save folder" Click="OnOpenWorldSaveFolder"/>
+                                <Button Content="Open current world" Click="OnOpenCurrentWorldFolder"/>
+                                <Button Content="Backup world" Command="{Binding BackupNowCommand}"/>
+                                <Button Content="Restore backup" Click="OnRestoreBackup"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+
+            <StackPanel x:Name="ModsPage" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="{x:Static loc:Strings.Main_Mods}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                <Border Style="{StaticResource Box}" Margin="0">
+                    <StackPanel>
+                        <CheckBox Content="{x:Static loc:Strings.Mods_EnableMods}" IsChecked="{Binding ModsEnabled}" Margin="0,0,0,6"/>
+                        <CheckBox Content="Sync Workshop mods on server launch" IsChecked="{Binding SyncWorkshopModsOnLaunch}" Margin="0,0,0,6"/>
+                        <CheckBox Content="Sync selected mods to local client" IsChecked="{Binding SyncModsToLocalClient}" Margin="0,0,0,6"/>
+                        <WrapPanel>
+                            <Button Content="{x:Static loc:Strings.Mods_OpenModsFolderButton}" Click="OnOpenModsFolder"/>
+                            <Button Content="Advanced mod editor" Click="OnOpenMods"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel x:Name="DiscordPage" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="{x:Static loc:Strings.Main_DiscordBot}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                <Border Style="{StaticResource Box}" Margin="0">
+                    <StackPanel>
+                        <CheckBox Content="{x:Static loc:Strings.Discord_EnableControlBot}" IsChecked="{Binding DiscordBotEnabled}" Margin="0,0,0,6"/>
+                        <CheckBox Content="{x:Static loc:Strings.Discord_EnableNotifications}" IsChecked="{Binding DiscordEnabled}" Margin="0,0,0,6"/>
+                        <TextBlock Text="Open the full integration editor to configure tokens, channels, roles, webhook notifications, and commands."
+                                   Foreground="{x:Static local:Theme.TextMuted}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                        <Button Content="Open Discord editor" Click="OnOpenDiscord" HorizontalAlignment="Left"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel x:Name="DiagnosticsPage" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="{x:Static loc:Strings.Nav_Diagnostics}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                <Border Style="{StaticResource Box}" Margin="0">
+                    <StackPanel>
+                        <TextBlock Text="Connection checks"
+                                   Foreground="{x:Static local:Theme.TextMuted}" Margin="0,0,0,8"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Public IP" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="DiagnosticPublicIp" Grid.Row="0" Grid.Column="1" Text="Not checked" Margin="0,4"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="REST API" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="DiagnosticRest" Grid.Row="1" Grid.Column="1" Text="Not checked" Margin="0,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="RCON" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="DiagnosticRcon" Grid.Row="2" Grid.Column="1" Text="Not checked" Margin="0,4"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Game port" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="DiagnosticGamePort" Grid.Row="3" Grid.Column="1" Text="UDP check available" Margin="0,4"/>
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Server state" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="DiagnosticServerState" Grid.Row="4" Grid.Column="1"
+                                       Text="{Binding StateText}" Margin="0,4"/>
+                        </Grid>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Content="Run local checks" Click="OnRunDiagnostics"/>
+                            <Button Content="Check public ports" Click="OnCheckPorts" IsEnabled="{Binding CanCheckPorts}"
+                                    ToolTipService.ShowOnDisabled="True"
+                                    ToolTip="{x:Static loc:Strings.Main_PortCheckTip}"/>
+                            <Button Content="Copy diagnostic summary" Click="OnCopyDiagnosticSummary"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel x:Name="MonitoringPage" Visibility="Collapsed" Margin="0,8,0,0">
+                <DockPanel Margin="0,0,0,8">
+                    <TextBlock Text="Server monitoring" Style="{StaticResource SectionHeader}" DockPanel.Dock="Left"/>
+                    <TextBlock x:Name="MonitoringSummary" Foreground="{x:Static local:Theme.TextMuted}"
+                               DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                </DockPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="180"/>
+                        <RowDefinition Height="180"/>
+                    </Grid.RowDefinitions>
+                    <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource DashboardCard}">
+                        <Grid>
+                            <TextBlock Text="FPS / players" Style="{StaticResource Caption}" VerticalAlignment="Top"/>
+                            <Canvas x:Name="FpsCanvas" Margin="0,18,0,0"/>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource DashboardCard}" Margin="0,0,0,8">
+                        <Grid>
+                            <TextBlock Text="CPU" Style="{StaticResource Caption}" VerticalAlignment="Top"/>
+                            <Canvas x:Name="CpuCanvas" Margin="0,18,0,0"/>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource DashboardCard}">
+                        <Grid>
+                            <TextBlock Text="Memory" Style="{StaticResource Caption}" VerticalAlignment="Top"/>
+                            <Canvas x:Name="MemoryCanvas" Margin="0,18,0,0"/>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource DashboardCard}" Margin="0,0,0,8">
+                        <Grid>
+                            <TextBlock Text="Recent events" Style="{StaticResource Caption}" VerticalAlignment="Top"/>
+                            <TextBlock x:Name="MonitoringEvents" Margin="0,24,0,0" TextWrapping="Wrap"
+                                       Foreground="{x:Static local:Theme.TextMuted}"
+                                       Text="Restart, crash, backup, update, and restore events appear here."/>
+                        </Grid>
+                    </Border>
+                </Grid>
+                <WrapPanel Margin="0,4,0,0">
+                    <TextBlock Text="Retention" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox Text="{Binding MetricsHistoryHours}" Style="{StaticResource NumericField}" Width="40"
+                             PreviewTextInput="OnDigitsOnly" MaxLength="3"/>
+                    <TextBlock Text="hours" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="4,0,12,0"/>
+                    <Button Content="Clear history" Click="OnClearMetricsHistory"/>
+                </WrapPanel>
+            </StackPanel>
+
+            <StackPanel x:Name="HealthPage" Visibility="Collapsed" Margin="0,8,0,0">
+                <TextBlock Text="Setup health" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                <Border Style="{StaticResource Box}" Margin="0">
+                    <StackPanel>
+                        <TextBlock Text="A health check for common setup and administration issues."
+                                   Foreground="{x:Static local:Theme.TextMuted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="180"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Server installation" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="HealthInstall" Grid.Row="0" Grid.Column="1" Margin="0,4"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="REST API" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="HealthRest" Grid.Row="1" Grid.Column="1" Margin="0,4"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="RCON" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="HealthRcon" Grid.Row="2" Grid.Column="1" Margin="0,4"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Port configuration" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="HealthPorts" Grid.Row="3" Grid.Column="1" Margin="0,4"/>
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Backups" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="HealthBackup" Grid.Row="4" Grid.Column="1" Margin="0,4"/>
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="Updates" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="HealthUpdate" Grid.Row="5" Grid.Column="1" Margin="0,4"/>
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Mods" Style="{StaticResource Caption}" Margin="0,4"/>
+                            <TextBlock x:Name="HealthMods" Grid.Row="6" Grid.Column="1" Margin="0,4"/>
+                        </Grid>
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Content="Refresh checks" Click="OnRefreshHealth"/>
+                            <Button Content="Open server settings" Click="OnOpenServerSettings"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+        <Grid x:Name="LogsPage" Visibility="Collapsed">
         <TabControl x:Name="LogTabs" Background="{x:Static local:Theme.Window}" BorderThickness="0" Padding="0,8,0,0">
             <TabControl.Resources>
                 <Style TargetType="TabItem" BasedOn="{StaticResource DarkTabItem}"/>
@@ -444,5 +740,7 @@
                     FontFamily="Segoe MDL2 Assets" Content="&#xE70D;" FontSize="12" Padding="9,6" MinWidth="0"
                     ToolTip="{x:Static loc:Strings.Main_JumpToLatest}"/>
         </Grid>
+    </Grid>
+    </Grid>
     </Grid>
 </Window>

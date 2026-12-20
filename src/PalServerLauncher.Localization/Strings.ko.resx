@@ -2697,4 +2697,13 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Announcements_RepeatIntervalLabel" xml:space="preserve">
     <value>반복 간격(분)</value>
   </data>
+  <data name="Nav_Overview" xml:space="preserve"><value>개요</value></data>
+  <data name="Nav_Server" xml:space="preserve"><value>서버</value></data>
+  <data name="Nav_Logs" xml:space="preserve"><value>로그</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>설정</value></data>
+  <data name="Nav_StatusCard" xml:space="preserve"><value>서버 상태</value></data>
+  <data name="Nav_PlayersCard" xml:space="preserve"><value>플레이어</value></data>
+  <data name="Nav_NextActionsCard" xml:space="preserve"><value>다음 유지 관리</value></data>
+  <data name="Nav_BackupCard" xml:space="preserve"><value>백업</value></data>
+  <data name="Nav_Diagnostics" xml:space="preserve"><value>진단</value></data>
 </root>

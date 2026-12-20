@@ -2630,4 +2630,13 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   <data name="Announcements_RepeatIntervalLabel" xml:space="preserve">
     <value>繰り返し間隔（分）</value>
   </data>
+  <data name="Nav_Overview" xml:space="preserve"><value>概要</value></data>
+  <data name="Nav_Server" xml:space="preserve"><value>サーバー</value></data>
+  <data name="Nav_Logs" xml:space="preserve"><value>ログ</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>設定</value></data>
+  <data name="Nav_StatusCard" xml:space="preserve"><value>サーバー状態</value></data>
+  <data name="Nav_PlayersCard" xml:space="preserve"><value>プレイヤー</value></data>
+  <data name="Nav_NextActionsCard" xml:space="preserve"><value>次のメンテナンス</value></data>
+  <data name="Nav_BackupCard" xml:space="preserve"><value>バックアップ</value></data>
+  <data name="Nav_Diagnostics" xml:space="preserve"><value>診断</value></data>
 </root>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Threading;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
@@ -115,6 +116,8 @@ public partial class App : Application
         // handler on Loaded covers every window, current and future, including the code-built dialogs.
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler((s, _) => { if (s is Window w) DarkTitleBar.Apply(w); }));
+        EventManager.RegisterClassHandler(typeof(Window), Keyboard.PreviewKeyDownEvent,
+            new KeyEventHandler(OnWindowPreviewKeyDown));
 
         // The single-instance prompt and the first-run language picker are both shown before MainWindow exists,
         // so each is briefly the only open window. Under the default OnLastWindowClose, closing one would put the
@@ -156,6 +159,15 @@ public partial class App : Application
 
         new MainWindow(_logger, config, startServer, ignoreRestApi).Show();
         ShutdownMode = ShutdownMode.OnLastWindowClose;
+    }
+
+    private static void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || sender is not Window window)
+            return;
+
+        e.Handled = true;
+        window.Close();
     }
 
     /// <summary>Headless install/update: fetch SteamCMD if missing, run the install/update to completion with

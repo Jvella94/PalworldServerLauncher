@@ -2697,4 +2697,13 @@ REST API на этом сервере пока не включён, поэтом
   <data name="Announcements_RepeatIntervalLabel" xml:space="preserve">
     <value>Повторять каждые (мин.)</value>
   </data>
+  <data name="Nav_Overview" xml:space="preserve"><value>Обзор</value></data>
+  <data name="Nav_Server" xml:space="preserve"><value>Сервер</value></data>
+  <data name="Nav_Logs" xml:space="preserve"><value>Журналы</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>Настройки</value></data>
+  <data name="Nav_StatusCard" xml:space="preserve"><value>Состояние сервера</value></data>
+  <data name="Nav_PlayersCard" xml:space="preserve"><value>Игроки</value></data>
+  <data name="Nav_NextActionsCard" xml:space="preserve"><value>Следующее обслуживание</value></data>
+  <data name="Nav_BackupCard" xml:space="preserve"><value>Резервная копия</value></data>
+  <data name="Nav_Diagnostics" xml:space="preserve"><value>Диагностика</value></data>
 </root>

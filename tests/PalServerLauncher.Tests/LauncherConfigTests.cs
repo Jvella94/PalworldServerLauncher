@@ -42,6 +42,8 @@ public class LauncherConfigTests
         Assert.Equal(60, cfg.RecurringAnnounceIntervalMinutes);
 
         Assert.Equal("en", cfg.Language);
+        Assert.Equal("Overview", cfg.NavigationSection);
+        Assert.Equal(24, cfg.MetricsHistoryHours);
         Assert.False(cfg.AutoReconnectSingleInstance);
         Assert.True(cfg.WarnUnknownServers);
         Assert.True(cfg.SyncWorkshopModsOnLaunch);
@@ -81,6 +83,7 @@ public class LauncherConfigTests
                 SyncWorkshopModsOnLaunch = false,
                 SyncModsToLocalClient = true,
                 LocalClientModsDirectory = @"C:\Palworld",
+                NavigationSection = "Logs",
             };
             original.Save(path);
 
@@ -110,6 +113,7 @@ public class LauncherConfigTests
             Assert.False(loaded.SyncWorkshopModsOnLaunch);
             Assert.True(loaded.SyncModsToLocalClient);
             Assert.Equal(@"C:\Palworld", loaded.LocalClientModsDirectory);
+            Assert.Equal("Logs", loaded.NavigationSection);
         }
         finally
         {
@@ -173,6 +177,40 @@ public class LauncherConfigTests
             File.WriteAllText(path, "{ this is not valid json ");
             var cfg = LauncherConfig.Load(path);
             Assert.Equal(7, cfg.BackupRetentionDays); // default, not a throw
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Load_and_save_remove_default_ue4ss_mod_entries()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"launcher_defaults_{Guid.NewGuid():N}.json");
+        try
+        {
+            var original = new LauncherConfig
+            {
+                Mods = new()
+                {
+                    new ModEntry { ModName = "BiggerBackpack", PackageName = "BiggerBackpack", FolderName = "BiggerBackpack", Source = "UE4SS", LoadOrder = 0 },
+                    new ModEntry { ModName = "BPModLoaderMod", PackageName = "BPModLoaderMod", FolderName = "BPModLoaderMod", Source = "UE4SS", LoadOrder = 1 },
+                    new ModEntry { ModName = "ConsoleCommandsMod", PackageName = "ConsoleCommandsMod", FolderName = "ConsoleCommandsMod", Source = "UE4SS", LoadOrder = 2 },
+                },
+            };
+            original.Save(path);
+
+            var loaded = LauncherConfig.Load(path);
+
+            Assert.Single(loaded.Mods);
+            Assert.Equal("BiggerBackpack", loaded.Mods[0].ModName);
+            Assert.Equal(0, loaded.Mods[0].LoadOrder);
+            Assert.DoesNotContain(loaded.Mods, mod => ModEntry.IsDefaultUe4ssModName(mod.ModName));
+
+            var onDisk = File.ReadAllText(path);
+            Assert.DoesNotContain("BPModLoaderMod", onDisk);
+            Assert.DoesNotContain("ConsoleCommandsMod", onDisk);
         }
         finally
         {

@@ -2621,4 +2621,13 @@
   <data name="Announcements_RepeatIntervalLabel" xml:space="preserve">
     <value>重复间隔（分钟）</value>
   </data>
+  <data name="Nav_Overview" xml:space="preserve"><value>概览</value></data>
+  <data name="Nav_Server" xml:space="preserve"><value>服务器</value></data>
+  <data name="Nav_Logs" xml:space="preserve"><value>日志</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>设置</value></data>
+  <data name="Nav_StatusCard" xml:space="preserve"><value>服务器状态</value></data>
+  <data name="Nav_PlayersCard" xml:space="preserve"><value>玩家</value></data>
+  <data name="Nav_NextActionsCard" xml:space="preserve"><value>下次维护</value></data>
+  <data name="Nav_BackupCard" xml:space="preserve"><value>备份</value></data>
+  <data name="Nav_Diagnostics" xml:space="preserve"><value>诊断</value></data>
 </root>

@@ -2697,4 +2697,13 @@ Importar dessa forma?</value>
   <data name="Announcements_RepeatIntervalLabel" xml:space="preserve">
     <value>Repetir a cada (minutos)</value>
   </data>
+  <data name="Nav_Overview" xml:space="preserve"><value>Visão geral</value></data>
+  <data name="Nav_Server" xml:space="preserve"><value>Servidor</value></data>
+  <data name="Nav_Logs" xml:space="preserve"><value>Logs</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>Configurações</value></data>
+  <data name="Nav_StatusCard" xml:space="preserve"><value>Estado do servidor</value></data>
+  <data name="Nav_PlayersCard" xml:space="preserve"><value>Jogadores</value></data>
+  <data name="Nav_NextActionsCard" xml:space="preserve"><value>Próxima manutenção</value></data>
+  <data name="Nav_BackupCard" xml:space="preserve"><value>Backup</value></data>
+  <data name="Nav_Diagnostics" xml:space="preserve"><value>Diagnósticos</value></data>
 </root>

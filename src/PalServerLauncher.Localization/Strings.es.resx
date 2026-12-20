@@ -2697,4 +2697,13 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
   <data name="Announcements_RepeatIntervalLabel" xml:space="preserve">
     <value>Repetir cada (minutos)</value>
   </data>
+  <data name="Nav_Overview" xml:space="preserve"><value>Resumen</value></data>
+  <data name="Nav_Server" xml:space="preserve"><value>Servidor</value></data>
+  <data name="Nav_Logs" xml:space="preserve"><value>Registros</value></data>
+  <data name="Nav_Settings" xml:space="preserve"><value>Configuración</value></data>
+  <data name="Nav_StatusCard" xml:space="preserve"><value>Estado del servidor</value></data>
+  <data name="Nav_PlayersCard" xml:space="preserve"><value>Jugadores</value></data>
+  <data name="Nav_NextActionsCard" xml:space="preserve"><value>Próximo mantenimiento</value></data>
+  <data name="Nav_BackupCard" xml:space="preserve"><value>Copia de seguridad</value></data>
+  <data name="Nav_Diagnostics" xml:space="preserve"><value>Diagnósticos</value></data>
 </root>

@@ -7,6 +7,30 @@ namespace PalServerLauncher.Config;
 /// </summary>
 public sealed class ModEntry
 {
+    private static readonly string[] DefaultUe4ssModNames =
+    {
+        "shared",
+        "ActorDumperMod",
+        "CheatManagerEnablerMod",
+        "ConsoleCommandsMod",
+        "ConsoleEnablerMod",
+        "SplitScreenMod",
+        "LineTraceMod",
+        "BPML_GenericFunctions",
+        "BPModLoaderMod",
+        "jsbLuaProfilerMod",
+        "Keybinds",
+    };
+
+    /// <summary>True for framework-owned folders shipped with UE4SS, not third-party script mods.</summary>
+    public static bool IsDefaultUe4ssModName(string? modName)
+    {
+        if (string.IsNullOrWhiteSpace(modName))
+            return true;
+        return DefaultUe4ssModNames.Any(name =>
+            name.Equals(modName.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>The Steam Workshop id (digits), or empty for a local/dropped-in mod.</summary>
     public string WorkshopId { get; set; } = "";
 
@@ -32,6 +56,11 @@ public sealed class ModEntry
 
     /// <summary>UTC Unix timestamp recorded when this mod was first installed or imported.</summary>
     public long TimeInstalled { get; set; }
+
+    /// <summary>Nexus primary file ID last installed for an Nexus-sourced mod.</summary>
+    public long NexusFileId { get; set; }
+    public string NexusVersion { get; set; } = "";
+    public long NexusUploadTimestamp { get; set; }
 
     /// <summary>Zero-based load/activation order. Lower values load first.</summary>
     public int LoadOrder { get; set; }
@@ -63,6 +92,9 @@ public sealed class ModEntry
         FolderName = FolderName,
         TimeUpdated = TimeUpdated,
         TimeInstalled = TimeInstalled,
+        NexusFileId = NexusFileId,
+        NexusVersion = NexusVersion,
+        NexusUploadTimestamp = NexusUploadTimestamp,
         LoadOrder = LoadOrder,
         Dependencies = new List<string>(Dependencies),
         ForceServerInstall = ForceServerInstall,

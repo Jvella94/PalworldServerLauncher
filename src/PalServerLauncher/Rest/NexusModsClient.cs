@@ -1,17 +1,19 @@
 using System.Net.Http.Headers;
 using System.Net.Http;
+using System.IO;
 using System.Text.Json;
 
 namespace PalServerLauncher.Rest;
 
 public sealed record NexusModDetails(long ModId, string Name, string Summary, string PictureUrl);
-public sealed record NexusModFile(long FileId, string Name, string Version, bool IsPrimary, IReadOnlyList<string> CategoryNames);
+public sealed record NexusModFile(long FileId, string Name, string Version, bool IsPrimary, long UploadedTimestamp, IReadOnlyList<string> CategoryNames);
 
 public sealed class NexusModsClient : IDisposable
 {
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
     private readonly string _apiKey;
+    public string LastError { get; private set; } = "";
 
     /// <summary>
     /// Extract a Palworld Nexus mod id from a bare numeric id or a Nexus Mods mod-page URL.
@@ -52,11 +54,27 @@ public sealed class NexusModsClient : IDisposable
         return false;
     }
 
+    public static NexusModFile? SelectInstallFile(IReadOnlyList<NexusModFile> files)
+    {
+        if (files.Count == 0)
+            return null;
+        var zipFiles = files.Where(file =>
+            Path.GetExtension(file.Name).Equals(".zip", StringComparison.OrdinalIgnoreCase)
+            || file.Name.Contains(".zip", StringComparison.OrdinalIgnoreCase)
+            || file.Name.Contains(".7z", StringComparison.OrdinalIgnoreCase));
+        return zipFiles.FirstOrDefault(file => file.IsPrimary)
+            ?? zipFiles.FirstOrDefault()
+            ?? files.FirstOrDefault(file => file.IsPrimary)
+            ?? files.FirstOrDefault();
+    }
+
     public NexusModsClient(string apiKey, HttpClient? http = null)
     {
         _apiKey = apiKey?.Trim() ?? "";
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         _ownsHttp = http is null;
+        if (!_http.DefaultRequestHeaders.UserAgent.Any())
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("PalworldServerLauncher");
         _http.DefaultRequestHeaders.Accept.Clear();
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (!string.IsNullOrWhiteSpace(_apiKey))
@@ -83,7 +101,10 @@ public sealed class NexusModsClient : IDisposable
         using var response = await _http.GetAsync(
             $"https://api.nexusmods.com/v1/games/palworld/mods/{modId}/files.json", ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
+        {
+            LastError = $"Nexus files API returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).";
             return Array.Empty<NexusModFile>();
+        }
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
         if (!doc.RootElement.TryGetProperty("files", out var files) || files.ValueKind != JsonValueKind.Array)
             return Array.Empty<NexusModFile>();
@@ -96,11 +117,13 @@ public sealed class NexusModsClient : IDisposable
                 continue;
             var name = file.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
             var version = file.TryGetProperty("version", out var v) ? v.GetString() ?? "" : "";
+            var uploadedTimestamp = file.TryGetProperty("uploaded_timestamp", out var uploaded)
+                && uploaded.TryGetInt64(out var timestamp) ? timestamp : 0;
             var primary = file.TryGetProperty("is_primary", out var p) && p.ValueKind == JsonValueKind.True;
             var categories = new List<string>();
             if (file.TryGetProperty("category_name", out var category) && category.ValueKind == JsonValueKind.String)
                 categories.Add(category.GetString() ?? "");
-            result.Add(new NexusModFile(id, name, version, primary, categories));
+            result.Add(new NexusModFile(id, name, version, primary, uploadedTimestamp, categories));
         }
         return result.OrderByDescending(file => file.IsPrimary).ThenByDescending(file => file.FileId).ToList();
     }
@@ -111,7 +134,10 @@ public sealed class NexusModsClient : IDisposable
             $"https://api.nexusmods.com/v1/games/palworld/mods/{modId}/files/{fileId}/download_link.json",
             ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
+        {
+            LastError = $"Nexus download-link API returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).";
             return null;
+        }
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
         var links = doc.RootElement.ValueKind == JsonValueKind.Array
             ? doc.RootElement.EnumerateArray()
@@ -124,16 +150,39 @@ public sealed class NexusModsClient : IDisposable
                     && uri.ValueKind == JsonValueKind.String
                     && uri.GetString() is { } value)
                     return value;
+                if (link.TryGetProperty("uri", out uri)
+                    && uri.ValueKind == JsonValueKind.String
+                    && uri.GetString() is { } lowerValue)
+                    return lowerValue;
             }
         }
+        LastError = "Nexus returned no download URI for the selected file.";
         return null;
     }
 
     public async Task<byte[]?> DownloadUrlAsync(string url, CancellationToken ct = default)
     {
-        try { return await _http.GetByteArrayAsync(url, ct).ConfigureAwait(false); }
+        try
+        {
+            using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                LastError = $"Nexus file download returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).";
+                return null;
+            }
+            var bytes = await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            if (bytes.Length == 0)
+            {
+                LastError = "Nexus returned an empty file download.";
+                return null;
+            }
+            return bytes;
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        { return null; }
+        {
+            LastError = $"Nexus file download failed: {ex.Message}";
+            return null;
+        }
     }
 
     public void Dispose()

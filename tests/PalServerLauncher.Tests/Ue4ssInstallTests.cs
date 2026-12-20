@@ -23,4 +23,27 @@ public class Ue4ssInstallTests
     [Fact]
     public void A_hand_install_still_counts_as_custom_with_its_proxy_dll_renamed_away() =>
         Assert.Equal(Ue4ssInstall.Custom, ModService.Classify(workshopPresent: false, customPresent: true, customLoads: false));
+
+    [Theory]
+    [InlineData("shared")]
+    [InlineData("Shared")]
+    [InlineData("ActorDumperMod")]
+    [InlineData("CheatManagerEnablerMod")]
+    [InlineData("ConsoleCommandsMod")]
+    [InlineData("ConsoleEnablerMod")]
+    [InlineData("SplitScreenMod")]
+    [InlineData("LineTraceMod")]
+    [InlineData("BPML_GenericFunctions")]
+    [InlineData("Keybinds")]
+    [InlineData("BPModLoaderMod")]
+    [InlineData("jsbLuaProfilerMod")]
+    public void Default_ue4ss_folders_are_not_discovered_as_user_mods(string modName) =>
+        Assert.True(ModService.IsDefaultUe4ssModName(modName));
+
+    [Theory]
+    [InlineData("BiggerBackpack")]
+    [InlineData("BetterRidingGroundMounts")]
+    [InlineData("AntiWaste")]
+    public void User_ue4ss_mods_remain_discoverable(string modName) =>
+        Assert.False(ModService.IsDefaultUe4ssModName(modName));
 }

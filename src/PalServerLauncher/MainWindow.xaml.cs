@@ -1,17 +1,22 @@
 ﻿using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Localization;
 using PalServerLauncher.Logging;
+using PalServerLauncher.Rcon;
+using PalServerLauncher.Rest;
 using PalServerLauncher.ViewModels;
 using PalServerLauncher.Views;
 
@@ -39,6 +44,7 @@ public partial class MainWindow : Window
         _ignoreRestApi = ignoreRestApi;
         _viewModel = new MainViewModel(logger, config);
         DataContext = _viewModel;
+        ApplyNavigationSelection();
 
         // Follow-the-tail per log: auto-scroll to the newest line, but stop once the user scrolls up so they can
         // read history, and surface a jump-to-latest button for the current tab while it's scrolled up.
@@ -75,6 +81,101 @@ public partial class MainWindow : Window
         Closing += OnClosing;
         // Dark title bar before the first paint, so the main window doesn't flash a light bar on launch.
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
+    }
+
+    private void ApplyNavigationSelection()
+    {
+        Button[] buttons = [NavOverview, NavServer, NavLogs, NavSettings, NavMods, NavDiscord, NavDiagnostics, NavMonitoring, NavHealth];
+        foreach (var button in buttons)
+        {
+            button.Background = Theme.Button;
+            button.BorderBrush = Theme.ButtonBorder;
+        }
+
+        var section = _viewModel.NavigationSection;
+        var selected = section switch
+        {
+            "Server" => NavServer,
+            "Logs" => NavLogs,
+            "Settings" => NavSettings,
+            "Mods" => NavMods,
+            "Discord" => NavDiscord,
+            "Diagnostics" => NavDiagnostics,
+            "Monitoring" => NavMonitoring,
+            "Health" => NavHealth,
+            _ => NavOverview,
+        };
+        selected.Background = Theme.Accent;
+        selected.BorderBrush = Theme.AccentBorder;
+
+        OverviewCards.Visibility = section is "Overview" or "Server" ? Visibility.Visible : Visibility.Collapsed;
+        ActionBar.Visibility = section is "Overview" or "Server" ? Visibility.Visible : Visibility.Collapsed;
+        StatusBar.Visibility = section is "Overview" or "Server" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = section is "Overview" or "Settings" ? Visibility.Visible : Visibility.Collapsed;
+        LogFooter.Visibility = section is "Overview" or "Logs" ? Visibility.Visible : Visibility.Collapsed;
+
+        ServerPage.Visibility = section == "Server" ? Visibility.Visible : Visibility.Collapsed;
+        LogsPage.Visibility = section is "Overview" or "Logs" ? Visibility.Visible : Visibility.Collapsed;
+        ModsPage.Visibility = section == "Mods" ? Visibility.Visible : Visibility.Collapsed;
+        DiscordPage.Visibility = section == "Discord" ? Visibility.Visible : Visibility.Collapsed;
+        DiagnosticsPage.Visibility = section == "Diagnostics" ? Visibility.Visible : Visibility.Collapsed;
+        MonitoringPage.Visibility = section == "Monitoring" ? Visibility.Visible : Visibility.Collapsed;
+        HealthPage.Visibility = section == "Health" ? Visibility.Visible : Visibility.Collapsed;
+
+        WorldSavePath.Text = _viewModel.WorldSaveFolder;
+        if (section == "Monitoring")
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshMonitoringCharts);
+        if (section == "Health")
+            RefreshHealth();
+    }
+
+    private void SelectNavigation(string section)
+    {
+        _viewModel.NavigationSection = section;
+        ApplyNavigationSelection();
+    }
+
+    private void OnNavigateOverview(object sender, RoutedEventArgs e) => SelectNavigation("Overview");
+
+    private void OnNavigateServer(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("Server");
+    }
+
+    private void OnNavigateLogs(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("Logs");
+        LogTabs.SelectedIndex = 0;
+    }
+
+    private void OnNavigateSettings(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("Settings");
+    }
+
+    private void OnNavigateMods(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("Mods");
+    }
+
+    private void OnNavigateDiscord(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("Discord");
+    }
+
+    private void OnNavigateDiagnostics(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("Diagnostics");
+    }
+
+    private void OnNavigateMonitoring(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("Monitoring");
+    }
+
+    private void OnNavigateHealth(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("Health");
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
@@ -506,6 +607,40 @@ public partial class MainWindow : Window
         BackupLocationDialog.Show(this, _viewModel.BackupFolder, _viewModel.BackupFolderDefault,
             path => _viewModel.BackupFolder = path, _logger);
 
+    private void OnOpenWorldSaveFolder(object sender, RoutedEventArgs e)
+    {
+        var dir = _viewModel.WorldSaveFolder;
+        Directory.CreateDirectory(dir);
+        OpenFolder(dir);
+    }
+
+    private void OnOpenCurrentWorldFolder(object sender, RoutedEventArgs e)
+    {
+        var dir = _viewModel.CurrentWorldSaveFolder;
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+        {
+            ChoiceDialog.Show(this, "World save not found",
+                "No valid current world save folder was found.", Strings.Common_OK);
+            return;
+        }
+        OpenFolder(dir);
+    }
+
+    private void OnOpenModsFolder(object sender, RoutedEventArgs e) =>
+        _viewModel.ModService.OpenModsFolder();
+
+    private static void OpenFolder(string dir)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            // Explorer launch failures are non-fatal.
+        }
+    }
+
     private void OnRestoreBackup(object sender, RoutedEventArgs e) =>
         BackupRestoreDialog.Show(this, _viewModel.Config, _logger, _viewModel.IsServerRunning);
 
@@ -526,6 +661,191 @@ public partial class MainWindow : Window
             return;
 
         PortCheckDialog.Show(this, _viewModel.Config, _viewModel.ReadServerSettings(), _viewModel.PublicIp, _logger);
+    }
+
+    private void OnClearMetricsHistory(object sender, RoutedEventArgs e)
+    {
+        if (ChoiceDialog.Show(this, "Clear monitoring history?",
+            "Remove all retained server metric samples?", "Clear", "Cancel") != 0)
+            return;
+        _viewModel.ClearMetricsHistory();
+        RefreshMonitoringCharts();
+    }
+
+    private void OnRefreshHealth(object sender, RoutedEventArgs e) => RefreshHealth();
+
+    private void RefreshMonitoringCharts()
+    {
+        var samples = _viewModel.MetricsSamples;
+        MonitoringSummary.Text = samples.Count == 0
+            ? "No retained samples"
+            : $"{samples.Count} samples";
+        MonitoringEvents.Text = _viewModel.MonitoringEventsText;
+        DrawMetric(FpsCanvas, samples.Select(s => s.Fps).ToArray());
+        DrawMetric(CpuCanvas, samples.Select(s => s.CpuPercent).ToArray());
+        DrawMetric(MemoryCanvas, samples.Select(s => s.MemoryBytes / (1024d * 1024d)).ToArray());
+    }
+
+    private static void DrawMetric(Canvas canvas, double[] values)
+    {
+        canvas.Children.Clear();
+        if (values.Length < 2)
+        {
+            canvas.Children.Add(new TextBlock
+            {
+                Text = values.Length == 1 ? "Waiting for more samples" : "Waiting for server metrics",
+                Foreground = Theme.TextMuted,
+                FontSize = Metrics.FontCaption,
+            });
+            return;
+        }
+
+        var width = Math.Max(canvas.ActualWidth, 120);
+        var height = Math.Max(canvas.ActualHeight, 100);
+        var max = values.Max();
+        if (max <= 0)
+            max = 1;
+
+        var points = new PointCollection();
+        for (var i = 0; i < values.Length; i++)
+        {
+            var x = values.Length == 1 ? 0 : i * width / (values.Length - 1);
+            var y = height - (values[i] / max * (height - 8)) - 4;
+            points.Add(new Point(x, y));
+        }
+
+        canvas.Children.Add(new Polyline
+        {
+            Points = points,
+            Stroke = Theme.Accent,
+            StrokeThickness = 2,
+            IsHitTestVisible = false,
+        });
+    }
+
+    private void RefreshHealth()
+    {
+        HealthInstall.Foreground = _viewModel.IsInstalled ? Theme.Success : Theme.Warning;
+        HealthInstall.Text = _viewModel.IsInstalled ? "Installed" : "Not installed";
+
+        var settings = _viewModel.ReadServerSettings();
+        if (settings.RestApiUsable)
+        {
+            HealthRest.Foreground = Theme.Success;
+            HealthRest.Text = $"Configured on port {settings.RestApiPortOrDefault}";
+        }
+        else
+        {
+            HealthRest.Foreground = Theme.Warning;
+            HealthRest.Text = "Not configured or missing admin password";
+        }
+
+        if (settings.RconEnabled == true)
+        {
+            HealthRcon.Foreground = Theme.Success;
+            HealthRcon.Text = $"Enabled on port {settings.RconPortOrDefault}";
+        }
+        else
+        {
+            HealthRcon.Foreground = Theme.TextMuted;
+            HealthRcon.Text = "Disabled";
+        }
+
+        HealthPorts.Foreground = string.IsNullOrWhiteSpace(_viewModel.PublicIp) ? Theme.Warning : Theme.Success;
+        HealthPorts.Text = string.IsNullOrWhiteSpace(_viewModel.PublicIp)
+            ? "Public IP not detected; run Diagnostics"
+            : $"Public IP detected; use public port check";
+
+        var backupService = new BackupService(_viewModel.Config, _logger);
+        var backups = backupService.ListBackups();
+        HealthBackup.Foreground = backups.Count > 0 ? Theme.Success : Theme.Warning;
+        HealthBackup.Text = backups.Count > 0
+            ? $"{backups.Count} backup(s), newest {backups[0].CreatedUtc.ToLocalTime():g}"
+            : "No backups found";
+
+        HealthUpdate.Foreground = _viewModel.Config.VersionPinEnabled ? Theme.Warning : Theme.Success;
+        HealthUpdate.Text = _viewModel.Config.VersionPinEnabled
+            ? "Updates pinned"
+            : (_viewModel.Config.AutoUpdateEnabled ? "Automatic update checks enabled" : "Automatic updates disabled");
+
+        HealthMods.Foreground = _viewModel.Config.ModsEnabled ? Theme.Success : Theme.TextMuted;
+        HealthMods.Text = _viewModel.Config.ModsEnabled ? "Mod management enabled" : "Mod management disabled";
+    }
+
+    private async void OnRunDiagnostics(object sender, RoutedEventArgs e)
+    {
+        DiagnosticPublicIp.Text = "Checking...";
+        DiagnosticRest.Text = "Checking...";
+        DiagnosticRcon.Text = "Checking...";
+        DiagnosticGamePort.Text = "Waiting for server state...";
+
+        await _viewModel.RefreshPublicIpAsync();
+        DiagnosticPublicIp.Text = string.IsNullOrWhiteSpace(_viewModel.PublicIp)
+            ? "Unavailable"
+            : _viewModel.PublicIp;
+
+        var settings = _viewModel.ReadServerSettings();
+
+        if (!settings.RestApiUsable)
+        {
+            DiagnosticRest.Text = "Disabled or not configured";
+        }
+        else
+        {
+            using var rest = new PalworldRestClient(settings.RestApiPortOrDefault, settings.AdminPassword ?? "");
+            var info = await rest.GetInfoAsync();
+            DiagnosticRest.Text = info is null
+                ? $"Unreachable at 127.0.0.1:{rest.Port}"
+                : $"Connected at 127.0.0.1:{rest.Port}";
+        }
+
+        if (settings.RconEnabled != true)
+        {
+            DiagnosticRcon.Text = "Disabled";
+        }
+        else
+        {
+            using var rcon = new RconClient("127.0.0.1", settings.RconPortOrDefault, settings.AdminPassword ?? "",
+                TimeSpan.FromSeconds(5));
+            var result = await rcon.ConnectAsync();
+            DiagnosticRcon.Text = result switch
+            {
+                RconConnectResult.Connected => $"Connected at 127.0.0.1:{settings.RconPortOrDefault}",
+                RconConnectResult.AuthFailed => "Authentication failed",
+                RconConnectResult.Unreachable => $"Unreachable at 127.0.0.1:{settings.RconPortOrDefault}",
+                _ => "Unexpected RCON error",
+            };
+        }
+
+        DiagnosticServerState.Text = _viewModel.StateText;
+        DiagnosticGamePort.Text = _viewModel.IsServerRunning
+            ? $"UDP {_viewModel.Config.ServerPort} - server is running"
+            : $"UDP {_viewModel.Config.ServerPort} - external check can test it";
+    }
+
+    private void OnCopyDiagnosticSummary(object sender, RoutedEventArgs e)
+    {
+        var settings = _viewModel.ReadServerSettings();
+        var summary = string.Join(Environment.NewLine,
+            "Palworld Server Launcher diagnostics",
+            $"Server: {_viewModel.StateText}",
+            $"Public IP: {DiagnosticPublicIp.Text}",
+            $"Game port: {_viewModel.Config.ServerPort}",
+            $"REST: {DiagnosticRest.Text}",
+            $"RCON: {DiagnosticRcon.Text}",
+            $"RCON enabled: {settings.RconEnabled}",
+            $"RCON port: {settings.RconPortOrDefault}",
+            $"Server settings: {LauncherConfig.ServerDir(_viewModel.Config.ServerRoot)}");
+
+        try
+        {
+            Clipboard.SetText(summary);
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            ChoiceDialog.Show(this, "Clipboard unavailable",
+                "Windows could not accept the diagnostic summary. Try copying it again.", Strings.Common_OK);
+        }
     }
 
     private void OnToggleIpReveal(object sender, RoutedEventArgs e) =>

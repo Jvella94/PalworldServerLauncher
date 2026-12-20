@@ -30,6 +30,14 @@ public sealed class LauncherConfig
     public const long Ue4ssNexusModId = 2237;
     /// <summary>Locked Nexus mod ID for the supported PalSchema framework release.</summary>
     public const long PalSchemaNexusModId = 2361;
+    /// <summary>Last downloaded/known UE4SS Nexus primary file ID.</summary>
+    public long Ue4ssNexusFileId { get; set; }
+    public string Ue4ssNexusVersion { get; set; } = "";
+    public long Ue4ssNexusUploadTimestamp { get; set; }
+    /// <summary>Last downloaded/known PalSchema Nexus primary file ID.</summary>
+    public long PalSchemaNexusFileId { get; set; }
+    public string PalSchemaNexusVersion { get; set; } = "";
+    public long PalSchemaNexusUploadTimestamp { get; set; }
 
     /// <summary>
     /// The server folder under <paramref name="serverRoot"/>: the legacy folder when one is there, under whatever
@@ -273,6 +281,12 @@ public sealed class LauncherConfig
     /// <summary>Collapse the settings sections (Restarts / Backups / Misc) for a compact, log-focused window.</summary>
     public bool CompactMode { get; set; } = false;
 
+    /// <summary>Last navigation destination selected in the main window.</summary>
+    public string NavigationSection { get; set; } = "Overview";
+
+    /// <summary>How many hours of server metric samples are retained for the monitoring page.</summary>
+    public int MetricsHistoryHours { get; set; } = 24;
+
     // --- Startup ---
     /// <summary>When exactly one managed server is found already running at startup, adopt it automatically
     /// instead of prompting (reconnect / shut down / exit). Several running servers still prompt. Default off.</summary>
@@ -324,6 +338,7 @@ public sealed class LauncherConfig
                 // (the file migration moves the actual server/steamcmd/backups data to match).
                 if (PathsEqual(config.ServerRoot, AppContext.BaseDirectory))
                     config.ServerRoot = DataRoot;
+                RemoveDefaultUe4ssMods(config);
                 NormalizeFileToCurrentSchema(config, raw, path);
                 return config;
             }
@@ -352,6 +367,7 @@ public sealed class LauncherConfig
         {
             try
             {
+                RemoveDefaultUe4ssMods(this);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
             }
@@ -439,5 +455,16 @@ public sealed class LauncherConfig
         {
             // Non-fatal: the launcher still runs with the loaded (default-filled) config.
         }
+    }
+
+    private static void RemoveDefaultUe4ssMods(LauncherConfig config)
+    {
+        config.Mods.RemoveAll(mod =>
+            ModEntry.IsDefaultUe4ssModName(mod.ModName)
+            || ModEntry.IsDefaultUe4ssModName(mod.PackageName)
+            || ModEntry.IsDefaultUe4ssModName(mod.FolderName));
+
+        for (var i = 0; i < config.Mods.Count; i++)
+            config.Mods[i].LoadOrder = i;
     }
 }
