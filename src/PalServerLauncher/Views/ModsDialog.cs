@@ -15,6 +15,7 @@ using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Localization;
 using PalServerLauncher.Rest;
+using PalServerLauncher.Logging;
 using static PalServerLauncher.Views.DarkControls;
 
 namespace PalServerLauncher.Views;
@@ -34,6 +35,7 @@ public sealed class ModsDialog : Window
     private static readonly Brush InsetBg = Theme.Inset;
 
     private readonly LauncherConfig _config;
+    private readonly Logger _logger;
     private readonly ModService _modService;
     private readonly Func<string, string, Task<bool>> _connectSteam;
     private readonly Func<string, Task<bool>> _checkLogin;
@@ -85,9 +87,10 @@ public sealed class ModsDialog : Window
         public required FrameworkElement Panel;
     }
 
-    private ModsDialog(LauncherConfig config, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Action<string> restoreOriginalInfo, Func<Task> updateWorkshopMods)
+    private ModsDialog(LauncherConfig config, Logger logger, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Action<string> restoreOriginalInfo, Func<Task> updateWorkshopMods)
     {
         _config = config;
+        _logger = logger;
         _modService = modService;
         _modConfigService = new ModConfigService(modService);
         _ue4ssStatus = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
@@ -457,9 +460,9 @@ public sealed class ModsDialog : Window
         Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    public static bool Show(Window? owner, LauncherConfig config, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Action<string> restoreOriginalInfo, Func<Task> updateWorkshopMods)
+    public static bool Show(Window? owner, LauncherConfig config, Logger logger, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Action<string> restoreOriginalInfo, Func<Task> updateWorkshopMods)
     {
-        var dialog = new ModsDialog(config, modService, connectSteam, checkLogin, restoreOriginalInfo, updateWorkshopMods) { Owner = owner };
+        var dialog = new ModsDialog(config, logger, modService, connectSteam, checkLogin, restoreOriginalInfo, updateWorkshopMods) { Owner = owner };
         dialog.ShowDialog();
         return dialog._saved;
     }
@@ -467,6 +470,7 @@ public sealed class ModsDialog : Window
     private async Task OnConnectSteam()
     {
         var username = _username.Text.Trim();
+        _logger.Action("Steam Workshop account connection requested.");
         if (username.Length == 0)
         {
             ChoiceDialog.Show(this, Strings.Mods_EnterUsernameTitle, Strings.Mods_EnterUsernameBody, Strings.Common_OK);
@@ -485,6 +489,7 @@ public sealed class ModsDialog : Window
         try
         {
             var ok = await _connectSteam(username, password);
+            _logger.Info(ok ? "Steam Workshop account connection succeeded." : "Steam Workshop account connection failed.");
             ShowSteamState(ok ? SteamUi.SignedIn : SteamUi.NotSignedIn,
                 ok ? null : Strings.Mods_ConfirmSignInFailed);
         }
@@ -556,6 +561,7 @@ public sealed class ModsDialog : Window
     private async Task OnAddMod()
     {
         var id = WorkshopId.TryParse(_addInput.Text);
+        _logger.Action(id is null ? "Add mod requested with an invalid Workshop ID." : $"Add mod requested for Workshop ID {id}.");
         if (id is null)
         {
             ChoiceDialog.Show(this, Strings.Mods_InvalidIdTitle,
@@ -603,6 +609,7 @@ public sealed class ModsDialog : Window
             RebuildModList();
             RefreshUe4ssState(); // the mod just downloaded may BE UE4SS, which turns a hand install into a conflict
             RefreshWarning();
+            _logger.Info($"Mod {id} added to the mod profile.");
         }
         finally
         {
@@ -613,6 +620,7 @@ public sealed class ModsDialog : Window
 
     private void OnScanFolder()
     {
+        _logger.Action("Mod folder scan requested.");
         OnRefreshDirectories();
     }
 
@@ -653,6 +661,7 @@ public sealed class ModsDialog : Window
 
     private void OnExportProfile()
     {
+        _logger.Action("Mod profile export requested.");
         var entries = _rows.Select(row => row.Entry).ToList();
         for (var i = 0; i < entries.Count; i++)
             entries[i].LoadOrder = i;
@@ -664,12 +673,16 @@ public sealed class ModsDialog : Window
             FileName = "palworld-mod-profile.json",
         };
         if (dialog.ShowDialog(this) != true)
+        {
+            _logger.Action("Mod profile export canceled.");
             return;
+        }
 
         try
         {
             File.WriteAllText(dialog.FileName, ModProfileService.Export(
                 _modsEnabled.IsChecked == true, entries));
+            _logger.Info("Mod profile exported.");
             ChoiceDialog.Show(this, "Profile exported", "The mod profile was exported.", Strings.Common_OK);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -680,6 +693,7 @@ public sealed class ModsDialog : Window
 
     private void OnImportProfile()
     {
+        _logger.Action("Mod profile import requested.");
         var dialog = new OpenFileDialog
         {
             Title = "Import mod profile",
@@ -687,7 +701,10 @@ public sealed class ModsDialog : Window
             Multiselect = false,
         };
         if (dialog.ShowDialog(this) != true)
+        {
+            _logger.Action("Mod profile import canceled.");
             return;
+        }
 
         try
         {
@@ -704,6 +721,7 @@ public sealed class ModsDialog : Window
             RebuildModList();
             RefreshUe4ssState();
             RefreshWarning();
+            _logger.Info("Mod profile imported.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -713,6 +731,7 @@ public sealed class ModsDialog : Window
 
     private async Task OnCheckFrameworkUpdates()
     {
+        _logger.Action("UE4SS and PalSchema framework update check requested.");
         if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
         {
             ChoiceDialog.Show(this, "Nexus API key required",
@@ -768,6 +787,7 @@ public sealed class ModsDialog : Window
 
     private async Task OnCheckUpdates()
     {
+        _logger.Action("Mod update check requested.");
         var workshopMods = _rows
             .Where(row => !string.IsNullOrWhiteSpace(row.Entry.WorkshopId))
             .ToList();
@@ -835,6 +855,7 @@ public sealed class ModsDialog : Window
 
     private async Task OnUpdateAll()
     {
+        _logger.Action("Update all Workshop mods requested.");
         if (ChoiceDialog.Show(this, "Update all Workshop mods",
             "Update enabled Steam Workshop mods now and resync their server files?",
             "Update", Strings.Common_Cancel) != 0)
@@ -854,6 +875,7 @@ public sealed class ModsDialog : Window
 
     private void OnRollbackMods()
     {
+        _logger.Action("Workshop mod rollback requested.");
         var available = _rows
             .Where(row => !string.IsNullOrWhiteSpace(row.Entry.WorkshopId))
             .Where(row => _modService.ListModRollbacks(row.Entry.WorkshopId).Count > 0)
@@ -877,6 +899,7 @@ public sealed class ModsDialog : Window
 
     private void OnSyncLocalClient()
     {
+        _logger.Action("Local client mod sync requested.");
         var directory = _localClientModsDirectory.Text.Trim();
         if (directory.Length == 0)
         {
@@ -1171,6 +1194,7 @@ public sealed class ModsDialog : Window
 
     private void OnSave()
     {
+        _logger.Action("Mod settings save requested.");
         for (var i = 0; i < _rows.Count; i++)
         {
             var row = _rows[i];
@@ -1231,6 +1255,7 @@ public sealed class ModsDialog : Window
         _modService.SetCustomModsDirectory(_config.CustomModsDirectory);
         _config.Mods = _rows.Select(r => r.Entry).ToList();
         _config.Save();
+        _logger.Info($"Mod settings saved. Mods={modsOn}, trackedMods={_rows.Count}, localSync={_config.SyncModsToLocalClient}, NexusKeyConfigured={!string.IsNullOrWhiteSpace(_config.NexusApiKey)}.");
         _saved = true;
         Close();
     }

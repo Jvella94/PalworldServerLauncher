@@ -15,6 +15,7 @@ namespace PalServerLauncher.Views;
 public sealed class BackupRestoreDialog : Window
 {
     private readonly BackupService _backupService;
+    private readonly Logger _logger;
     private readonly bool _serverRunning;
     private readonly ListBox _list = new();
     private readonly TextBlock _preview;
@@ -24,6 +25,7 @@ public sealed class BackupRestoreDialog : Window
     private BackupRestoreDialog(LauncherConfig config, Logger logger, bool serverRunning)
     {
         _backupService = new BackupService(config, logger);
+        _logger = logger;
         _serverRunning = serverRunning;
         _backups = _backupService.ListBackups().ToList();
 
@@ -113,6 +115,7 @@ public sealed class BackupRestoreDialog : Window
 
     private async Task RestoreSelectedAsync()
     {
+        _logger.Action("Backup restore selected.");
         if (_serverRunning)
         {
             ChoiceDialog.Show(this, "Server is running",
@@ -124,18 +127,23 @@ public sealed class BackupRestoreDialog : Window
         if (ChoiceDialog.Show(this, "Restore this backup?",
             $"Restore:\n{backup.FileName}\n\nThe current save is replaced. A safety backup is created first.",
             "Restore", "Cancel") != 0)
+        {
+            _logger.Action($"Restore canceled for backup {backup.FileName}.");
             return;
+        }
 
         var safety = await _backupService.BackupNowAsync(BackupReason.Manual, rest: null, serverRunning: false);
         var result = _backupService.RestoreBackup(backup.Path);
         if (!result.Success)
         {
+            _logger.Error($"Backup restore failed for {backup.FileName}: {result.Error}");
             ChoiceDialog.Show(this, "Restore failed", result.Error, "OK");
             return;
         }
         var message = "The backup was restored.";
         if (!string.IsNullOrWhiteSpace(safety))
             message += $"\n\nSafety backup:\n{Path.GetFileName(safety)}";
+        _logger.Info($"Backup {backup.FileName} restored.");
         if (!string.IsNullOrWhiteSpace(result.ReplacedSaveSafetyPath))
             message += $"\n\nPrevious save folder:\n{result.ReplacedSaveSafetyPath}";
         ChoiceDialog.Show(this, "Restore complete", message, "OK");
@@ -145,6 +153,7 @@ public sealed class BackupRestoreDialog : Window
     private void OpenBackupFolder()
     {
         var dir = _backupService.BackupDirectory;
+        _logger.Action($"Open backup folder requested: {dir}");
         Directory.CreateDirectory(dir);
         Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
     }

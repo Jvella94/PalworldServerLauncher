@@ -8,6 +8,7 @@ using System.Windows.Media;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Localization;
+using PalServerLauncher.Logging;
 using static PalServerLauncher.Views.DarkControls;
 
 namespace PalServerLauncher.Views;
@@ -20,6 +21,7 @@ namespace PalServerLauncher.Views;
 public sealed class DiscordDialog : Window
 {
     private readonly LauncherConfig _config;
+    private readonly Logger _logger;
     private bool _saved;
 
     private readonly CheckBox _botEnabled;
@@ -33,9 +35,10 @@ public sealed class DiscordDialog : Window
     private readonly CheckBox _notifyPlayers;
     private readonly Dictionary<string, CheckBox> _commandChecks = new();
 
-    private DiscordDialog(LauncherConfig config)
+    private DiscordDialog(LauncherConfig config, Logger logger)
     {
         _config = config;
+        _logger = logger;
 
         Title = Strings.Discord_Title;
         Background = Theme.Window;
@@ -107,15 +110,16 @@ public sealed class DiscordDialog : Window
         Content = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    public static bool Show(Window? owner, LauncherConfig config)
+    public static bool Show(Window? owner, LauncherConfig config, Logger logger)
     {
-        var dialog = new DiscordDialog(config) { Owner = owner };
+        var dialog = new DiscordDialog(config, logger) { Owner = owner };
         dialog.ShowDialog();
         return dialog._saved;
     }
 
     private void OnSave()
     {
+        _logger.Action("Discord settings save requested.");
         ulong channelId = 0;
         var channelText = _channelId.Text.Trim();
         if (channelText.Length > 0 && !ulong.TryParse(channelText, NumberStyles.None, CultureInfo.InvariantCulture, out channelId))
@@ -151,6 +155,7 @@ public sealed class DiscordDialog : Window
         foreach (var (name, check) in _commandChecks)
             _config.DiscordCommandEnabled[name] = check.IsChecked == true;
         _config.Save();
+        _logger.Action($"Discord settings saved. Bot={_config.DiscordBotEnabled}, notifications={_config.DiscordEnabled}, channelConfigured={channelId != 0}, roleConfigured={roleId != 0}.");
         _saved = true;
         Close();
     }

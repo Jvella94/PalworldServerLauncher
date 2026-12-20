@@ -685,6 +685,7 @@ public sealed class SettingsDialog : Window
 
     private void OnSaveConfigPreset()
     {
+        _logger?.Action("Save server settings preset requested.");
         var profiles = ConfigurationProfiles;
         Directory.CreateDirectory(profiles.PresetDirectory);
         var dialog = new SaveFileDialog
@@ -713,6 +714,7 @@ public sealed class SettingsDialog : Window
 
     private void OnLoadConfigPreset()
     {
+        _logger?.Action("Load server settings preset requested.");
         var profiles = ConfigurationProfiles;
         var dialog = new OpenFileDialog
         {
@@ -752,6 +754,7 @@ public sealed class SettingsDialog : Window
 
     private void OnCompareConfig()
     {
+        _logger?.Action("Compare server settings requested.");
         var original = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var input in _gameInputs)
             original[input.Setting.Key] = input.Original;
@@ -768,6 +771,7 @@ public sealed class SettingsDialog : Window
 
     private void OnExportConfigArchive()
     {
+        _logger?.Action("Server settings archive export requested.");
         var dialog = new SaveFileDialog
         {
             Title = "Export configuration archive",
@@ -792,6 +796,7 @@ public sealed class SettingsDialog : Window
 
     private void OnImportConfigArchive()
     {
+        _logger?.Action("Server settings archive import requested.");
         if (_serverRunning)
         {
             ChoiceDialog.Show(this, "Server is running",
@@ -817,6 +822,7 @@ public sealed class SettingsDialog : Window
 
     private void OnBackupConfig()
     {
+        _logger?.Action("Server settings backup requested.");
         try
         {
             var archive = ConfigurationProfiles.CreateConfigBackup();
@@ -831,6 +837,7 @@ public sealed class SettingsDialog : Window
 
     private void OnRestoreConfig()
     {
+        _logger?.Action("Server settings restore requested.");
         if (_serverRunning)
         {
             ChoiceDialog.Show(this, "Server is running",
@@ -1386,6 +1393,7 @@ public sealed class SettingsDialog : Window
     /// <summary>Validate every editable text field; block Save and list the failures if any are invalid.</summary>
     private void OnSave()
     {
+        _logger?.Action("Server settings save requested.");
         var errors = _validated
             .Where(f => f.Box.IsEnabled) // grayed-out game fields (server running) aren't user-editable
             .Select(f => (f.Label, Result: SettingValidator.Validate(f.Type, f.Box.Text, f.Min, f.Max, f.Required, f.Precision)))
@@ -1395,6 +1403,7 @@ public sealed class SettingsDialog : Window
 
         if (errors.Count > 0)
         {
+            _logger?.Error("Server settings save rejected because validation failed.");
             ChoiceDialog.Show(this, Strings.Settings_InvalidSettingsTitle, string.Join("\n", errors), Strings.Common_OK);
             return; // keep the dialog open so the user can fix the highlighted fields
         }
@@ -1405,6 +1414,7 @@ public sealed class SettingsDialog : Window
         if (!Apply())
             return; // Apply showed its own message (e.g. an extra value would corrupt the config)
 
+        _logger?.Info("Server settings saved.");
         _saved = true;
         Close();
     }

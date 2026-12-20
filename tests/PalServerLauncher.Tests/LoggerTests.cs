@@ -5,6 +5,20 @@ namespace PalServerLauncher.Tests;
 public class LoggerTests
 {
     [Fact]
+    public void Action_writes_to_the_file_and_ui_log()
+    {
+        var logger = new Logger(verbose: false);
+        LogEntry? uiEntry = null;
+        logger.LineForUi += entry => uiEntry = entry;
+
+        logger.Action("Backup location changed.");
+
+        Assert.NotNull(uiEntry);
+        Assert.Equal("UI action: Backup location changed.", uiEntry.Text);
+        Assert.Contains("UI action: Backup location changed.", File.ReadAllText(logger.FilePath));
+    }
+
+    [Fact]
     public void EchoToConsole_writes_lines_to_stdout()
     {
         var original = Console.Out;

@@ -281,9 +281,13 @@ public partial class MainWindow : Window
     /// On success the VM fires InstallFinished, which offers REST setup like a fresh install.</summary>
     private async void OnImportServer(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Import server button selected.");
         var picker = new OpenFolderDialog { Title = Strings.Main_ImportPickTitle };
         if (picker.ShowDialog(this) != true)
+        {
+            _logger.Action("Server import canceled at folder picker.");
             return;
+        }
 
         var source = picker.FolderName;
         var kind = ServerImporter.DetectInstallKind(source);
@@ -442,6 +446,8 @@ public partial class MainWindow : Window
                 Strings.Main_YesEnableRest, Strings.Main_NotNow);
             if (installChoice == 0)
                 EnableRestAndReport();
+            else
+                _logger.Action("REST API enablement skipped after install.");
             return;
         }
 
@@ -452,7 +458,12 @@ public partial class MainWindow : Window
         if (choice == 0)
             EnableRestAndReport();
         else if (choice == 2)
+        {
+            _logger.Action("Launcher exit selected from REST setup prompt.");
             Application.Current.Shutdown();
+        }
+        else
+            _logger.Action(choice == 1 ? "Launcher set to run with REST disabled." : "REST setup prompt dismissed.");
         // "No, run limited" (1) or dismissed (-1): run limited this session; we ask again next launch.
     }
 
@@ -460,6 +471,7 @@ public partial class MainWindow : Window
     private void EnableRestAndReport()
     {
         var ok = _viewModel.EnableRestApi();
+        _logger.Info(ok ? "REST API enabled with a generated admin password." : "REST API enablement failed.");
         ChoiceDialog.Show(this,
             ok ? Strings.Main_RestEnabledTitle : Strings.Main_RestFailedTitle,
             ok ? Strings.Main_RestEnabledMessage : Strings.Main_RestFailedMessage,
@@ -478,11 +490,11 @@ public partial class MainWindow : Window
 
         switch (choice)
         {
-            case 0: _ = ShutdownThenClose(_viewModel.ShutdownGracefulAsync()); break;
-            case 1: _ = ShutdownThenClose(_viewModel.ForceStopAsync()); break;
+            case 0: _logger.Action("Close requested: graceful shutdown selected."); _ = ShutdownThenClose(_viewModel.ShutdownGracefulAsync()); break;
+            case 1: _logger.Action("Close requested: force shutdown selected."); _ = ShutdownThenClose(_viewModel.ForceStopAsync()); break;
             // Leave the server running (orphaned by choice). Just let THIS close proceed, calling Close()
             // here throws because we're already inside the Closing handler (WPF forbids it mid-close).
-            case 2: e.Cancel = false; break;
+            case 2: _logger.Action("Close requested: leave server running."); e.Cancel = false; break;
             // default (-1): dialog dismissed -> stay open
         }
     }
@@ -507,21 +519,28 @@ public partial class MainWindow : Window
 
     private void OnEditRestartTimes(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Restart schedule editor opened.");
         var result = RestartTimesDialog.Show(this, _viewModel.RestartTimes, Strings.Times_RestartTitle, Strings.Times_RestartHeader);
         if (result is not null)
             _viewModel.SetRestartTimes(result);
+        else
+            _logger.Action("Restart schedule editor canceled.");
     }
 
     private void OnEditBackupTimes(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Backup schedule editor opened.");
         var result = RestartTimesDialog.Show(this, _viewModel.BackupTimes, Strings.Times_BackupTitle, Strings.Times_BackupHeader);
         if (result is not null)
             _viewModel.SetBackupTimes(result);
+        else
+            _logger.Action("Backup schedule editor canceled.");
     }
 
     private void OnOpenLauncherSettings(object sender, RoutedEventArgs e)
     {
-        if (LauncherSettingsDialog.Show(this, _viewModel.Config))
+        _logger.Action("Launcher settings opened.");
+        if (LauncherSettingsDialog.Show(this, _viewModel.Config, _logger))
             PromptRestartForLanguage();
     }
 
@@ -569,6 +588,7 @@ public partial class MainWindow : Window
     /// already marshals it to the UI thread, and the controller sets the process before raising it).</summary>
     private void OnOpenServerSettings(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Server settings opened.");
         SettingsDialog.ShowServerSettings(this, _viewModel.Config, _viewModel.GameSettings, _viewModel.IsServerRunning,
             onRunningChanged =>
             {
@@ -587,29 +607,41 @@ public partial class MainWindow : Window
 
     private void OnOpenMods(object sender, RoutedEventArgs e)
     {
-        if (ModsDialog.Show(this, _viewModel.Config, _viewModel.ModService, _viewModel.ConnectSteamAsync, _viewModel.CheckSteamLoginAsync, _viewModel.RestoreOriginalModInfo, _viewModel.UpdateWorkshopModsAsync))
+        _logger.Action("Mod management opened.");
+        if (ModsDialog.Show(this, _viewModel.Config, _logger, _viewModel.ModService, _viewModel.ConnectSteamAsync, _viewModel.CheckSteamLoginAsync, _viewModel.RestoreOriginalModInfo, _viewModel.UpdateWorkshopModsAsync))
             _viewModel.ApplyModSettings();
     }
 
-    private void OnEditAnnouncements(object sender, RoutedEventArgs e) =>
+    private void OnEditAnnouncements(object sender, RoutedEventArgs e)
+    {
+        _logger.Action("Restart announcements editor opened.");
         AnnouncementsDialog.Show(this, _viewModel.Config);
+    }
 
     private void OnOpenDiscord(object sender, RoutedEventArgs e)
     {
-        if (DiscordDialog.Show(this, _viewModel.Config))
+        _logger.Action("Discord settings opened.");
+        if (DiscordDialog.Show(this, _viewModel.Config, _logger))
             _viewModel.ApplyDiscordSettings();
     }
 
-    private void OnOpenServerCommands(object sender, RoutedEventArgs e) =>
+    private void OnOpenServerCommands(object sender, RoutedEventArgs e)
+    {
+        _logger.Action("Server commands opened.");
         ServerCommandsDialog.Show(this, _viewModel.ServerCommands, _viewModel.RconConnection(), _viewModel.IsRestApiReady, _logger);
+    }
 
-    private void OnBackupLocation(object sender, RoutedEventArgs e) =>
+    private void OnBackupLocation(object sender, RoutedEventArgs e)
+    {
+        _logger.Action("Backup location editor opened.");
         BackupLocationDialog.Show(this, _viewModel.BackupFolder, _viewModel.BackupFolderDefault,
             path => _viewModel.BackupFolder = path, _logger);
+    }
 
     private void OnOpenWorldSaveFolder(object sender, RoutedEventArgs e)
     {
         var dir = _viewModel.WorldSaveFolder;
+        _logger.Action($"Open world save folder requested: {dir}");
         Directory.CreateDirectory(dir);
         OpenFolder(dir);
     }
@@ -617,8 +649,10 @@ public partial class MainWindow : Window
     private void OnOpenCurrentWorldFolder(object sender, RoutedEventArgs e)
     {
         var dir = _viewModel.CurrentWorldSaveFolder;
+        _logger.Action("Open current world folder requested.");
         if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
         {
+            _logger.Error("Current world save folder was not found.");
             ChoiceDialog.Show(this, "World save not found",
                 "No valid current world save folder was found.", Strings.Common_OK);
             return;
@@ -626,8 +660,11 @@ public partial class MainWindow : Window
         OpenFolder(dir);
     }
 
-    private void OnOpenModsFolder(object sender, RoutedEventArgs e) =>
+    private void OnOpenModsFolder(object sender, RoutedEventArgs e)
+    {
+        _logger.Action("Open mods folder requested.");
         _viewModel.ModService.OpenModsFolder();
+    }
 
     private static void OpenFolder(string dir)
     {
@@ -637,28 +674,40 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            // Explorer launch failures are non-fatal.
+            // Explorer launch failures are non-fatal; callers should log context at the action entry point.
         }
     }
 
-    private void OnRestoreBackup(object sender, RoutedEventArgs e) =>
+    private void OnRestoreBackup(object sender, RoutedEventArgs e)
+    {
+        _logger.Action("Backup restore dialog opened.");
         BackupRestoreDialog.Show(this, _viewModel.Config, _logger, _viewModel.IsServerRunning);
+    }
 
     private void OnForceShutdown(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Force shutdown button selected.");
         if (ChoiceDialog.Show(this, Strings.Common_ForceShutdown,
                 Strings.Main_ForceShutdownConfirmMessage, Strings.Common_ForceShutdown, Strings.Common_Cancel) != 0)
+        {
+            _logger.Action("Force shutdown canceled.");
             return;
+        }
+        _logger.Info("Force shutdown confirmed.");
         _viewModel.ForceShutdownNow();
     }
 
     private void OnCheckPorts(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Public port check requested.");
         var consent = ChoiceDialog.Show(this, Strings.Main_PortCheck,
             Strings.Main_PortCheckConsentMessage,
             Strings.Common_OK, Strings.Common_Cancel);
         if (consent != 0)
+        {
+            _logger.Action("Public port check canceled.");
             return;
+        }
 
         PortCheckDialog.Show(this, _viewModel.Config, _viewModel.ReadServerSettings(), _viewModel.PublicIp, _logger);
     }
@@ -667,12 +716,19 @@ public partial class MainWindow : Window
     {
         if (ChoiceDialog.Show(this, "Clear monitoring history?",
             "Remove all retained server metric samples?", "Clear", "Cancel") != 0)
+        {
+            _logger.Action("Monitoring history clear canceled.");
             return;
+        }
         _viewModel.ClearMetricsHistory();
         RefreshMonitoringCharts();
     }
 
-    private void OnRefreshHealth(object sender, RoutedEventArgs e) => RefreshHealth();
+    private void OnRefreshHealth(object sender, RoutedEventArgs e)
+    {
+        _logger.Action("Health setup checks refreshed.");
+        RefreshHealth();
+    }
 
     private void RefreshMonitoringCharts()
     {
@@ -774,6 +830,7 @@ public partial class MainWindow : Window
 
     private async void OnRunDiagnostics(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Diagnostics run requested.");
         DiagnosticPublicIp.Text = "Checking...";
         DiagnosticRest.Text = "Checking...";
         DiagnosticRcon.Text = "Checking...";
@@ -825,6 +882,7 @@ public partial class MainWindow : Window
 
     private void OnCopyDiagnosticSummary(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Diagnostic summary copy requested.");
         var settings = _viewModel.ReadServerSettings();
         var summary = string.Join(Environment.NewLine,
             "Palworld Server Launcher diagnostics",
@@ -840,29 +898,42 @@ public partial class MainWindow : Window
         try
         {
             Clipboard.SetText(summary);
+            _logger.Info("Diagnostic summary copied to the clipboard.");
         }
         catch (System.Runtime.InteropServices.COMException)
         {
+            _logger.Error("Diagnostic summary could not be copied to the clipboard.");
             ChoiceDialog.Show(this, "Clipboard unavailable",
                 "Windows could not accept the diagnostic summary. Try copying it again.", Strings.Common_OK);
         }
     }
 
-    private void OnToggleIpReveal(object sender, RoutedEventArgs e) =>
+    private void OnToggleIpReveal(object sender, RoutedEventArgs e)
+    {
         _viewModel.IsIpRevealed = !_viewModel.IsIpRevealed;
+        _logger.Action($"Public IP display {(_viewModel.IsIpRevealed ? "revealed" : "masked")}.");
+    }
 
     private void OnCopyConnectionInfo(object sender, RoutedEventArgs e)
     {
         var info = _viewModel.ConnectionInfo;
         if (string.IsNullOrEmpty(info))
             return;
-        try { Clipboard.SetText(info); }
-        catch (System.Runtime.InteropServices.COMException) { /* clipboard busy - ignore */ }
+        try
+        {
+            Clipboard.SetText(info);
+            _logger.Action("Connection info copied to the clipboard.");
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            _logger.Error("Connection info could not be copied because the clipboard was unavailable.");
+        }
     }
 
     // Check for Update needs a dialog (the download prompt), so it's orchestrated here in the View.
     private async void OnCheckForUpdate(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Check for update requested.");
         var (result, latest) = await _viewModel.CheckForUpdateAsync();
 
         if (result == ServerController.UpdateCheckResult.InstalledBuildUnknown)
@@ -1033,6 +1104,7 @@ public partial class MainWindow : Window
 
     private void OnClearLogFilter(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Log filter cleared.");
         LogFilterBox.Clear();
         LogFilterBox.Focus();
     }
@@ -1082,6 +1154,7 @@ public partial class MainWindow : Window
 
     private void OnJumpToLatest(object sender, RoutedEventArgs e)
     {
+        _logger.Action("Jumped to latest log line.");
         if (CurrentLog() is not { } current)
             return;
         if (_logScrollers.TryGetValue(current, out var scroller))

@@ -39,6 +39,10 @@ public sealed class Logger
 
     public void Info(string message) => Emit(LogLevel.Info, message, message, LogChannel.General);
 
+    /// <summary>A user-facing launcher action. Kept distinct from <see cref="Info"/> at the call site so
+    /// action/audit entries are easy to search and the UI does not treat them specially.</summary>
+    public void Action(string message) => Emit(LogLevel.Info, $"UI action: {message}", $"UI action: {message}", LogChannel.General);
+
     /// <summary>Detailed diagnostics, written only when verbose (--debug / --verbose).</summary>
     public void Debug(string message)
     {

@@ -451,7 +451,7 @@ public partial class MainViewModel : ObservableObject
     public bool ScheduledRestartEnabled
     {
         get => _config.ScheduledRestartEnabled;
-        set { _config.ScheduledRestartEnabled = value; _config.Save(); _controller.RefreshScheduleText(); OnPropertyChanged(); }
+        set { _config.ScheduledRestartEnabled = value; _config.Save(); _controller.RefreshScheduleText(); _logger.Action($"Scheduled restarts {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     /// <summary>Current restart times (for the times dialog to seed itself).</summary>
@@ -466,6 +466,7 @@ public partial class MainViewModel : ObservableObject
         _config.RestartTimes = times.Distinct().OrderBy(t => t).ToList();
         _config.Save();
         _controller.RefreshScheduleText();
+        _logger.Action($"Restart schedule updated: {string.Join(", ", _config.RestartTimes.Select(t => t.ToString("t", CultureInfo.CurrentCulture)))}.");
         OnPropertyChanged(nameof(RestartTimesSummary));
     }
 
@@ -484,7 +485,7 @@ public partial class MainViewModel : ObservableObject
     public double MinUptimeHours
     {
         get => _config.MinUptimeBeforeRestart.TotalHours;
-        set { _config.MinUptimeBeforeRestart = TimeSpan.FromHours(Math.Max(0, value)); _config.Save(); OnPropertyChanged(); }
+        set { _config.MinUptimeBeforeRestart = TimeSpan.FromHours(Math.Max(0, value)); _config.Save(); _logger.Action($"Minimum uptime before restart set to {Math.Max(0, value):F1} hour(s)."); OnPropertyChanged(); }
     }
 
     // --- Update / broadcast settings (persist to launcher.json on change; the controller reads config live) ---
@@ -501,6 +502,7 @@ public partial class MainViewModel : ObservableObject
             _config.AutoUpdateEnabled = value;
             _config.Save();
             _controller.RefreshUpdateStatusText();
+            _logger.Action($"Automatic updates {(value ? "enabled" : "disabled")}.");
             OnPropertyChanged();
             OnPropertyChanged(nameof(UpdateOnStart));
             OnPropertyChanged(nameof(AutoUpdateEnabled));
@@ -518,6 +520,7 @@ public partial class MainViewModel : ObservableObject
             _config.PinnedBuildId = value ? (_controller.InstalledBuildId ?? "") : "";
             _config.Save();
             _controller.RefreshUpdateStatusText();
+            _logger.Action(value ? $"Server build pinned to {_config.PinnedBuildId}." : "Server build pin removed.");
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsNotPinned));
             OnPropertyChanged(nameof(CanCheckForUpdate));
@@ -551,13 +554,13 @@ public partial class MainViewModel : ObservableObject
     public bool AutoUpdateEnabled
     {
         get => !_config.VersionPinEnabled && _config.AutoUpdateEnabled; // masked to unchecked while pinned
-        set { _config.AutoUpdateEnabled = value; _config.Save(); _controller.RefreshUpdateStatusText(); OnPropertyChanged(); OnPropertyChanged(nameof(AutomaticUpdatesOn)); }
+        set { _config.AutoUpdateEnabled = value; _config.Save(); _controller.RefreshUpdateStatusText(); _logger.Action($"Periodic update check {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); OnPropertyChanged(nameof(AutomaticUpdatesOn)); }
     }
 
     public bool UpdateOnStart
     {
         get => !_config.VersionPinEnabled && _config.UpdateOnStart;
-        set { _config.UpdateOnStart = value; _config.Save(); OnPropertyChanged(); OnPropertyChanged(nameof(AutomaticUpdatesOn)); }
+        set { _config.UpdateOnStart = value; _config.Save(); _logger.Action($"Update-on-start {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); OnPropertyChanged(nameof(AutomaticUpdatesOn)); }
     }
 
     /// <summary>Compact view: hide the settings sections (Restarts / Backups / Misc) so the log area fills the
@@ -569,6 +572,7 @@ public partial class MainViewModel : ObservableObject
         {
             _config.CompactMode = value;
             _config.Save();
+            _logger.Action($"Compact mode {(value ? "enabled" : "disabled")}.");
             OnPropertyChanged();
             OnPropertyChanged(nameof(ShowConfigBoxes));
         }
@@ -580,19 +584,19 @@ public partial class MainViewModel : ObservableObject
     public bool ModsEnabled
     {
         get => _config.ModsEnabled;
-        set { _config.ModsEnabled = value; _config.Save(); ApplyModSettings(); OnPropertyChanged(); }
+        set { _config.ModsEnabled = value; _config.Save(); ApplyModSettings(); _logger.Action($"Mod management {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     public bool SyncWorkshopModsOnLaunch
     {
         get => _config.SyncWorkshopModsOnLaunch;
-        set { _config.SyncWorkshopModsOnLaunch = value; _config.Save(); OnPropertyChanged(); }
+        set { _config.SyncWorkshopModsOnLaunch = value; _config.Save(); _logger.Action($"Workshop sync on launch {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     public bool SyncModsToLocalClient
     {
         get => _config.SyncModsToLocalClient;
-        set { _config.SyncModsToLocalClient = value; _config.Save(); OnPropertyChanged(); }
+        set { _config.SyncModsToLocalClient = value; _config.Save(); _logger.Action($"Local client mod sync {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     public int MetricsHistoryHours
@@ -604,6 +608,7 @@ public partial class MainViewModel : ObservableObject
             _config.MetricsHistoryHours = hours;
             _config.Save();
             _metricsHistory.Load(hours);
+            _logger.Action($"Monitoring history retention set to {hours} hour(s).");
             OnPropertyChanged();
         }
     }
@@ -624,6 +629,7 @@ public partial class MainViewModel : ObservableObject
     public void ClearMetricsHistory()
     {
         _metricsHistory.Clear();
+        _logger.Action("Monitoring history cleared.");
         OnPropertyChanged(nameof(MetricsSamples));
     }
 
@@ -655,13 +661,13 @@ public partial class MainViewModel : ObservableObject
     public bool DiscordBotEnabled
     {
         get => _config.DiscordBotEnabled;
-        set { _config.DiscordBotEnabled = value; _config.Save(); ApplyDiscordSettings(); OnPropertyChanged(); }
+        set { _config.DiscordBotEnabled = value; _config.Save(); ApplyDiscordSettings(); _logger.Action($"Discord control bot {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     public bool DiscordEnabled
     {
         get => _config.DiscordEnabled;
-        set { _config.DiscordEnabled = value; _config.Save(); ApplyDiscordSettings(); OnPropertyChanged(); }
+        set { _config.DiscordEnabled = value; _config.Save(); ApplyDiscordSettings(); _logger.Action($"Discord notifications {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     /// <summary>Currently selected destination in the main-window navigation rail.</summary>
@@ -679,6 +685,7 @@ public partial class MainViewModel : ObservableObject
                 return;
             _config.NavigationSection = normalized;
             _config.Save();
+            _logger.Action($"Navigated to {normalized}.");
             OnPropertyChanged();
         }
     }
@@ -686,20 +693,20 @@ public partial class MainViewModel : ObservableObject
     public bool VerifyOnUpdate
     {
         get => _config.VerifyOnUpdate;
-        set { _config.VerifyOnUpdate = value; _config.Save(); OnPropertyChanged(); }
+        set { _config.VerifyOnUpdate = value; _config.Save(); _logger.Action($"Post-update file verification {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     /// <summary>How often (whole minutes) to poll SteamCMD for a new build while running. Applies on next start.</summary>
     public int UpdateCheckMinutes
     {
         get => (int)_config.UpdateCheckInterval.TotalMinutes;
-        set { _config.UpdateCheckInterval = TimeSpan.FromMinutes(Math.Max(1, value)); _config.Save(); OnPropertyChanged(); }
+        set { _config.UpdateCheckInterval = TimeSpan.FromMinutes(Math.Max(1, value)); _config.Save(); _logger.Action($"Update check interval set to {Math.Max(1, value)} minute(s)."); OnPropertyChanged(); }
     }
 
     public bool AnnounceRestartsEnabled
     {
         get => _config.RestartBroadcastEnabled;
-        set { _config.RestartBroadcastEnabled = value; _config.Save(); OnPropertyChanged(); }
+        set { _config.RestartBroadcastEnabled = value; _config.Save(); _logger.Action($"Restart announcements {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     /// <summary>Masked to unchecked while the REST API is off, the same way the update options mask while
@@ -709,20 +716,20 @@ public partial class MainViewModel : ObservableObject
     public bool ZombieCheckEnabled
     {
         get => _restApiConfigured && _config.ZombieCheckEnabled;
-        set { _config.ZombieCheckEnabled = value; _config.Save(); OnPropertyChanged(); }
+        set { _config.ZombieCheckEnabled = value; _config.Save(); _logger.Action($"Zombie health check {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     public int ZombieFailureThreshold
     {
         get => _config.ZombieFailureThreshold;
-        set { _config.ZombieFailureThreshold = Math.Max(1, value); _config.Save(); OnPropertyChanged(); }
+        set { _config.ZombieFailureThreshold = Math.Max(1, value); _config.Save(); _logger.Action($"Zombie failure threshold set to {Math.Max(1, value)}."); OnPropertyChanged(); }
     }
 
     /// <summary>REST health-probe interval in whole seconds (stored as a TimeSpan). Applies on next start.</summary>
     public int HealthProbeSeconds
     {
         get => (int)_config.HealthProbeInterval.TotalSeconds;
-        set { _config.HealthProbeInterval = TimeSpan.FromSeconds(Math.Max(1, value)); _config.Save(); OnPropertyChanged(); }
+        set { _config.HealthProbeInterval = TimeSpan.FromSeconds(Math.Max(1, value)); _config.Save(); _logger.Action($"Health probe interval set to {Math.Max(1, value)} second(s)."); OnPropertyChanged(); }
     }
 
     /// <summary>Every rendered log row binds this alongside its entry, so flipping it re-renders the lines
@@ -730,32 +737,32 @@ public partial class MainViewModel : ObservableObject
     public bool ShowLogDate
     {
         get => _config.ShowLogDate;
-        set { _config.ShowLogDate = value; _config.Save(); OnPropertyChanged(); }
+        set { _config.ShowLogDate = value; _config.Save(); _logger.Action($"Full log dates {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     // --- Backup settings ---
     public bool BackupOnStartup
     {
         get => _config.BackupOnStartup;
-        set { _config.BackupOnStartup = value; _config.Save(); OnPropertyChanged(); }
+        set { _config.BackupOnStartup = value; _config.Save(); _logger.Action($"Startup backup {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     public bool BackupOnShutdown
     {
         get => _config.BackupOnShutdown;
-        set { _config.BackupOnShutdown = value; _config.Save(); OnPropertyChanged(); }
+        set { _config.BackupOnShutdown = value; _config.Save(); _logger.Action($"Shutdown backup {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     public bool ScheduledBackupEnabled
     {
         get => _config.ScheduledBackupEnabled;
-        set { _config.ScheduledBackupEnabled = value; _config.Save(); _controller.RefreshScheduleText(); OnPropertyChanged(); }
+        set { _config.ScheduledBackupEnabled = value; _config.Save(); _controller.RefreshScheduleText(); _logger.Action($"Scheduled backups {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); }
     }
 
     public int BackupRetentionDays
     {
         get => _config.BackupRetentionDays;
-        set { _config.BackupRetentionDays = Math.Max(0, value); _config.Save(); OnPropertyChanged(); }
+        set { _config.BackupRetentionDays = Math.Max(0, value); _config.Save(); _logger.Action($"Backup retention set to {Math.Max(0, value)} day(s)."); OnPropertyChanged(); }
     }
 
     // --- Backup location (empty = default <ServerRoot>\backups) ---
@@ -808,6 +815,7 @@ public partial class MainViewModel : ObservableObject
         _config.BackupTimes = times.Distinct().OrderBy(t => t).ToList();
         _config.Save();
         _controller.RefreshScheduleText();
+        _logger.Action($"Backup schedule updated: {string.Join(", ", _config.BackupTimes.Select(t => t.ToString("t", CultureInfo.CurrentCulture)))}.");
         OnPropertyChanged(nameof(BackupTimesSummary));
     }
 
@@ -836,6 +844,7 @@ public partial class MainViewModel : ObservableObject
             .Take(3)
             .ToList();
         _config.Save();
+        _logger.Action($"Restart announcement lead times set to {(_config.RestartBroadcastLeadMinutes.Count == 0 ? "none" : string.Join(", ", _config.RestartBroadcastLeadMinutes.Select(n => n + " min")))}.");
     }
 
     // --- Multi-state primary button: Install -> Start -> Stop ---
@@ -1011,6 +1020,7 @@ public partial class MainViewModel : ObservableObject
     /// during the copy, then on success fires InstallFinished so the View offers REST setup like a fresh install.</summary>
     public async Task<bool> ImportServerAsync(string sourceDir)
     {
+        _logger.Action($"Server import requested from {sourceDir}.");
         var wasInstalled = IsInstalled;
         IsBusy = true;
         bool imported;
@@ -1026,7 +1036,12 @@ public partial class MainViewModel : ObservableObject
             RefreshRestApiState();
         }
         if (imported && !wasInstalled && IsInstalled)
+        {
+            _logger.Info("Server import completed.");
             InstallFinished?.Invoke();
+        }
+        else if (!imported)
+            _logger.Error("Server import failed.");
         return imported;
     }
 
@@ -1034,6 +1049,7 @@ public partial class MainViewModel : ObservableObject
     /// across. Same busy/InstallFinished handling as a plain import, since it ends in a fresh install either way.</summary>
     public async Task<bool> ImportLinuxServerAsync(string sourceDir)
     {
+        _logger.Action($"Linux server import requested from {sourceDir}.");
         var wasInstalled = IsInstalled;
         IsBusy = true;
         bool imported;
@@ -1049,7 +1065,12 @@ public partial class MainViewModel : ObservableObject
             RefreshRestApiState();
         }
         if (imported && !wasInstalled && IsInstalled)
+        {
+            _logger.Info("Linux server import completed.");
             InstallFinished?.Invoke();
+        }
+        else if (!imported)
+            _logger.Error("Linux server import failed.");
         return imported;
     }
 
@@ -1286,6 +1307,7 @@ public partial class MainViewModel : ObservableObject
         LogChat.Clear();
         LogPlayerJoin.Clear();
         LogSteamCmd.Clear();
+        _logger.Action("On-screen log tabs cleared.");
     }
 
     /// <summary>Clear the log tabs ahead of a start or restart the user asked for, when the option is on. Called

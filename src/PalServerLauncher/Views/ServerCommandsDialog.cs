@@ -192,6 +192,7 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnSendAnnounce() => await Guard(async () =>
     {
+        _logger.Action("Server announcement send requested.");
         var message = _announce.Text.Trim();
         if (message.Length == 0) { SetStatus(Strings.ServerCmd_EnterMessage); return; }
         SetStatus(await _actions.Announce(message) ? Strings.ServerCmd_Announced : Strings.ServerCmd_AnnounceFailed);
@@ -199,6 +200,7 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnRefreshPlayers() => await Guard(async () =>
     {
+        _logger.Action("Player roster refresh requested.");
         _playersPanel.Children.Clear();
         _playersPanel.Children.Add(Line(Strings.ServerCmd_LoadingPlayers, Muted));
 
@@ -213,6 +215,7 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnUnban() => await Guard(async () =>
     {
+        _logger.Action("RCON unban requested.");
         var userId = _unbanUserId.Text.Trim();
         if (userId.Length == 0) { SetStatus(Strings.ServerCmd_EnterUserId); return; }
         if (ChoiceDialog.Show(this, Strings.ServerCmd_UnbanTitle, string.Format(Strings.ServerCmd_UnbanConfirm, userId), Strings.ServerCmd_Unban, Strings.Common_Cancel) != 0) return;
@@ -220,7 +223,10 @@ public sealed class ServerCommandsDialog : Window
     });
 
     private async void OnSave() => await Guard(async () =>
-        SetStatus(await _actions.Save() ? Strings.ServerCmd_WorldSaved : Strings.ServerCmd_SaveFailed));
+    {
+        _logger.Action("Server world save requested.");
+        SetStatus(await _actions.Save() ? Strings.ServerCmd_WorldSaved : Strings.ServerCmd_SaveFailed);
+    });
 
     private Grid PlayerRow(Player player)
     {
@@ -253,6 +259,7 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnKick(Player player) => await Guard(async () =>
     {
+        _logger.Action($"Kick player requested: {player.Name ?? player.AccountName ?? "unknown"}.");
         var name = player.Name ?? player.AccountName ?? Strings.ServerCmd_UnknownName;
         if (string.IsNullOrEmpty(player.UserId)) return;
         if (ChoiceDialog.Show(this, Strings.ServerCmd_KickTitle, string.Format(Strings.ServerCmd_KickConfirm, name, player.UserId), Strings.ServerCmd_Kick, Strings.Common_Cancel) != 0) return;
@@ -266,6 +273,7 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnBan(Player player) => await Guard(async () =>
     {
+        _logger.Action($"Ban player requested: {player.Name ?? player.AccountName ?? "unknown"}.");
         var name = player.Name ?? player.AccountName ?? Strings.ServerCmd_UnknownName;
         if (string.IsNullOrEmpty(player.UserId)) return;
         if (ChoiceDialog.Show(this, Strings.ServerCmd_BanTitle, string.Format(Strings.ServerCmd_BanConfirm, name, player.UserId), Strings.ServerCmd_Ban, Strings.Common_Cancel) != 0) return;
@@ -342,6 +350,7 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnRconSend()
     {
+        _logger.Action("RCON command send requested.");
         // One shared client and stream, so a second send while a command or connect is in flight would clobber
         // it (concurrent NetworkStream reads, or disposing the client mid-connect). Serialize sends.
         if (_rconBusy || _rconInput is null || _rconTerminal is null)

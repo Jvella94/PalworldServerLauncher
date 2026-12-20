@@ -8,6 +8,7 @@ using System.Windows.Media;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Localization;
+using PalServerLauncher.Logging;
 using static PalServerLauncher.Views.DarkControls;
 
 namespace PalServerLauncher.Views;
@@ -28,11 +29,13 @@ public sealed class LauncherSettingsDialog : Window
     private readonly CheckBox _logHealthStats;
     private readonly CheckBox _neverAskUnknownServers;
     private readonly CheckBox _clearLogsOnManualStart;
+    private readonly Logger _logger;
     private bool _changed;
 
-    private LauncherSettingsDialog(LauncherConfig config)
+    private LauncherSettingsDialog(LauncherConfig config, Logger logger)
     {
         _config = config;
+        _logger = logger;
 
         Title = Strings.LauncherSettings_Title;
         Background = Theme.Window;
@@ -122,15 +125,16 @@ public sealed class LauncherSettingsDialog : Window
     }
 
     /// <summary>Show the dialog modally; returns true if the user saved a change.</summary>
-    public static bool Show(Window? owner, LauncherConfig config)
+    public static bool Show(Window? owner, LauncherConfig config, Logger logger)
     {
-        var dialog = new LauncherSettingsDialog(config) { Owner = owner };
+        var dialog = new LauncherSettingsDialog(config, logger) { Owner = owner };
         dialog.ShowDialog();
         return dialog._changed;
     }
 
     private void OnSave()
     {
+        _logger.Action("Launcher settings save requested.");
         _config.AutoReconnectSingleInstance = _autoReconnect.IsChecked == true;
         _config.HideSteamCmdWindow = _hideSteamCmd.IsChecked == true;
         _config.LogHealthStats = _logHealthStats.IsChecked == true;
@@ -144,6 +148,7 @@ public sealed class LauncherSettingsDialog : Window
             _changed = true; // the caller offers to restart the launcher to apply the new language
         }
         _config.Save();
+        _logger.Action($"Launcher settings saved. Language={_config.Language}, loginOpen={_loginOpen.IsChecked == true}, hideSteamCmd={_config.HideSteamCmdWindow}, logHealthStats={_config.LogHealthStats}, clearLogsOnManualStart={_config.ClearLogsOnManualStart}.");
         Close();
     }
     /// <summary>Toggle the login-open Startup shortcut (no elevation). Applies immediately, reverting the
@@ -153,6 +158,9 @@ public sealed class LauncherSettingsDialog : Window
         var want = _loginOpen.IsChecked == true;
         var exe = Environment.ProcessPath ?? "";
         var ok = want ? LoginShortcut.Create(exe) : LoginShortcut.Remove(exe);
+        _logger.Action(ok
+            ? (want ? "Login autostart enabled." : "Login autostart disabled.")
+            : "Login autostart change failed.");
         if (!ok)
         {
             ChoiceDialog.Show(this, Strings.LauncherSettings_LoginOpenFailedTitle,
