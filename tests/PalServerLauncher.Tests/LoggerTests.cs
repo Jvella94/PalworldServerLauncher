@@ -19,6 +19,25 @@ public class LoggerTests
     }
 
     [Fact]
+    public void Logger_can_write_to_an_isolated_log_directory()
+    {
+        var logDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new Logger(verbose: false, logDirectory: logDirectory);
+            logger.Action("isolated log entry");
+
+            Assert.Equal(logDirectory, Path.GetDirectoryName(logger.FilePath));
+            Assert.Contains("isolated log entry", File.ReadAllText(logger.FilePath));
+        }
+        finally
+        {
+            if (Directory.Exists(logDirectory))
+                Directory.Delete(logDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void EchoToConsole_writes_lines_to_stdout()
     {
         var original = Console.Out;

@@ -33,7 +33,10 @@ public partial class MainWindow : Window
     // Per-log follow-the-tail state, backing the jump-to-latest button (see HookLogScroll / HookAutoScroll).
     private readonly Dictionary<ListBox, ScrollViewer> _logScrollers = new();
     private readonly Dictionary<ListBox, bool> _followingTail = new();
+    private readonly Dictionary<ListBox, int> _pendingLogLines = new();
+    private readonly ObservableCollection<LogEntry> _recentActivity = new();
     private ListBox[] _logLists = [];
+    private readonly ObservableCollection<LogEntry>[] _logCollections;
     private readonly List<ICollectionView> _logViews = new();
 
     public MainWindow(Logger logger, LauncherConfig config, bool startServer = false, bool ignoreRestApi = false)
@@ -43,7 +46,20 @@ public partial class MainWindow : Window
         _startServer = startServer;
         _ignoreRestApi = ignoreRestApi;
         _viewModel = new MainViewModel(logger, config);
+        _logCollections =
+        [
+            _viewModel.LogGeneral,
+            _viewModel.LogLauncher,
+            _viewModel.LogServer,
+            _viewModel.LogChat,
+            _viewModel.LogPlayerJoin,
+            _viewModel.LogSteamCmd,
+        ];
         DataContext = _viewModel;
+        RecentActivityList.ItemsSource = _recentActivity;
+        foreach (var entry in _viewModel.LogGeneral.TakeLast(5))
+            _recentActivity.Add(entry);
+        _viewModel.LogGeneral.CollectionChanged += OnRecentActivityChanged;
         ApplyNavigationSelection();
 
         // Follow-the-tail per log: auto-scroll to the newest line, but stop once the user scrolls up so they can
@@ -52,6 +68,7 @@ public partial class MainWindow : Window
         foreach (var logList in _logLists)
         {
             _followingTail[logList] = true;
+            _pendingLogLines[logList] = 0;
             logList.Loaded += (_, _) => HookLogScroll(logList);
             HookLogCopy(logList);
         }
@@ -61,9 +78,13 @@ public partial class MainWindow : Window
         HookAutoScroll(_viewModel.LogChat, ChatList);
         HookAutoScroll(_viewModel.LogPlayerJoin, PlayersList);
         HookAutoScroll(_viewModel.LogSteamCmd, SteamCmdList);
-        HookLogFilter(_viewModel.LogGeneral, _viewModel.LogLauncher, _viewModel.LogServer,
-                      _viewModel.LogChat, _viewModel.LogPlayerJoin, _viewModel.LogSteamCmd);
-        LogTabs.SelectionChanged += (_, _) => UpdateJumpButton();
+        HookLogFilter(_logCollections);
+        LogTabs.SelectionChanged += (_, _) =>
+        {
+            UpdateJumpButton();
+            UpdateLogFeedback();
+        };
+        UpdateLogFeedback();
 
         _viewModel.InstallFinished += OnInstallFinished;
         _viewModel.ConfirmInstall = ConfirmInstall;
@@ -108,14 +129,16 @@ public partial class MainWindow : Window
         selected.Background = Theme.Accent;
         selected.BorderBrush = Theme.AccentBorder;
 
-        OverviewCards.Visibility = section is "Overview" or "Server" ? Visibility.Visible : Visibility.Collapsed;
-        ActionBar.Visibility = section is "Overview" or "Server" ? Visibility.Visible : Visibility.Collapsed;
-        StatusBar.Visibility = section is "Overview" or "Server" ? Visibility.Visible : Visibility.Collapsed;
-        SettingsPage.Visibility = section is "Overview" or "Settings" ? Visibility.Visible : Visibility.Collapsed;
-        LogFooter.Visibility = section is "Overview" or "Logs" ? Visibility.Visible : Visibility.Collapsed;
+        OverviewCards.Visibility = section == "Overview" ? Visibility.Visible : Visibility.Collapsed;
+        ActionBar.Visibility = section == "Overview" ? Visibility.Visible : Visibility.Collapsed;
+        StatusBar.Visibility = section == "Overview" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = section == "Settings" ? Visibility.Visible : Visibility.Collapsed;
+        PageHost.Visibility = section == "Settings" ? Visibility.Collapsed : Visibility.Visible;
+        LogFooter.Visibility = section == "Logs" ? Visibility.Visible : Visibility.Collapsed;
 
+        OverviewPage.Visibility = section == "Overview" ? Visibility.Visible : Visibility.Collapsed;
         ServerPage.Visibility = section == "Server" ? Visibility.Visible : Visibility.Collapsed;
-        LogsPage.Visibility = section is "Overview" or "Logs" ? Visibility.Visible : Visibility.Collapsed;
+        LogsPage.Visibility = section == "Logs" ? Visibility.Visible : Visibility.Collapsed;
         ModsPage.Visibility = section == "Mods" ? Visibility.Visible : Visibility.Collapsed;
         if (section == "Mods" && ModsPage.Content is null)
             CreateModsPage();
@@ -129,6 +152,27 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RefreshMonitoringCharts);
         if (section == "Health")
             RefreshHealth();
+    }
+
+    private void OnMainContentSizeChanged(object sender, SizeChangedEventArgs e) => UpdateResponsiveColumns();
+
+    private void UpdateResponsiveColumns()
+    {
+        var width = MainContent.ActualWidth;
+        if (width <= 0)
+            return;
+
+        OverviewCards.Columns = width >= 780 ? 3 : width >= 520 ? 2 : 1;
+        SettingsCards.Columns = width >= 840 ? 3 : width >= 560 ? 2 : 1;
+    }
+
+    private void OnOpenMoreActions(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
     }
 
     private void SelectNavigation(string section)
@@ -180,8 +224,28 @@ public partial class MainWindow : Window
         SelectNavigation("Health");
     }
 
+    private void OnRecentActivityChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            _recentActivity.Clear();
+            return;
+        }
+
+        if (e.Action != NotifyCollectionChangedAction.Add || e.NewItems is null)
+            return;
+
+        foreach (LogEntry entry in e.NewItems)
+        {
+            _recentActivity.Add(entry);
+            while (_recentActivity.Count > 5)
+                _recentActivity.RemoveAt(0);
+        }
+    }
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        UpdateResponsiveColumns();
         // Detect the public IP for the External IP display, in the background (best-effort, never blocks load).
         _ = _viewModel.RefreshPublicIpAsync();
 
@@ -1039,15 +1103,28 @@ public partial class MainWindow : Window
             if (e.Action == NotifyCollectionChangedAction.Reset)
             {
                 _followingTail[list] = true;
+                _pendingLogLines[list] = 0;
                 if (ReferenceEquals(list, CurrentLog()))
+                {
                     UpdateJumpButton();
+                    UpdateLogFeedback();
+                }
                 return;
             }
             if (e.Action != NotifyCollectionChangedAction.Add)
                 return;
+            if (ReferenceEquals(list, CurrentLog()))
+                UpdateLogFeedback();
             // Leave the user where they are if they've scrolled up to read history.
             if (!(_followingTail.TryGetValue(list, out var following) && following))
+            {
+                var matchingNewLines = e.NewItems?.OfType<LogEntry>()
+                    .Count(entry => LogSearch.Matches(LogFilterBox.Text, entry)) ?? 0;
+                _pendingLogLines[list] += matchingNewLines;
+                if (ReferenceEquals(list, CurrentLog()))
+                    UpdateJumpButton();
                 return;
+            }
 
             // Deferred: called synchronously inside CollectionChanged this forces a layout pass mid-notification,
             // which under rapid streaming throws "ItemsControl is inconsistent with its items source".
@@ -1092,6 +1169,14 @@ public partial class MainWindow : Window
         foreach (var view in _logViews)
             view.Refresh();
 
+        foreach (var list in _logLists)
+        {
+            _followingTail[list] = true;
+            _pendingLogLines[list] = 0;
+        }
+        UpdateJumpButton();
+        UpdateLogFeedback();
+
         // A filter change replaces the content under the user, so every tab follows the tail again rather than
         // holding a position in lines that may not have survived. Unvisited tabs are absent from _logScrollers
         // and already follow. The defer matches HookAutoScroll, which needs it. This doesn't.
@@ -1099,7 +1184,6 @@ public partial class MainWindow : Window
         {
             foreach (var (list, scroller) in _logScrollers)
             {
-                _followingTail[list] = true;
                 scroller.ScrollToBottom();
             }
             // Not redundant with HookLogScroll. A list the filter left too short to scroll moves nothing, so no
@@ -1125,7 +1209,7 @@ public partial class MainWindow : Window
 
     /// <summary>Hook a log ListBox's ScrollViewer (once it's in the visual tree) so scrolling away from the
     /// bottom stops the follow-the-tail auto-scroll, and scrolling back to the bottom resumes it.</summary>
-    private void HookLogScroll(ListBox list)
+    internal void HookLogScroll(ListBox list)
     {
         if (_logScrollers.ContainsKey(list))
             return; // Loaded can fire more than once; hook the ScrollViewer only the first time
@@ -1134,13 +1218,13 @@ public partial class MainWindow : Window
         _logScrollers[list] = scroller;
         scroller.ScrollChanged += (_, e) =>
         {
-            // Only a plain user scroll decides whether we're following the tail. Growing content that pushes
-            // the bottom down is the auto-scroll's job and must not read as a scroll-up. Viewport changes are
-            // excluded for the same reason: the log lines wrap, so narrowing the window fits fewer items on
-            // screen and grows ScrollableHeight without the offset moving, which would read as a scroll-up.
-            if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0)
+            // Only an actual offset change decides whether we're following the tail. Pure extent growth and
+            // viewport-only resize events have no vertical change; a real scroll can coincide with either.
+            if (e.VerticalChange == 0)
                 return;
             _followingTail[list] = scroller.VerticalOffset >= scroller.ScrollableHeight - 1.0;
+            if (_followingTail[list])
+                _pendingLogLines[list] = 0;
             if (ReferenceEquals(list, CurrentLog()))
                 UpdateJumpButton();
         };
@@ -1161,16 +1245,47 @@ public partial class MainWindow : Window
         LogTabs.SelectedIndex >= 0 && LogTabs.SelectedIndex < _logLists.Length ? _logLists[LogTabs.SelectedIndex] : null;
 
     /// <summary>Show the jump-to-latest button only while the current tab's log is scrolled up.</summary>
-    private void UpdateJumpButton() =>
-        JumpToLatestButton.Visibility =
-            CurrentLog() is { } current && _followingTail.TryGetValue(current, out var following) && !following
-                ? Visibility.Visible : Visibility.Collapsed;
+    private void UpdateJumpButton()
+    {
+        if (CurrentLog() is not { } current
+            || !_followingTail.TryGetValue(current, out var following)
+            || following)
+        {
+            PendingLogCountText.Text = Strings.Main_JumpToLatest;
+            JumpToLatestButton.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var pending = _pendingLogLines[current];
+        PendingLogCountText.Text = pending switch
+        {
+            1 => Strings.Main_LogNewLine,
+            > 1 => string.Format(Strings.Main_LogNewLines, pending),
+            _ => Strings.Main_JumpToLatest,
+        };
+        JumpToLatestButton.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateLogFeedback()
+    {
+        var selectedIndex = LogTabs.SelectedIndex;
+        if (selectedIndex < 0 || selectedIndex >= _logLists.Length)
+            return;
+
+        var matchingCount = _logLists[selectedIndex].Items.Count;
+        var totalCount = _logCollections[selectedIndex].Count;
+        LogResultSummary.Text = string.Format(Strings.Main_LogResultSummary, matchingCount, totalCount);
+        LogEmptyState.Visibility = LogFilterBox.Text.Length > 0 && matchingCount == 0
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
 
     private void OnJumpToLatest(object sender, RoutedEventArgs e)
     {
         _logger.Action("Jumped to latest log line.");
         if (CurrentLog() is not { } current)
             return;
+        _pendingLogLines[current] = 0;
         if (_logScrollers.TryGetValue(current, out var scroller))
             scroller.ScrollToBottom();
         _followingTail[current] = true;

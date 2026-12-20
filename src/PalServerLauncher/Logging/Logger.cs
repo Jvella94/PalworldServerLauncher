@@ -25,15 +25,19 @@ public sealed class Logger
 
     /// <param name="echoToConsole">Also write every line to stdout (for CLI/console use).</param>
     public Logger(bool verbose, bool echoToConsole = false)
+        : this(verbose, Path.Combine(LauncherConfig.DataRoot, LauncherConfig.LogsFolderName), echoToConsole)
+    {
+    }
+
+    internal Logger(bool verbose, string logDirectory, bool echoToConsole = false)
     {
         Verbose = verbose;
         _echoToConsole = echoToConsole;
-        var dir = Path.Combine(LauncherConfig.DataRoot, LauncherConfig.LogsFolderName);
-        Directory.CreateDirectory(dir);
+        Directory.CreateDirectory(logDirectory);
         // Dots rather than colons in the time, since a colon is not legal in a Windows filename.
         var stamp = DateTime.Now.ToString("yyyy-MM-dd_HH.mm.ss", CultureInfo.InvariantCulture);
-        FilePath = Path.Combine(dir, $"launcher-{stamp}.log");
-        PruneOldLogs(dir, keep: 10);
+        FilePath = Path.Combine(logDirectory, $"launcher-{stamp}.log");
+        PruneOldLogs(logDirectory, keep: 10);
         Info($"=== Log started ({(verbose ? "verbose" : "normal")} mode) -> {FilePath} ===");
     }
 

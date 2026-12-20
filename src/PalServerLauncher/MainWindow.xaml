@@ -8,7 +8,7 @@
         xmlns:vm="clr-namespace:PalServerLauncher.ViewModels"
         xmlns:loc="clr-namespace:PalServerLauncher.Localization;assembly=PalServerLauncher.Localization"
         mc:Ignorable="d"
-        Title="{x:Static loc:Strings.Common_AppName}" Height="720" Width="1120"
+        Title="{x:Static loc:Strings.Common_AppName}" Height="720" Width="1120" MinWidth="760" MinHeight="480"
         Icon="logo.png"
         Background="{x:Static local:Theme.Window}" Foreground="{x:Static local:Theme.Text}"
         FontFamily="Segoe UI" FontSize="{x:Static local:Metrics.FontBody}"
@@ -58,6 +58,11 @@
             <Setter Property="BorderBrush" Value="Transparent"/>
         </Style>
 
+        <Style x:Key="NavigationGroupHeader" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+            <Setter Property="Margin" Value="16,12,12,2"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+
         <Style x:Key="DashboardCard" TargetType="Border">
             <Setter Property="Background" Value="{x:Static local:Theme.Inset}"/>
             <Setter Property="BorderBrush" Value="{x:Static local:Theme.Divider}"/>
@@ -82,63 +87,61 @@
                            TextWrapping="Wrap" Margin="16,4,12,14"/>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
+                    <TextBlock Text="{x:Static loc:Strings.Nav_GroupServer}" Style="{StaticResource NavigationGroupHeader}"/>
                     <Button x:Name="NavOverview" Content="{x:Static loc:Strings.Nav_Overview}"
                             Style="{StaticResource NavigationButton}" Click="OnNavigateOverview"/>
                     <Button x:Name="NavServer" Content="{x:Static loc:Strings.Nav_Server}"
                             Style="{StaticResource NavigationButton}" Click="OnNavigateServer"/>
+
+                    <TextBlock Text="{x:Static loc:Strings.Nav_GroupOperations}" Style="{StaticResource NavigationGroupHeader}"/>
                     <Button x:Name="NavLogs" Content="{x:Static loc:Strings.Nav_Logs}"
                             Style="{StaticResource NavigationButton}" Click="OnNavigateLogs"/>
+                    <Button x:Name="NavDiagnostics" Content="{x:Static loc:Strings.Nav_Diagnostics}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateDiagnostics"/>
+                    <Button x:Name="NavMonitoring" Content="{x:Static loc:Strings.Nav_Monitoring}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateMonitoring"/>
+                    <Button x:Name="NavHealth" Content="{x:Static loc:Strings.Nav_Health}"
+                            Style="{StaticResource NavigationButton}" Click="OnNavigateHealth"/>
+
+                    <TextBlock Text="{x:Static loc:Strings.Nav_GroupConfiguration}" Style="{StaticResource NavigationGroupHeader}"/>
                     <Button x:Name="NavSettings" Content="{x:Static loc:Strings.Nav_Settings}"
                             Style="{StaticResource NavigationButton}" Click="OnNavigateSettings"/>
                     <Button x:Name="NavMods" Content="{x:Static loc:Strings.Main_Mods}"
                             Style="{StaticResource NavigationButton}" Click="OnNavigateMods"/>
                     <Button x:Name="NavDiscord" Content="{x:Static loc:Strings.Main_DiscordBot}"
                             Style="{StaticResource NavigationButton}" Click="OnNavigateDiscord"/>
-                    <Button x:Name="NavDiagnostics" Content="{x:Static loc:Strings.Nav_Diagnostics}"
-                            Style="{StaticResource NavigationButton}" Click="OnNavigateDiagnostics"/>
-                    <Button x:Name="NavMonitoring" Content="Monitoring"
-                            Style="{StaticResource NavigationButton}" Click="OnNavigateMonitoring"/>
-                    <Button x:Name="NavHealth" Content="Setup Health"
-                            Style="{StaticResource NavigationButton}" Click="OnNavigateHealth"/>
                 </StackPanel>
                 </ScrollViewer>
             </DockPanel>
         </Border>
 
         <!-- The existing main workflow remains intact, but it now lives in a focused content area. -->
-        <Grid x:Name="MainContent" Grid.Column="1" Margin="16,16,16,8">
+        <Grid x:Name="MainContent" Grid.Column="1" Margin="16,16,16,8" SizeChanged="OnMainContentSizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>   <!-- overview cards -->
             <RowDefinition Height="Auto"/>   <!-- action buttons -->
             <RowDefinition Height="Auto"/>   <!-- status / update + public IP -->
-            <RowDefinition Height="Auto"/>   <!-- settings sections (collapsible) -->
-            <RowDefinition Height="*"/>      <!-- log tabs -->
-            <RowDefinition Height="Auto"/>   <!-- footer: server stats + log controls -->
+            <RowDefinition Height="*"/>      <!-- destination page -->
+            <RowDefinition Height="Auto"/>   <!-- log controls -->
         </Grid.RowDefinitions>
 
         <!-- Overview cards keep the most common server signals visible without changing existing workflows. -->
-        <Grid x:Name="OverviewCards" Grid.Row="0" Margin="0,0,0,8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Style="{StaticResource DashboardCard}">
+        <UniformGrid x:Name="OverviewCards" Grid.Row="0" Columns="3" Margin="0,0,0,8">
+            <Border Style="{StaticResource DashboardCard}">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Nav_StatusCard}" Style="{StaticResource Caption}"/>
                     <TextBlock Text="{Binding StateText}" FontSize="{x:Static local:Metrics.FontSubhead}"
                                FontWeight="SemiBold" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
-            <Border Grid.Column="1" Style="{StaticResource DashboardCard}">
+            <Border Style="{StaticResource DashboardCard}">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Nav_PlayersCard}" Style="{StaticResource Caption}"/>
                     <TextBlock Text="{Binding Players}" FontSize="{x:Static local:Metrics.FontSubhead}"
                                FontWeight="SemiBold" Margin="0,2,0,0"/>
                 </StackPanel>
             </Border>
-            <Border Grid.Column="2" Style="{StaticResource DashboardCard}">
+            <Border Style="{StaticResource DashboardCard}">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Nav_NextActionsCard}" Style="{StaticResource Caption}"/>
                     <TextBlock Text="{Binding NextRestart}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
@@ -148,17 +151,7 @@
                                Margin="0,1,0,0" ToolTip="{Binding NextBackup}"/>
                 </StackPanel>
             </Border>
-            <Border Grid.Column="3" Style="{StaticResource DashboardCard}" Margin="0,0,0,8">
-                <StackPanel>
-                    <TextBlock Text="{x:Static loc:Strings.Nav_BackupCard}" Style="{StaticResource Caption}"/>
-                    <TextBlock Text="{Binding NextBackup}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                               Margin="0,2,0,0" ToolTip="{Binding NextBackup}"/>
-                    <TextBlock Text="{Binding UpdateStatus}" Foreground="{x:Static local:Theme.TextMuted}"
-                               FontSize="{x:Static local:Metrics.FontCaption}" TextTrimming="CharacterEllipsis"
-                               Margin="0,1,0,0" ToolTip="{Binding UpdateStatus}"/>
-                </StackPanel>
-            </Border>
-        </Grid>
+        </UniformGrid>
 
         <!-- Row 0: action buttons (left) + settings dialogs (right) -->
         <WrapPanel x:Name="ActionBar" Grid.Row="1" Margin="0,0,0,4">
@@ -167,7 +160,7 @@
                     <Setter Property="Margin" Value="0,0,8,6"/>
                 </Style>
             </WrapPanel.Resources>
-            <Button DockPanel.Dock="Left" Content="{Binding PrimaryActionText}" Command="{Binding PrimaryActionCommand}" MinWidth="46"
+            <Button x:Name="PrimaryActionButton" DockPanel.Dock="Left" Content="{Binding PrimaryActionText}" Command="{Binding PrimaryActionCommand}" MinWidth="46"
                     FontSize="{x:Static local:Metrics.FontAction}" FontWeight="SemiBold"
                     ToolTip="{x:Static loc:Strings.Main_PrimaryTip}">
                 <Button.Style>
@@ -206,10 +199,10 @@
             <Button DockPanel.Dock="Left" Content="{x:Static loc:Strings.Main_ImportServer}" Click="OnImportServer"
                     IsEnabled="{Binding CanImport}" Visibility="{Binding ImportVisible, Converter={StaticResource BoolToVis}}"
                     ToolTip="{x:Static loc:Strings.Main_ImportServerTip}"/>
-            <Button DockPanel.Dock="Left" Command="{Binding RestartCommand}" FontFamily="Segoe MDL2 Assets" Content="&#xE72C;"
+            <Button x:Name="RestartButton" DockPanel.Dock="Left" Command="{Binding RestartCommand}" FontFamily="Segoe MDL2 Assets" Content="&#xE72C;"
                     FontSize="{x:Static local:Metrics.FontIcon}" MinWidth="40"
                     ToolTip="{x:Static loc:Strings.Main_RestartTip}"/>
-            <Button DockPanel.Dock="Left" Content="{x:Static loc:Strings.Common_ForceShutdown}" Click="OnForceShutdown"
+            <Button x:Name="ForceShutdownButton" DockPanel.Dock="Left" Content="{x:Static loc:Strings.Common_ForceShutdown}" Click="OnForceShutdown"
                     Visibility="{Binding IsForceShutdownVisible, Converter={StaticResource BoolToVis}}"
                     ToolTip="{x:Static loc:Strings.Main_ForceShutdownTip}">
                 <Button.Style>
@@ -224,38 +217,36 @@
                     </Style>
                 </Button.Style>
             </Button>
-            <Button DockPanel.Dock="Left" Content="{x:Static loc:Strings.Main_CheckForUpdate}" Click="OnCheckForUpdate" IsEnabled="{Binding CanCheckForUpdate}"
-                    ToolTip="{x:Static loc:Strings.Main_CheckForUpdateTip}"/>
-            <Button DockPanel.Dock="Left" Content="{x:Static loc:Strings.Main_ValidateFiles}" Command="{Binding ValidateFilesCommand}"
-                    ToolTip="{x:Static loc:Strings.Main_ValidateFilesTip}"/>
-                <Button Content="{x:Static loc:Strings.Main_ServerSettings}" Click="OnOpenServerSettings"
-                        IsEnabled="{Binding CanOpenServerSettings}"
-                        ToolTip="{x:Static loc:Strings.Main_ServerSettingsTip}"/>
-                <Button Content="{x:Static loc:Strings.Main_Mods}" Click="OnOpenMods"
-                        ToolTip="{x:Static loc:Strings.Main_ModsTip}"/>
-                <!-- Deliberately filled in the Discord brand colour (owner's call) for instant recognition. -->
-                <Button Content="{x:Static loc:Strings.Main_DiscordBot}" Click="OnOpenDiscord" ToolTip="{x:Static loc:Strings.Main_DiscordBotTip}">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                            <Setter Property="Background" Value="{x:Static local:Theme.Discord}"/>
-                            <Setter Property="Foreground" Value="White"/>
-                            <Style.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Background" Value="{x:Static local:Theme.DiscordHover}"/>
-                                </Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                </Button>
-                <Button FontFamily="Segoe MDL2 Assets" Content="&#xE713;" FontSize="{x:Static local:Metrics.FontIcon}" Padding="10,7" MinWidth="0" Margin="0,0,0,6"
-                        Click="OnOpenLauncherSettings" ToolTip="{x:Static loc:Strings.LauncherSettings_Tooltip}"/>
+            <Button x:Name="MoreActionsButton" Content="{x:Static loc:Strings.Main_MoreActions}"
+                    Click="OnOpenMoreActions" ToolTip="{x:Static loc:Strings.Main_MoreActions}">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="{x:Static loc:Strings.Main_ImportServer}" Click="OnImportServer"
+                                  IsEnabled="{Binding CanImport}"
+                                  Visibility="{Binding ImportVisible, Converter={StaticResource BoolToVis}}"/>
+                        <MenuItem Header="{x:Static loc:Strings.Main_CheckForUpdate}" Click="OnCheckForUpdate"
+                                  IsEnabled="{Binding CanCheckForUpdate}"
+                                  ToolTip="{x:Static loc:Strings.Main_CheckForUpdateTip}"/>
+                        <MenuItem Header="{x:Static loc:Strings.Main_ValidateFiles}" Command="{Binding ValidateFilesCommand}"
+                                  ToolTip="{x:Static loc:Strings.Main_ValidateFilesTip}"/>
+                        <Separator/>
+                        <MenuItem Header="{x:Static loc:Strings.Main_ServerSettings}" Click="OnOpenServerSettings"
+                                  IsEnabled="{Binding CanOpenServerSettings}"
+                                  ToolTip="{x:Static loc:Strings.Main_ServerSettingsTip}"/>
+                        <MenuItem Header="{x:Static loc:Strings.Main_Mods}" Click="OnOpenMods"
+                                  ToolTip="{x:Static loc:Strings.Main_ModsTip}"/>
+                        <MenuItem Header="{x:Static loc:Strings.Main_DiscordBot}" Click="OnOpenDiscord"
+                                  ToolTip="{x:Static loc:Strings.Main_DiscordBotTip}"/>
+                        <MenuItem Header="{x:Static loc:Strings.LauncherSettings_Title}" Click="OnOpenLauncherSettings"
+                                  ToolTip="{x:Static loc:Strings.LauncherSettings_Tooltip}"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
+            </Button>
         </WrapPanel>
 
         <!-- Row 1: status + update (left), public IP + port check (right) -->
         <DockPanel x:Name="StatusBar" Grid.Row="2" LastChildFill="False" Margin="0,0,0,12">
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="{x:Static loc:Strings.Main_StatusLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <TextBlock Text="{Binding StateText}" Style="{StaticResource StatValue}" FontSize="{x:Static local:Metrics.FontSubhead}" VerticalAlignment="Center" Margin="0,0,24,0"/>
                 <TextBlock Text="{x:Static loc:Strings.Main_UpdateLabel}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBlock Text="{Binding UpdateStatus}" Foreground="{x:Static local:Theme.Text}" VerticalAlignment="Center"/>
             </StackPanel>
@@ -279,7 +270,7 @@
         </DockPanel>
 
         <!-- Footer: live server stats on the left, log controls on the right. -->
-        <Border x:Name="LogFooter" Grid.Row="5" BorderBrush="{x:Static local:Theme.Divider}" BorderThickness="0,1,0,0" Padding="0,4,0,0" Margin="0,4,0,0">
+        <Border x:Name="LogFooter" Grid.Row="4" BorderBrush="{x:Static local:Theme.Divider}" BorderThickness="0,1,0,0" Padding="0,4,0,0" Margin="0,4,0,0">
         <DockPanel LastChildFill="False">
         <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Margin="0,0,16,0" ToolTip="{Binding VersionDetail}"><TextBlock Text="{x:Static loc:Strings.Main_StatVersion}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding Version}" Style="{StaticResource StatValue}" VerticalAlignment="Center"/></StackPanel>
@@ -323,7 +314,9 @@
         </Border>
 
         <!-- Settings sections (Restarts / Backups / Misc) with a collapse bar, hidden in Compact mode -->
-        <StackPanel x:Name="SettingsPage" Grid.Row="3" Margin="0,0,0,12">
+        <ScrollViewer x:Name="SettingsPage" Grid.Row="3" Visibility="Collapsed" Margin="0,0,0,12"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
             <DockPanel Margin="0,0,0,8">
                 <ToggleButton DockPanel.Dock="Left" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CompactMode}"
                               VerticalAlignment="Center" Margin="2,0,8,0" ToolTip="{x:Static loc:Strings.Main_CollapseTip}"/>
@@ -331,14 +324,9 @@
                            VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <Border Height="1" Background="{x:Static local:Theme.Divider}" VerticalAlignment="Center"/>
             </DockPanel>
-        <Grid Visibility="{Binding ShowConfigBoxes, Converter={StaticResource BoolToVis}}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
+        <UniformGrid x:Name="SettingsCards" Columns="3" Visibility="{Binding ShowConfigBoxes, Converter={StaticResource BoolToVis}}">
 
-            <Border Grid.Column="0" Style="{StaticResource Box}">
+            <Border Style="{StaticResource Box}">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Main_RestartsHeader}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -368,7 +356,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Grid.Column="1" Style="{StaticResource Box}">
+            <Border Style="{StaticResource Box}">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Main_BackupsHeader}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -407,7 +395,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Grid.Column="2" Style="{StaticResource Box}" Margin="0">
+            <Border Style="{StaticResource Box}" Margin="0">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Main_MiscHeader}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <!-- Version pin (item 2a): freezes the build and grays the update options below. -->
@@ -454,15 +442,41 @@
                             ToolTip="{x:Static loc:Strings.Main_ServerCommandsTip}"/>
                 </StackPanel>
             </Border>
-        </Grid>
-        </StackPanel>
+        </UniformGrid>
+            </StackPanel>
+        </ScrollViewer>
 
-        <Grid x:Name="PageHost" Grid.Row="4">
+        <Grid x:Name="PageHost" Grid.Row="3">
             <Grid.Resources>
                 <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                     <Setter Property="Margin" Value="0,0,8,6"/>
                 </Style>
             </Grid.Resources>
+            <StackPanel x:Name="OverviewPage" Visibility="Collapsed" Margin="0,8,0,0">
+                <DockPanel Margin="0,0,0,8">
+                    <TextBlock Text="{x:Static loc:Strings.Main_RecentActivity}" Style="{StaticResource SectionHeader}"
+                               DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                    <Button Content="{x:Static loc:Strings.Main_ViewAllLogs}" Click="OnNavigateLogs"
+                            DockPanel.Dock="Right" Margin="0" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border Style="{StaticResource Box}" Margin="0">
+                    <ItemsControl x:Name="RecentActivityList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock TextWrapping="Wrap" Foreground="{Binding Brush}" Margin="0,2">
+                                    <TextBlock.Text>
+                                        <MultiBinding Converter="{StaticResource LogLine}">
+                                            <Binding/>
+                                            <Binding Path="DataContext.ShowLogDate" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
+
             <StackPanel x:Name="ServerPage" Visibility="Collapsed" Margin="0,8,0,0">
                 <TextBlock Text="Server" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                 <Grid>
@@ -649,7 +663,13 @@
             </StackPanel>
 
         <Grid x:Name="LogsPage" Visibility="Collapsed">
-        <TabControl x:Name="LogTabs" Background="{x:Static local:Theme.Window}" BorderThickness="0" Padding="0,8,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="LogResultSummary" Grid.Row="0" Margin="8,4,0,2"
+                   Foreground="{x:Static local:Theme.TextMuted}" FontSize="{x:Static local:Metrics.FontCaption}"/>
+        <TabControl x:Name="LogTabs" Grid.Row="1" Background="{x:Static local:Theme.Window}" BorderThickness="0" Padding="0,8,0,0">
             <TabControl.Resources>
                 <Style TargetType="TabItem" BasedOn="{StaticResource DarkTabItem}"/>
                 <!-- x:Shared="False" so each log tab gets its own menu instance rather than six ListBoxes
@@ -732,11 +752,21 @@
                 <ListBox x:Name="SteamCmdList" ItemsSource="{Binding LogSteamCmd}" Style="{StaticResource LogListStyle}"/>
             </TabItem>
         </TabControl>
+            <TextBlock x:Name="LogEmptyState" Grid.Row="1" Text="{x:Static loc:Strings.Main_LogNoMatches}"
+                       Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{x:Static local:Theme.TextMuted}" FontSize="{x:Static local:Metrics.FontSubhead}"
+                       IsHitTestVisible="False"/>
             <!-- Appears bottom-right of the log once you've scrolled up; clicking jumps back to the newest line. -->
-            <Button x:Name="JumpToLatestButton" Click="OnJumpToLatest" Visibility="Collapsed"
+            <Button x:Name="JumpToLatestButton" Grid.Row="1" Click="OnJumpToLatest" Visibility="Collapsed"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,22,14"
-                    FontFamily="Segoe MDL2 Assets" Content="&#xE70D;" FontSize="12" Padding="9,6" MinWidth="0"
-                    ToolTip="{x:Static loc:Strings.Main_JumpToLatest}"/>
+                    FontSize="{x:Static local:Metrics.FontCaption}" Padding="9,6" MinWidth="0"
+                    ToolTip="{x:Static loc:Strings.Main_JumpToLatest}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE70D;" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PendingLogCountText" Text="{x:Static loc:Strings.Main_JumpToLatest}"
+                               Margin="6,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
         </Grid>
     </Grid>
     </Grid>

@@ -494,6 +494,30 @@ Save them as fixed messages anyway?</value>
   <data name="Nav_Diagnostics" xml:space="preserve">
     <value>Diagnostics</value>
   </data>
+  <data name="Nav_GroupServer" xml:space="preserve">
+    <value>Server</value>
+  </data>
+  <data name="Nav_GroupOperations" xml:space="preserve">
+    <value>Operations</value>
+  </data>
+  <data name="Nav_GroupConfiguration" xml:space="preserve">
+    <value>Configuration</value>
+  </data>
+  <data name="Nav_Monitoring" xml:space="preserve">
+    <value>Monitoring</value>
+  </data>
+  <data name="Nav_Health" xml:space="preserve">
+    <value>Setup Health</value>
+  </data>
+  <data name="Main_RecentActivity" xml:space="preserve">
+    <value>Recent activity</value>
+  </data>
+  <data name="Main_ViewAllLogs" xml:space="preserve">
+    <value>View all logs</value>
+  </data>
+  <data name="Main_MoreActions" xml:space="preserve">
+    <value>More actions</value>
+  </data>
   <!-- Main window prompts (code-behind dialogs) -->
   <data name="Main_MultiServerTitle" xml:space="preserve">
     <value>Multiple Servers Running</value>
@@ -2571,6 +2595,18 @@ Doing this may cause major issues (server crashes, save corruption) if the mod i
   </data>
   <data name="Main_JumpToLatest" xml:space="preserve">
     <value>Jump to latest</value>
+  </data>
+  <data name="Main_LogResultSummary" xml:space="preserve">
+    <value>{0} of {1} entries</value>
+  </data>
+  <data name="Main_LogNoMatches" xml:space="preserve">
+    <value>No entries match this filter.</value>
+  </data>
+  <data name="Main_LogNewLine" xml:space="preserve">
+    <value>1 new line</value>
+  </data>
+  <data name="Main_LogNewLines" xml:space="preserve">
+    <value>{0} new lines</value>
   </data>
   <data name="SingleInstance_Title" xml:space="preserve">
     <value>Launcher Already Running</value>

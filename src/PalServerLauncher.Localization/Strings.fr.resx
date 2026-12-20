@@ -2519,6 +2519,18 @@ Cela peut provoquer de graves problèmes (plantages du serveur, corruption des s
   <data name="Main_JumpToLatest" xml:space="preserve">
     <value>Revenir au direct</value>
   </data>
+  <data name="Main_LogResultSummary" xml:space="preserve">
+    <value>{0} sur {1} entrées</value>
+  </data>
+  <data name="Main_LogNoMatches" xml:space="preserve">
+    <value>Aucune entrée ne correspond à ce filtre.</value>
+  </data>
+  <data name="Main_LogNewLine" xml:space="preserve">
+    <value>1 nouvelle ligne</value>
+  </data>
+  <data name="Main_LogNewLines" xml:space="preserve">
+    <value>{0} nouvelles lignes</value>
+  </data>
   <data name="SingleInstance_Title" xml:space="preserve">
     <value>Lanceur déjà actif</value>
   </data>
@@ -2706,4 +2718,12 @@ L'importer de cette façon ?</value>
   <data name="Nav_NextActionsCard" xml:space="preserve"><value>Prochaine maintenance</value></data>
   <data name="Nav_BackupCard" xml:space="preserve"><value>Sauvegarde</value></data>
   <data name="Nav_Diagnostics" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="Nav_GroupServer" xml:space="preserve"><value>Serveur</value></data>
+  <data name="Nav_GroupOperations" xml:space="preserve"><value>Opérations</value></data>
+  <data name="Nav_GroupConfiguration" xml:space="preserve"><value>Configuration</value></data>
+  <data name="Nav_Monitoring" xml:space="preserve"><value>Surveillance</value></data>
+  <data name="Nav_Health" xml:space="preserve"><value>État de la configuration</value></data>
+  <data name="Main_RecentActivity" xml:space="preserve"><value>Activité récente</value></data>
+  <data name="Main_ViewAllLogs" xml:space="preserve"><value>Voir tous les journaux</value></data>
+  <data name="Main_MoreActions" xml:space="preserve"><value>Autres actions</value></data>
 </root>

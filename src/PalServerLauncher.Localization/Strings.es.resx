@@ -2519,6 +2519,18 @@ Hacerlo puede causar problemas graves (cierres del servidor, corrupción de las 
   <data name="Main_JumpToLatest" xml:space="preserve">
     <value>Ir al más reciente</value>
   </data>
+  <data name="Main_LogResultSummary" xml:space="preserve">
+    <value>{0} de {1} entradas</value>
+  </data>
+  <data name="Main_LogNoMatches" xml:space="preserve">
+    <value>Ninguna entrada coincide con este filtro.</value>
+  </data>
+  <data name="Main_LogNewLine" xml:space="preserve">
+    <value>1 línea nueva</value>
+  </data>
+  <data name="Main_LogNewLines" xml:space="preserve">
+    <value>{0} líneas nuevas</value>
+  </data>
   <data name="SingleInstance_Title" xml:space="preserve">
     <value>El launcher ya está en ejecución</value>
   </data>
@@ -2706,4 +2718,12 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
   <data name="Nav_NextActionsCard" xml:space="preserve"><value>Próximo mantenimiento</value></data>
   <data name="Nav_BackupCard" xml:space="preserve"><value>Copia de seguridad</value></data>
   <data name="Nav_Diagnostics" xml:space="preserve"><value>Diagnósticos</value></data>
+  <data name="Nav_GroupServer" xml:space="preserve"><value>Servidor</value></data>
+  <data name="Nav_GroupOperations" xml:space="preserve"><value>Operaciones</value></data>
+  <data name="Nav_GroupConfiguration" xml:space="preserve"><value>Configuración</value></data>
+  <data name="Nav_Monitoring" xml:space="preserve"><value>Supervisión</value></data>
+  <data name="Nav_Health" xml:space="preserve"><value>Estado de configuración</value></data>
+  <data name="Main_RecentActivity" xml:space="preserve"><value>Actividad reciente</value></data>
+  <data name="Main_ViewAllLogs" xml:space="preserve"><value>Ver todos los registros</value></data>
+  <data name="Main_MoreActions" xml:space="preserve"><value>Más acciones</value></data>
 </root>

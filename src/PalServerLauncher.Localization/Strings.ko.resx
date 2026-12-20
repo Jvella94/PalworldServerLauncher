@@ -2519,6 +2519,18 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Main_JumpToLatest" xml:space="preserve">
     <value>최신으로 이동</value>
   </data>
+  <data name="Main_LogResultSummary" xml:space="preserve">
+    <value>{1}개 중 {0}개 항목</value>
+  </data>
+  <data name="Main_LogNoMatches" xml:space="preserve">
+    <value>이 필터와 일치하는 항목이 없습니다.</value>
+  </data>
+  <data name="Main_LogNewLine" xml:space="preserve">
+    <value>새 로그 1줄</value>
+  </data>
+  <data name="Main_LogNewLines" xml:space="preserve">
+    <value>새 로그 {0}줄</value>
+  </data>
   <data name="SingleInstance_Title" xml:space="preserve">
     <value>런처가 이미 실행 중</value>
   </data>
@@ -2706,4 +2718,12 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Nav_NextActionsCard" xml:space="preserve"><value>다음 유지 관리</value></data>
   <data name="Nav_BackupCard" xml:space="preserve"><value>백업</value></data>
   <data name="Nav_Diagnostics" xml:space="preserve"><value>진단</value></data>
+  <data name="Nav_GroupServer" xml:space="preserve"><value>서버</value></data>
+  <data name="Nav_GroupOperations" xml:space="preserve"><value>운영</value></data>
+  <data name="Nav_GroupConfiguration" xml:space="preserve"><value>구성</value></data>
+  <data name="Nav_Monitoring" xml:space="preserve"><value>모니터링</value></data>
+  <data name="Nav_Health" xml:space="preserve"><value>설정 상태</value></data>
+  <data name="Main_RecentActivity" xml:space="preserve"><value>최근 활동</value></data>
+  <data name="Main_ViewAllLogs" xml:space="preserve"><value>모든 로그 보기</value></data>
+  <data name="Main_MoreActions" xml:space="preserve"><value>기타 작업</value></data>
 </root>

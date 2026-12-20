@@ -2452,6 +2452,18 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   <data name="Main_JumpToLatest" xml:space="preserve">
     <value>最新へ移動</value>
   </data>
+  <data name="Main_LogResultSummary" xml:space="preserve">
+    <value>{1} 件中 {0} 件</value>
+  </data>
+  <data name="Main_LogNoMatches" xml:space="preserve">
+    <value>このフィルターに一致する項目はありません。</value>
+  </data>
+  <data name="Main_LogNewLine" xml:space="preserve">
+    <value>新しい行 1 件</value>
+  </data>
+  <data name="Main_LogNewLines" xml:space="preserve">
+    <value>新しい行 {0} 件</value>
+  </data>
   <data name="SingleInstance_Title" xml:space="preserve">
     <value>ランチャーは既に実行中</value>
   </data>
@@ -2639,4 +2651,12 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   <data name="Nav_NextActionsCard" xml:space="preserve"><value>次のメンテナンス</value></data>
   <data name="Nav_BackupCard" xml:space="preserve"><value>バックアップ</value></data>
   <data name="Nav_Diagnostics" xml:space="preserve"><value>診断</value></data>
+  <data name="Nav_GroupServer" xml:space="preserve"><value>サーバー</value></data>
+  <data name="Nav_GroupOperations" xml:space="preserve"><value>運用</value></data>
+  <data name="Nav_GroupConfiguration" xml:space="preserve"><value>設定</value></data>
+  <data name="Nav_Monitoring" xml:space="preserve"><value>モニタリング</value></data>
+  <data name="Nav_Health" xml:space="preserve"><value>セットアップの状態</value></data>
+  <data name="Main_RecentActivity" xml:space="preserve"><value>最近のアクティビティ</value></data>
+  <data name="Main_ViewAllLogs" xml:space="preserve"><value>すべてのログを表示</value></data>
+  <data name="Main_MoreActions" xml:space="preserve"><value>その他の操作</value></data>
 </root>

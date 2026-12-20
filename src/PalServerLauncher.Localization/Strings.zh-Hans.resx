@@ -2443,6 +2443,18 @@
   <data name="Main_JumpToLatest" xml:space="preserve">
     <value>跳至最新</value>
   </data>
+  <data name="Main_LogResultSummary" xml:space="preserve">
+    <value>{1} 条日志中有 {0} 条</value>
+  </data>
+  <data name="Main_LogNoMatches" xml:space="preserve">
+    <value>没有与此筛选条件匹配的条目。</value>
+  </data>
+  <data name="Main_LogNewLine" xml:space="preserve">
+    <value>新增 1 行</value>
+  </data>
+  <data name="Main_LogNewLines" xml:space="preserve">
+    <value>新增 {0} 行</value>
+  </data>
   <data name="SingleInstance_Title" xml:space="preserve">
     <value>启动器已在运行</value>
   </data>
@@ -2630,4 +2642,12 @@
   <data name="Nav_NextActionsCard" xml:space="preserve"><value>下次维护</value></data>
   <data name="Nav_BackupCard" xml:space="preserve"><value>备份</value></data>
   <data name="Nav_Diagnostics" xml:space="preserve"><value>诊断</value></data>
+  <data name="Nav_GroupServer" xml:space="preserve"><value>服务器</value></data>
+  <data name="Nav_GroupOperations" xml:space="preserve"><value>运行</value></data>
+  <data name="Nav_GroupConfiguration" xml:space="preserve"><value>配置</value></data>
+  <data name="Nav_Monitoring" xml:space="preserve"><value>监控</value></data>
+  <data name="Nav_Health" xml:space="preserve"><value>设置健康</value></data>
+  <data name="Main_RecentActivity" xml:space="preserve"><value>最近活动</value></data>
+  <data name="Main_ViewAllLogs" xml:space="preserve"><value>查看全部日志</value></data>
+  <data name="Main_MoreActions" xml:space="preserve"><value>更多操作</value></data>
 </root>
