@@ -88,8 +88,8 @@ public partial class MainWindow : Window
         Button[] buttons = [NavOverview, NavServer, NavLogs, NavSettings, NavMods, NavDiscord, NavDiagnostics, NavMonitoring, NavHealth];
         foreach (var button in buttons)
         {
-            button.Background = Theme.Button;
-            button.BorderBrush = Theme.ButtonBorder;
+            button.Background = Brushes.Transparent;
+            button.BorderBrush = Brushes.Transparent;
         }
 
         var section = _viewModel.NavigationSection;
@@ -117,6 +117,8 @@ public partial class MainWindow : Window
         ServerPage.Visibility = section == "Server" ? Visibility.Visible : Visibility.Collapsed;
         LogsPage.Visibility = section is "Overview" or "Logs" ? Visibility.Visible : Visibility.Collapsed;
         ModsPage.Visibility = section == "Mods" ? Visibility.Visible : Visibility.Collapsed;
+        if (section == "Mods" && ModsPage.Content is null)
+            CreateModsPage();
         DiscordPage.Visibility = section == "Discord" ? Visibility.Visible : Visibility.Collapsed;
         DiagnosticsPage.Visibility = section == "Diagnostics" ? Visibility.Visible : Visibility.Collapsed;
         MonitoringPage.Visibility = section == "Monitoring" ? Visibility.Visible : Visibility.Collapsed;
@@ -480,6 +482,14 @@ public partial class MainWindow : Window
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
+        if (!_forceClose && ModsPage.Content is ModsDialog { HasUnsavedChanges: true }
+            && ChoiceDialog.Show(this, "Unsaved mod changes",
+                "Mod settings have unsaved changes. Close without saving them?",
+                "Close without saving", Strings.Common_Cancel) != 0)
+        {
+            e.Cancel = true;
+            return;
+        }
         if (_forceClose || !_viewModel.IsServerRunning)
             return;
 
@@ -608,8 +618,18 @@ public partial class MainWindow : Window
     private void OnOpenMods(object sender, RoutedEventArgs e)
     {
         _logger.Action("Mod management opened.");
-        if (ModsDialog.Show(this, _viewModel.Config, _logger, _viewModel.ModService, _viewModel.ConnectSteamAsync, _viewModel.CheckSteamLoginAsync, _viewModel.RestoreOriginalModInfo, _viewModel.UpdateWorkshopModsAsync))
-            _viewModel.ApplyModSettings();
+        SelectNavigation("Mods");
+    }
+
+    private void CreateModsPage()
+    {
+        ModsPage.Content = new ModsDialog(this, _viewModel.Config, _logger, _viewModel.ModService,
+            _viewModel.ConnectSteamAsync, _viewModel.CheckSteamLoginAsync, _viewModel.RestoreOriginalModInfo,
+            _viewModel.UpdateWorkshopModsAsync, () =>
+            {
+                _viewModel.ApplyModSettings();
+                CreateModsPage();
+            }, CreateModsPage);
     }
 
     private void OnEditAnnouncements(object sender, RoutedEventArgs e)
@@ -658,12 +678,6 @@ public partial class MainWindow : Window
             return;
         }
         OpenFolder(dir);
-    }
-
-    private void OnOpenModsFolder(object sender, RoutedEventArgs e)
-    {
-        _logger.Action("Open mods folder requested.");
-        _viewModel.ModService.OpenModsFolder();
     }
 
     private static void OpenFolder(string dir)

@@ -337,7 +337,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Run the same authenticated Workshop download/sync pipeline used at startup.</summary>
     public Task UpdateWorkshopModsAsync() => _controller.UpdateWorkshopModsAsync();
 
-    /// <summary>Called after the Mods dialog saves. Mods deploy on the next start/restart, so this just notes it.</summary>
+    /// <summary>Called after the Mods page saves. Mods deploy on the next start/restart, so this just notes it.</summary>
     public void ApplyModSettings() => _logger.Info(_config.ModsEnabled
         ? "Mod settings saved. Enabled mods apply on the next server start or restart."
         : "Mods disabled. They'll be turned off on the next server start.");

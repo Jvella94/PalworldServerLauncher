@@ -218,6 +218,68 @@ public class FrameworkInstallTests
     }
 
     [Fact]
+    public void Scan_merges_bundled_pak_and_palschema_mod()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-bundled-palschema-refresh-{Guid.NewGuid():N}");
+        try
+        {
+            var server = LauncherConfig.ServerDir(root);
+            var loose = Path.Combine(server, "Pal", "Content", "Paks", "~mods");
+            var palSchema = Path.Combine(server, "Mods", "PalSchema", "Content", "AntiWaste");
+            Directory.CreateDirectory(loose);
+            Directory.CreateDirectory(palSchema);
+            Directory.CreateDirectory(Path.Combine(palSchema, "blueprints"));
+            File.WriteAllText(Path.Combine(loose, "AntiWaste_P.pak"), "pak");
+            File.WriteAllText(Path.Combine(palSchema, "blueprints", "AntiWaste.jsonc"), "{}");
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var discovered = service.ScanDetectedModEntries();
+
+            Assert.Single(discovered);
+            Assert.Equal("LoosePak", discovered[0].Source);
+            Assert.Equal("AntiWaste", discovered[0].ModName);
+            Assert.Equal("AntiWaste_P", discovered[0].PackageName);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Scan_merges_bundled_pak_and_palschema_mod_when_names_differ()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-bundled-palschema-names-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"bundled-palschema-names-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "PalSchemaContent/blueprints/Feature.jsonc", "{}");
+                CreateEntry(archive, "Pal/Content/Paks/~mods/DifferentPakName_P.pak", "pak");
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = service.InstallLocalModZip(zip);
+            Assert.NotNull(entry);
+
+            var discovered = service.ScanDetectedModEntries();
+            Assert.Single(discovered);
+            Assert.Equal("ZIP", entry!.Source);
+            Assert.Equal("DifferentPakName_P", discovered[0].PackageName);
+            Assert.False(string.IsNullOrWhiteSpace(discovered[0].BundleId));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (File.Exists(zip))
+                File.Delete(zip);
+        }
+    }
+
+    [Fact]
     public void Installs_standalone_ue4ss_script_mod_zip()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-better-riding-{Guid.NewGuid():N}");

@@ -113,6 +113,8 @@
             <Setter Property="Padding" Value="{x:Static local:Metrics.ButtonPadding}"/>
             <Setter Property="MinHeight" Value="{x:Static local:Metrics.ControlHeight}"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -124,7 +126,9 @@
                                      whatever the base color is, so colored buttons (danger red) get feedback too,
                                      not just the plain grey ones. -->
                                 <Border x:Name="overlay" CornerRadius="{x:Static local:Metrics.Radius}" Background="White" Opacity="0"/>
-                                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                             </Grid>
                         </Border>
                         <ControlTemplate.Triggers>

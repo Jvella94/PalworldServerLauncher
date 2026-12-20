@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.IO.Compression;
 using PalServerLauncher.Config;
 using PalServerLauncher.Logging;
+using System.Text.Json;
 
 namespace PalServerLauncher.Core;
 
@@ -24,6 +25,8 @@ public sealed class ModService
     private readonly string _serverRoot;
     private readonly Logger _logger;
     private string _customModsDirectory;
+    private string ModBundlesPath => Path.Combine(_serverRoot, "mod-bundles.json");
+    private sealed record ModBundle(string Id, IReadOnlyList<string> Identifiers);
 
     public ModService(string serverRoot, Logger logger, string? customModsDirectory = null)
     {
@@ -106,6 +109,45 @@ public sealed class ModService
                 : new InstalledMod(folderId, info.PackageName, info.IsServer, HasInfo: true, info.Dependencies));
         }
         return mods;
+    }
+
+    private IReadOnlyList<ModBundle> LoadModBundles()
+    {
+        try
+        {
+            if (!File.Exists(ModBundlesPath))
+                return Array.Empty<ModBundle>();
+            var bundles = JsonSerializer.Deserialize<List<ModBundle>>(File.ReadAllText(ModBundlesPath));
+            return bundles ?? new List<ModBundle>();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return Array.Empty<ModBundle>();
+        }
+    }
+
+    private string RecordModBundle(params string[] identifiers)
+    {
+        var uniqueIdentifiers = identifiers
+            .Where(identifier => !string.IsNullOrWhiteSpace(identifier))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (uniqueIdentifiers.Length < 2)
+            return "";
+
+        var bundles = LoadModBundles().ToList();
+        var bundleId = Guid.NewGuid().ToString("N");
+        var bundle = new ModBundle(bundleId, uniqueIdentifiers);
+        bundles.Add(bundle);
+        try
+        {
+            File.WriteAllText(ModBundlesPath, JsonSerializer.Serialize(bundles));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Info($"Couldn't persist cross-layout mod bundle metadata: {ex.Message}");
+        }
+        return bundleId;
     }
 
     /// <summary>
@@ -210,6 +252,62 @@ public sealed class ModService
                     LoadOrder = discovered.Count,
                 });
             }
+        }
+
+        foreach (var bundle in LoadModBundles())
+        {
+            var matching = discovered.Where(entry =>
+                bundle.Identifiers.Any(identifier =>
+                    ModNamesMatch(entry.ModName, identifier)
+                    || ModNamesMatch(entry.PackageName, identifier)
+                    || ModNamesMatch(entry.FolderName, identifier)))
+                .ToList();
+            foreach (var entry in matching)
+                entry.BundleId = bundle.Id;
+        }
+
+        for (var i = discovered.Count - 1; i >= 0; i--)
+        {
+            var candidate = discovered[i];
+            if (candidate.BundleId.Length == 0)
+                continue;
+            var match = discovered.FirstOrDefault(entry =>
+                !ReferenceEquals(entry, candidate)
+                && entry.BundleId.Equals(candidate.BundleId, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+                continue;
+            match.ModName = candidate.ModName.Length > 0 ? candidate.ModName : match.ModName;
+            match.Enabled = match.Enabled && candidate.Enabled;
+            if (candidate.NexusFileId > 0)
+            {
+                match.Source = candidate.Source;
+                match.ExternalId = candidate.ExternalId;
+                match.NexusFileId = candidate.NexusFileId;
+                match.NexusVersion = candidate.NexusVersion;
+                match.NexusUploadTimestamp = candidate.NexusUploadTimestamp;
+            }
+            discovered.RemoveAt(i);
+        }
+
+        // A mod package may ship more than one content layout. Directory refresh must expose it once:
+        // merge PalSchema packages into a matching loose-Pak or UE4SS entry instead of creating duplicates.
+        for (var i = discovered.Count - 1; i >= 0; i--)
+        {
+            var candidate = discovered[i];
+            if (!candidate.Source.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var match = discovered.FirstOrDefault(entry =>
+                !ReferenceEquals(entry, candidate)
+                && (entry.Source.Equals("LoosePak", StringComparison.OrdinalIgnoreCase)
+                    || entry.Source.Equals("UE4SS", StringComparison.OrdinalIgnoreCase))
+                && (ModNamesMatch(entry.PackageName, candidate.PackageName)
+                    || ModNamesMatch(entry.ModName, candidate.ModName)
+                    || ModNamesMatch(entry.FolderName, candidate.FolderName)));
+            if (match is null)
+                continue;
+            match.ModName = candidate.ModName.Length > 0 ? candidate.ModName : match.ModName;
+            match.Enabled = match.Enabled && candidate.Enabled;
+            discovered.RemoveAt(i);
         }
 
         return discovered;
@@ -390,6 +488,13 @@ public sealed class ModService
                 _logger.Info($"Installed bundled UE4SS/Pak mod '{bundledMod.ModName}'.");
                 return bundledMod;
             }
+            var bundledPalSchemaMod = TryInstallBundledPakAndPalSchemaMod(
+                staging, pakFiles, "", now);
+            if (bundledPalSchemaMod is not null)
+            {
+                _logger.Info($"Installed bundled PalSchema/Pak mod '{bundledPalSchemaMod.ModName}'.");
+                return bundledPalSchemaMod;
+            }
             if (pakFiles.Count > 0)
             {
                 Directory.CreateDirectory(LoosePaksDir);
@@ -567,8 +672,13 @@ public sealed class ModService
         CopyDirectory(modDir, serverModDir);
 
         _logger.Info($"Deployed bundled UE4SS script mod '{modName}' to {serverModDir}.");
+        TryInstallPalSchemaModDirectory(
+            staging,
+            externalId,
+            installedTimestamp);
         var pakBaseName = LoosePakMods.Scan(pakFiles.Select(file => Path.GetFileName(file)!))
             .FirstOrDefault()?.BaseName ?? modName;
+        var bundleId = RecordModBundle(modName, pakBaseName);
         return new ModEntry
         {
             ModName = modName,
@@ -578,6 +688,7 @@ public sealed class ModService
             ExternalId = externalId,
             Enabled = true,
             TimeInstalled = installedTimestamp,
+            BundleId = bundleId,
         };
     }
 
@@ -629,6 +740,43 @@ public sealed class ModService
             Enabled = true,
             TimeInstalled = installedTimestamp,
         };
+    }
+
+    /// <summary>
+    /// Install a package that contains both loose Paks and PalSchema JSONC content as one tracked mod.
+    /// This prevents directory refresh or the Nexus installer from producing separate Pak and PalSchema rows.
+    /// </summary>
+    private ModEntry? TryInstallBundledPakAndPalSchemaMod(
+        string staging,
+        IReadOnlyList<string> pakFiles,
+        string externalId,
+        long installedTimestamp)
+    {
+        if (pakFiles.Count == 0)
+            return null;
+
+        var palSchemaEntry = TryInstallPalSchemaModDirectory(staging, externalId, installedTimestamp);
+        if (palSchemaEntry is null)
+            return null;
+
+        Directory.CreateDirectory(LoosePaksDir);
+        foreach (var file in pakFiles)
+        {
+            var target = Path.Combine(LoosePaksDir, Path.GetFileName(file));
+            File.Copy(file, target, overwrite: true);
+        }
+
+        var pakBaseName = LoosePakMods.Scan(pakFiles.Select(file => Path.GetFileName(file)!))
+            .FirstOrDefault()?.BaseName;
+        var bundleId = RecordModBundle(palSchemaEntry.PackageName, pakBaseName ?? "");
+        palSchemaEntry.ModName = palSchemaEntry.PackageName;
+        palSchemaEntry.FolderName = pakBaseName ?? palSchemaEntry.PackageName;
+        palSchemaEntry.Source = externalId.Length > 0 ? "Nexus" : "ZIP";
+        palSchemaEntry.ExternalId = externalId;
+        palSchemaEntry.Enabled = true;
+        palSchemaEntry.TimeInstalled = installedTimestamp;
+        palSchemaEntry.BundleId = bundleId;
+        return palSchemaEntry;
     }
 
     public bool InstallUe4ssFrameworkZip(string zipPath)
@@ -791,6 +939,19 @@ public sealed class ModService
                 {
                     _logger.Info($"Installed bundled UE4SS/Pak Nexus mod {modId}.");
                     return bundledEntry;
+                }
+
+                var bundledPalSchemaEntry = TryInstallBundledPakAndPalSchemaMod(
+                    staging,
+                    Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
+                        .Where(file => LoosePakMods.IsPakFamily(file))
+                        .ToList(),
+                    modId.ToString(),
+                    DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                if (bundledPalSchemaEntry is not null)
+                {
+                    _logger.Info($"Installed bundled PalSchema/Pak Nexus mod {modId}.");
+                    return bundledPalSchemaEntry;
                 }
 
                 var ue4ssEntry = TryInstallUe4ssModDirectory(

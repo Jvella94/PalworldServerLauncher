@@ -62,6 +62,9 @@ public sealed class ModEntry
     public string NexusVersion { get; set; } = "";
     public long NexusUploadTimestamp { get; set; }
 
+    /// <summary>Optional identifier linking one logical mod across loose-Pak, UE4SS, or PalSchema layouts.</summary>
+    public string BundleId { get; set; } = "";
+
     /// <summary>Zero-based load/activation order. Lower values load first.</summary>
     public int LoadOrder { get; set; }
 
@@ -95,6 +98,7 @@ public sealed class ModEntry
         NexusFileId = NexusFileId,
         NexusVersion = NexusVersion,
         NexusUploadTimestamp = NexusUploadTimestamp,
+        BundleId = BundleId,
         LoadOrder = LoadOrder,
         Dependencies = new List<string>(Dependencies),
         ForceServerInstall = ForceServerInstall,

@@ -18,11 +18,14 @@ files when the mod author does not explicitly support hot changes.
 
 Open **Mods** from the main window to use the mod tools described below.
 
-The Mods window is organized into separate areas:
+The **Mods** page contains the full mod editor:
 
-- **Steam Workshop** - account, add/update/rollback controls, and Workshop mod sources
-- **Other Mod Sources** - Nexus/ZIP installs, frameworks, and loose `.pak` files
+- **Mod sources** - Steam Workshop account and add controls, Nexus/ZIP installs, frameworks, and loose `.pak` files
+- **Mod actions** - update/rollback, profile, directory refresh, and local-client sync controls
 - **Installed Mod Library** - tracked mods, enable states, load order, and local-client sync
+
+Changes remain in the editor when switching pages. Use **Save** to apply them or **Cancel** to discard
+unsaved settings; installing or removing files takes effect immediately.
 
 Use **Refresh directories** to discover mods added directly to the server's Workshop, loose Paks,
 UE4SS Mods, or PalSchema Content folders without restarting the launcher. The refresh adds new entries only;
@@ -38,7 +41,7 @@ source layout: Workshop/Nexus/ZIP folders, loose Pak-family files, or a PalSchem
 
 ## Steam Workshop mods
 
-1. Start Steam sign-in from the Mods window if you have not already signed in.
+1. Select **Steam Workshop** under **Mod sources** and start Steam sign-in if you have not already signed in.
 2. Enter a Workshop ID or URL in **Add by ID**.
 3. Save the mod entry and enable it in the mod list.
 4. Use **Save** before starting or restarting the server.
@@ -134,7 +137,7 @@ ExampleMod.utoc
 ExampleMod.ucas
 ```
 
-Use **Open loose Paks folder** in the Mods window to reach this location. The launcher groups pak-family files
+Use **Open loose Paks folder** in the Mods page to reach this location. The launcher groups pak-family files
 by base name and lets you enable or disable each mod. Disabled files are renamed with `.disabled` so the engine
 does not load them; no files are deleted.
 
@@ -190,7 +193,7 @@ are mounted through `~mods`, a framework, or another loader.
 
 UE4SS has two supported placements. Use one of them, not both.
 
-In the Mods window, use:
+In the Mods page, use:
 
 - **Subscribe on Steam** to search the Palworld Steam Workshop for UE4SS.
 - **Download and install** to use Nexus mod `2237` (`4.0.0` in the latest supplied package).
@@ -242,7 +245,7 @@ installation for the mods you enable.
 ## PalSchema
 
 PalSchema is a separate framework whose DLL and JSON content are managed in the **PalSchema** section of the
-Mods window.
+Mods page.
 
 Use **Subscribe on Steam** to search the Palworld Steam Workshop. The **Download from Nexus** button opens
 Nexus mod [2361](https://www.nexusmods.com/palworld/mods/2361). The launcher uses locked Nexus mod ID `2361`
@@ -260,7 +263,7 @@ This means a server PalSchema framework is not the same on-disk layout as a loca
 
 ### Install from Nexus Mods
 
-1. Configure a Nexus Mods API key in the Mods window.
+1. Configure a Nexus Mods API key in the Mods page.
 2. Click **Download and install**. The Nexus mod ID is fixed in launcher configuration.
 
 The launcher downloads the primary file and extracts supported PalSchema DLL and JSON files.
