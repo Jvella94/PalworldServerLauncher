@@ -37,7 +37,7 @@ public sealed class ModEntry
     /// <summary>Whether this mod is enabled (written to PalModSettings.ini's ActiveModList on the next start).</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Display name, auto-filled from Steam on add, user-editable.</summary>
+    /// <summary>Display name supplied by the source or discovered from disk.</summary>
     public string ModName { get; set; } = "";
 
     /// <summary>Optional free-text note (what the mod is, why). Not required.</summary>
@@ -71,12 +71,28 @@ public sealed class ModEntry
     /// <summary>Package names this mod requires to be enabled.</summary>
     public List<string> Dependencies { get; set; } = new();
 
-    /// <summary>Force this mod to deploy server-side even if its Info.json doesn't declare server support (adds
-    /// <c>IsServer: true</c> to the source Info.json on sync). Opt-in per mod, gated by a warning. Off by default.</summary>
+    /// <summary>Legacy marker: restore the original Workshop Info.json before activating this mod.</summary>
     public bool ForceServerInstall { get; set; }
 
     /// <summary>Where this mod came from: Steam, Nexus, PalSchema, or local.</summary>
     public string Source { get; set; } = "Steam";
+
+    /// <summary>On-disk layout when the download source is different from the layout.</summary>
+    public string InstallLayout { get; set; } = "";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EffectiveLayout => string.IsNullOrWhiteSpace(InstallLayout) ? Source : InstallLayout;
+
+    internal void NormalizeLegacyNexusSource()
+    {
+        if (long.TryParse(ExternalId, out var id) && id > 0
+            && (string.Equals(Source, "UE4SS", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(Source, "PalSchema", StringComparison.OrdinalIgnoreCase)))
+        {
+            InstallLayout = Source;
+            Source = "Nexus";
+        }
+    }
 
     /// <summary>Source-specific external identifier, such mod id or Nexus file id.</summary>
     public string ExternalId { get; set; } = "";
@@ -103,6 +119,7 @@ public sealed class ModEntry
         Dependencies = new List<string>(Dependencies),
         ForceServerInstall = ForceServerInstall,
         Source = Source,
+        InstallLayout = InstallLayout,
         ExternalId = ExternalId,
         SyncToLocalClient = SyncToLocalClient,
     };

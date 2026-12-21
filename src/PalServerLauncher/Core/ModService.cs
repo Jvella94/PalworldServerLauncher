@@ -111,6 +111,27 @@ public sealed class ModService
         return mods;
     }
 
+    /// <summary>Whether this entry is installed outside Palworld's Info.json-based Workshop layout.</summary>
+    public bool IsNonWorkshopMod(ModEntry mod)
+    {
+        if (!string.IsNullOrWhiteSpace(mod.WorkshopId))
+            return false;
+        if (mod.EffectiveLayout.Equals("LoosePak", StringComparison.OrdinalIgnoreCase)
+            || mod.EffectiveLayout.Equals("UE4SS", StringComparison.OrdinalIgnoreCase)
+            || mod.EffectiveLayout.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var names = new[] { mod.FolderName, mod.PackageName, mod.ModName }
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (ScanLoosePaks().Any(pak => names.Contains(pak.BaseName)))
+            return true;
+        return names.Any(name =>
+            Directory.Exists(Path.Combine(Ue4ssModsDir, name))
+            || Directory.Exists(Path.Combine(CustomUe4ssModsDir, name))
+            || Directory.Exists(Path.Combine(PalSchemaContentDir, name)));
+    }
+
     private IReadOnlyList<ModBundle> LoadModBundles()
     {
         try
@@ -126,13 +147,20 @@ public sealed class ModService
         }
     }
 
+    internal IReadOnlyList<string> GetBundleIdentifiers(ModEntry mod) =>
+        string.IsNullOrWhiteSpace(mod.BundleId)
+            ? Array.Empty<string>()
+            : LoadModBundles().FirstOrDefault(bundle =>
+                bundle.Id.Equals(mod.BundleId, StringComparison.OrdinalIgnoreCase))?.Identifiers
+                ?? Array.Empty<string>();
+
     private string RecordModBundle(params string[] identifiers)
     {
         var uniqueIdentifiers = identifiers
             .Where(identifier => !string.IsNullOrWhiteSpace(identifier))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        if (uniqueIdentifiers.Length < 2)
+        if (uniqueIdentifiers.Length == 0)
             return "";
 
         var bundles = LoadModBundles().ToList();
@@ -479,23 +507,25 @@ public sealed class ModService
         {
             ZipFile.ExtractToDirectory(zipPath, staging, overwriteFiles: true);
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var infoPath = Directory.EnumerateFiles(staging, "Info.json", SearchOption.AllDirectories)
+                .FirstOrDefault();
             var pakFiles = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
                 .Where(file => LoosePakMods.IsPakFamily(file))
                 .ToList();
-            var bundledMod = TryInstallBundledPakAndUe4ssMod(staging, pakFiles, "", now);
+            var bundledMod = infoPath is null ? TryInstallBundledPakAndUe4ssMod(staging, pakFiles, "", now) : null;
             if (bundledMod is not null)
             {
                 _logger.Info($"Installed bundled UE4SS/Pak mod '{bundledMod.ModName}'.");
                 return bundledMod;
             }
-            var bundledPalSchemaMod = TryInstallBundledPakAndPalSchemaMod(
-                staging, pakFiles, "", now);
+            var bundledPalSchemaMod = infoPath is null
+                ? TryInstallBundledPakAndPalSchemaMod(staging, pakFiles, "", now) : null;
             if (bundledPalSchemaMod is not null)
             {
                 _logger.Info($"Installed bundled PalSchema/Pak mod '{bundledPalSchemaMod.ModName}'.");
                 return bundledPalSchemaMod;
             }
-            if (pakFiles.Count > 0)
+            if (infoPath is null && pakFiles.Count > 0)
             {
                 Directory.CreateDirectory(LoosePaksDir);
                 foreach (var file in pakFiles)
@@ -516,8 +546,6 @@ public sealed class ModService
                 };
             }
 
-            var infoPath = Directory.EnumerateFiles(staging, "Info.json", SearchOption.AllDirectories)
-                .FirstOrDefault();
             if (infoPath is null)
             {
                 var ue4ssEntry = TryInstallUe4ssModDirectory(staging, "", now);
@@ -540,7 +568,7 @@ public sealed class ModService
             folderName = folderName[..Math.Min(folderName.Length, 48)];
             var destination = Path.Combine(WorkshopDir, folderName);
             Directory.CreateDirectory(destination);
-            CopyDirectory(staging, destination);
+            CopyDirectory(Path.GetDirectoryName(infoPath)!, destination);
 
             var info = infoPath is null ? null : ReadModInfo(Path.GetDirectoryName(infoPath)!);
             _logger.Info($"Installed local mod ZIP '{Path.GetFileName(zipPath)}'.");
@@ -617,7 +645,8 @@ public sealed class ModService
             ModName = modName,
             PackageName = modName,
             FolderName = modName,
-            Source = "UE4SS",
+            Source = externalId.Length > 0 ? "Nexus" : "UE4SS",
+            InstallLayout = externalId.Length > 0 ? "UE4SS" : "",
             ExternalId = externalId,
             Enabled = true,
             TimeInstalled = installedTimestamp,
@@ -685,6 +714,7 @@ public sealed class ModService
             PackageName = pakBaseName,
             FolderName = pakBaseName,
             Source = externalId.Length > 0 ? "Nexus" : "ZIP",
+            InstallLayout = "UE4SS",
             ExternalId = externalId,
             Enabled = true,
             TimeInstalled = installedTimestamp,
@@ -735,7 +765,8 @@ public sealed class ModService
             ModName = packageName,
             PackageName = packageName,
             FolderName = packageName,
-            Source = "PalSchema",
+            Source = externalId.Length > 0 ? "Nexus" : "PalSchema",
+            InstallLayout = externalId.Length > 0 ? "PalSchema" : "",
             ExternalId = externalId,
             Enabled = true,
             TimeInstalled = installedTimestamp,
@@ -772,6 +803,7 @@ public sealed class ModService
         palSchemaEntry.ModName = palSchemaEntry.PackageName;
         palSchemaEntry.FolderName = pakBaseName ?? palSchemaEntry.PackageName;
         palSchemaEntry.Source = externalId.Length > 0 ? "Nexus" : "ZIP";
+        palSchemaEntry.InstallLayout = "PalSchema";
         palSchemaEntry.ExternalId = externalId;
         palSchemaEntry.Enabled = true;
         palSchemaEntry.TimeInstalled = installedTimestamp;
@@ -997,13 +1029,14 @@ public sealed class ModService
                         TimeInstalled = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                     };
                 }
+                return null;
             }
             var folderName = $"nexus-{modId}";
             var destination = Path.Combine(WorkshopDir, folderName);
             Directory.CreateDirectory(destination);
             if (File.Exists(zipPath))
                 File.Delete(zipPath);
-            CopyDirectory(staging, destination);
+            CopyDirectory(Path.GetDirectoryName(infoPath)!, destination);
 
             var info = infoPath is null ? null : ReadModInfo(Path.GetDirectoryName(infoPath)!);
             return new ModEntry
@@ -1109,7 +1142,9 @@ public sealed class ModService
                 }
             }
 
-            var looseBaseName = !string.IsNullOrWhiteSpace(mod.PackageName)
+            var looseBaseName = !string.IsNullOrWhiteSpace(mod.BundleId)
+                ? mod.FolderName
+                : !string.IsNullOrWhiteSpace(mod.PackageName)
                 ? mod.PackageName
                 : mod.FolderName;
             if (Directory.Exists(LoosePaksDir))
@@ -1159,7 +1194,14 @@ public sealed class ModService
 
     private string ResolveModSource(ModEntry mod)
     {
-        if (mod.Source.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
+        var bundlePackage = GetBundleIdentifiers(mod).FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(bundlePackage))
+        {
+            var bundleContent = Path.Combine(PalSchemaContentDir, bundlePackage);
+            if (Directory.Exists(bundleContent))
+                return bundleContent;
+        }
+        if (mod.EffectiveLayout.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
         {
             var packageName = !string.IsNullOrWhiteSpace(mod.PackageName) ? mod.PackageName : mod.FolderName;
             if (packageName.Length > 0)
@@ -1269,7 +1311,7 @@ public sealed class ModService
     private string ResolveUe4ssScriptSource(ModEntry mod, out string scriptName)
     {
         scriptName = "";
-        foreach (var candidate in new[] { mod.PackageName, mod.FolderName, mod.ModName }
+        foreach (var candidate in GetBundleIdentifiers(mod).Concat(new[] { mod.PackageName, mod.FolderName, mod.ModName })
                      .Where(name => !string.IsNullOrWhiteSpace(name))
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -1467,7 +1509,44 @@ public sealed class ModService
     /// <summary>Remove or recycle the actual source for a tracked mod entry across the supported layouts.</summary>
     public bool MoveModEntrySourceToRecycleBin(ModEntry entry)
     {
-        if (entry.Source.Equals("UE4SS", StringComparison.OrdinalIgnoreCase))
+        var bundleComponent = GetBundleIdentifiers(entry).FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(bundleComponent))
+        {
+            var removed = false;
+            var roots = new List<string>();
+            if (!entry.EffectiveLayout.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
+                roots.AddRange([Ue4ssModsDir, CustomUe4ssModsDir]);
+            if (!entry.EffectiveLayout.Equals("UE4SS", StringComparison.OrdinalIgnoreCase))
+                roots.Add(PalSchemaContentDir);
+            foreach (var root in roots.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var path = Path.Combine(root, bundleComponent);
+                if (!Directory.Exists(path))
+                    continue;
+                if (!MoveToRecycleBin(path))
+                    return false;
+                removed = true;
+            }
+
+            if (Directory.Exists(LoosePaksDir))
+            {
+                foreach (var file in Directory.EnumerateFiles(LoosePaksDir)
+                             .Where(file => LoosePakMods.Scan([Path.GetFileName(file)!])
+                                 .Any(mod => mod.BaseName.Equals(entry.FolderName, StringComparison.OrdinalIgnoreCase))))
+                {
+                    try { File.Delete(file); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        _logger.Info($"Couldn't remove loose Pak file '{Path.GetFileName(file)}': {ex.Message}");
+                        return false;
+                    }
+                    removed = true;
+                }
+            }
+            return removed;
+        }
+
+        if (entry.EffectiveLayout.Equals("UE4SS", StringComparison.OrdinalIgnoreCase))
         {
             var modName = entry.PackageName.Length > 0 ? entry.PackageName : entry.FolderName;
             var removed = false;
@@ -1490,7 +1569,7 @@ public sealed class ModService
             }
         }
 
-        if (entry.Source.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
+        if (entry.EffectiveLayout.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
         {
             var packageName = !string.IsNullOrWhiteSpace(entry.PackageName) ? entry.PackageName : entry.FolderName;
             if (packageName.Length == 0)

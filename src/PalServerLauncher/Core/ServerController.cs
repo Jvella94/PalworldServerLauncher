@@ -1698,10 +1698,8 @@ public sealed class ServerController : IDisposable
 
     /// <summary>
     /// Bring the server's mods in line with config just before launch (a restart routes through StartAsync, so
-    /// it re-syncs). Mods on: download each enabled Workshop id with the connected Steam account, copy it into the
-    /// server's Mods\Workshop only when its cache content or Force state changed (the update-detection gate),
-    /// apply Force Server Install where set, resolve each PackageName, then write PalModSettings.ini enabling every
-    /// enabled mod (downloaded + dropped-in). Mods off: turn the ini's master flag off if a previous run left it
+    /// it re-syncs). Mods on: download enabled Workshop mods, restore previously forced metadata when possible,
+    /// and write PalModSettings.ini with server-compatible packages. Mods off: turn the ini's master flag off if a previous run left it
     /// on. A failed sync never blocks launch, it logs and continues, same posture as the update step. SteamCMD
     /// work runs under <see cref="_steamGate"/>.
     /// </summary>
@@ -1739,34 +1737,52 @@ public sealed class ServerController : IDisposable
                 _logger.Info("Workshop launch sync is off; using the currently installed server mods without contacting Steam.");
             }
 
-            // ActiveModList = enabled mods that actually deploy server-side: a mod whose Info.json declares
-            // IsServer (a real server mod, or one we inject here via Force). A client-only, un-forced mod is left
-            // out, so the server writes it `modname : 0` and UE4SS won't load any leftover files. The Force
-            // injection is a local file edit (no Steam needed), applied here every start and idempotent, so it
-            // holds even when there was no download this start (no account, or an unchanged mod).
+            // A previously forced Info.json may still contain injected flags. Restore the original under the
+            // Steam gate, and leave the mod inactive if the original isn't available.
+            var restored = false;
+            await _steamGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                foreach (var mod in enabled.Where(m => m.ForceServerInstall))
+                {
+                    if (!string.IsNullOrWhiteSpace(mod.WorkshopId) && RestoreOriginalModInfoCore(mod.WorkshopId))
+                    {
+                        mod.ForceServerInstall = false;
+                        restored = true;
+                    }
+                }
+            }
+            finally { _steamGate.Release(); }
+            if (restored)
+                _config.Save();
+
+            // Only mods managed by Palworld's Workshop layout need Info.json and ActiveModList entries.
             var active = new List<string>();
             foreach (var mod in enabled
                          .OrderBy(m => m.LoadOrder)
                          .ThenBy(m => m.ModName, StringComparer.OrdinalIgnoreCase))
             {
+                if (mod.ForceServerInstall)
+                {
+                    _logger.Info($"Mod '{ModDisplayName(mod)}' remains inactive because its original Info.json could not be restored.");
+                    continue;
+                }
                 var folder = !string.IsNullOrWhiteSpace(mod.WorkshopId) ? mod.WorkshopId : mod.FolderName;
                 var info = ModService.GetModInfo(folder);
                 if (info is null || string.IsNullOrWhiteSpace(info.PackageName))
                 {
+                    if (ModService.IsNonWorkshopMod(mod))
+                        continue;
                     _logger.Info($"Mod '{ModDisplayName(mod)}' has no readable Info.json yet, it won't activate until it's downloaded or scanned.");
                     continue;
                 }
                 mod.PackageName = info.PackageName; // keep the cached name fresh for the dialog
                 mod.Dependencies = info.Dependencies.ToList();
 
-                var serverDeployable = info.IsServer;
-                if (mod.ForceServerInstall && !string.IsNullOrWhiteSpace(mod.WorkshopId))
-                    serverDeployable |= ApplyForceServer(mod, info.PackageName);
-
-                if (serverDeployable)
+                if (info.IsServer)
                     active.Add(info.PackageName);
                 else
-                    _logger.Info($"Mod '{ModDisplayName(mod)}' isn't marked to run on dedicated servers (no IsServer). Leaving it out of the active list. Tick Force to run it anyway.");
+                    _logger.Info($"Mod '{ModDisplayName(mod)}' isn't marked to run on dedicated servers (no IsServer). Leaving it out of the active list.");
             }
             foreach (var dependencyError in ModProfileService.ValidateModGraph(enabled))
                 _logger.Info($"Mod dependency warning: {dependencyError}");
@@ -1783,8 +1799,7 @@ public sealed class ServerController : IDisposable
     }
 
     /// <summary>Download each enabled Workshop mod under the SteamCMD gate, then copy it into the server's
-    /// Mods\Workshop only when its cache content or Force state changed since the last sync (the update-detection
-    /// gate, so a large unchanged mod isn't re-copied on every start), applying Force Server Install where set.
+    /// Mods\Workshop only when its cache content or previous Force state changed since the last sync.
     /// The per-mod sync signature persists in mod-sync.json. Stops early on an auth failure so the user is told to
     /// reconnect once, not once per mod. State is saved even on an early exit.</summary>
     private async Task DownloadModsAsync(IReadOnlyList<ModEntry> mods, CancellationToken ct)
@@ -1822,11 +1837,7 @@ public sealed class ServerController : IDisposable
         }
     }
 
-    /// <summary>Copy one just-downloaded mod into Mods\Workshop only when its cache content (manifest) or Force
-    /// state changed since the last sync, and record the new sync signature. Skipping that copy when nothing
-    /// changed is what avoids re-copying a large unchanged mod every start. PackageName resolution and the Force
-    /// injection happen afterward while building the active list, so they apply even without a download this
-    /// start (e.g. no Steam account connected).</summary>
+    /// <summary>Copy one downloaded mod when its cache manifest or prior Force state changed.</summary>
     private void SyncDownloadedMod(ModEntry mod, ModSyncState state)
     {
         var liveState = _steamCmd.ReadWorkshopItemState(mod.WorkshopId);
@@ -1836,82 +1847,36 @@ public sealed class ServerController : IDisposable
 
         var folderPresent = Directory.Exists(Path.Combine(ModService.WorkshopDir, mod.WorkshopId));
         state.Items.TryGetValue(mod.WorkshopId, out var recorded);
-        if (!ModSyncState.NeedsSync(recorded, liveManifest, mod.ForceServerInstall, folderPresent))
+        if (!ModSyncState.NeedsSync(recorded, liveManifest, false, folderPresent))
             return;
 
         // Mirror a clean copy from SteamCMD's cache (replaces any prior Force injection with the author's file).
         // Only record the sync signature if the copy actually landed, so a missing source is retried next start
         // instead of being pinned as up-to-date.
         if (ModService.CopyDownloadedMod(mod.WorkshopId, _steamCmd.WorkshopContentDir(mod.WorkshopId)))
-            state.Items[mod.WorkshopId] = new ModSyncEntry { Manifest = liveManifest, Forced = mod.ForceServerInstall };
+            state.Items[mod.WorkshopId] = new ModSyncEntry { Manifest = liveManifest, Forced = false };
     }
 
-    /// <summary>Inject IsServer:true into a forced mod's source Info.json, and on a real change clear the deployed
-    /// manifest so the server redeploys it with the flag. Idempotent (returns AlreadyServer and writes nothing
-    /// when it's already injected). Returns whether the mod is server-deployable after the pass (Forced or
-    /// AlreadyServer), so the caller can decide ActiveModList membership.</summary>
-    private bool ApplyForceServer(ModEntry mod, string? pkg)
-    {
-        switch (ModService.ForceServerFlag(mod.WorkshopId))
-        {
-            case ForceOutcome.Forced:
-                _logger.Info($"Forcing mod {ModDisplayName(mod)} to run on server.");
-                if (!string.IsNullOrWhiteSpace(pkg))
-                    ClearDeployed(pkg!);
-                return true;
-            case ForceOutcome.AlreadyServer:
-                _logger.Info($"Mod {ModDisplayName(mod)} already has IsServer: True. Nothing to change.");
-                return true;
-            default: // NotApplicable
-                _logger.Info($"Couldn't force mod {ModDisplayName(mod)} to run on the server: no InstallRule found in its Info.json.");
-                return false;
-        }
-    }
-
-    /// <summary>Clear a mod's deployed manifest, logging a failed delete instead of letting it break the sync.</summary>
-    private void ClearDeployed(string packageName)
-    {
-        try { ModService.ClearDeployedMod(packageName); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.Info($"Couldn't clear the deployed manifest for {packageName}: {ex.Message}");
-        }
-    }
-
-    /// <summary>Swap a mod's source Info.json back to the author's original from SteamCMD's Workshop cache (removing
-    /// our injected IsServer), for when it's un-forced. No-op (logged) if the cache copy is gone or the copy fails,
-    /// so un-force still proceeds regardless (the mod leaves ActiveModList either way). Called from the Mods dialog:
-    /// runs fire-and-forget under the SteamCMD gate so the copy can't overlap a sync's mod-folder copy, and never
-    /// blocks the UI Save. The un-force disables the mod, so it won't run regardless of when this lands, this is
-    /// just on-disk tidiness, so eventual completion is fine.</summary>
-    public void RestoreOriginalModInfo(string workshopId)
-    {
-        if (string.IsNullOrWhiteSpace(workshopId))
-            return;
-        FireAndForget(async () =>
-        {
-            await _steamGate.WaitAsync().ConfigureAwait(false);
-            try { RestoreOriginalModInfoCore(workshopId); }
-            finally { _steamGate.Release(); }
-        }, "restore original mod Info.json");
-    }
-
-    private void RestoreOriginalModInfoCore(string workshopId)
+    internal bool RestoreOriginalModInfoCore(string workshopId)
     {
         var original = Path.Combine(_steamCmd.WorkshopContentDir(workshopId), "Info.json");
         var dest = Path.Combine(ModService.WorkshopDir, workshopId, "Info.json");
         try
         {
-            if (File.Exists(original) && Directory.Exists(Path.GetDirectoryName(dest)!))
+            if (File.Exists(original) && Directory.Exists(Path.GetDirectoryName(dest)!)
+                && ModInfo.Parse(File.ReadAllText(original)) is not null)
             {
                 File.Copy(original, dest, overwrite: true);
                 _logger.Info($"Restored the original Info.json for mod {workshopId} after un-forcing it.");
+                return true;
             }
+            _logger.Info($"Couldn't restore the original Info.json for mod {workshopId}: no readable SteamCMD cache copy is available.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.Info($"Couldn't restore the original Info.json for mod {workshopId}: {ex.Message}");
         }
+        return false;
     }
 
     /// <summary>A friendly identifier for a mod in a log line: its name, else its Workshop id, else "(local mod)".</summary>

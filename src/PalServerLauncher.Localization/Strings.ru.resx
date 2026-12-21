@@ -2726,4 +2726,11 @@ REST API на этом сервере пока не включён, поэтом
   <data name="Main_RecentActivity" xml:space="preserve"><value>Последние события</value></data>
   <data name="Main_ViewAllLogs" xml:space="preserve"><value>Все журналы</value></data>
   <data name="Main_MoreActions" xml:space="preserve"><value>Другие действия</value></data>
+  <data name="Mods_UpdateSteamUnavailable" xml:space="preserve"><value>{0} (Steam недоступен)</value></data>
+  <data name="Mods_UpdateNexusKeyRequired" xml:space="preserve"><value>{0} (требуется ключ API Nexus)</value></data>
+  <data name="Mods_UpdateNexusUnavailable" xml:space="preserve"><value>{0} (Nexus недоступен)</value></data>
+  <data name="Mods_UpdateNoRemote" xml:space="preserve"><value>{0} (нет доступного удалённого источника)</value></data>
+  <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>Не удалось проверить ни один мод.</value></data>
+  <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>Для проверенных модов обновления не найдены.</value></data>
+  <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>Не удалось проверить:</value></data>
 </root>

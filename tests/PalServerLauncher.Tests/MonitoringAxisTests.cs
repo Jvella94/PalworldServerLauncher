@@ -5,9 +5,9 @@ namespace PalServerLauncher.Tests;
 public class MonitoringAxisTests
 {
     [Theory]
-    [InlineData(MonitoringAxisKind.Fps, 100)]
+    [InlineData(MonitoringAxisKind.Fps, 60)]
     [InlineData(MonitoringAxisKind.Cpu, 100)]
-    public void Percentage_axes_use_a_fixed_100_maximum(MonitoringAxisKind kind, double expected)
+    public void Fps_and_cpu_axes_use_their_fixed_maxima(MonitoringAxisKind kind, double expected)
     {
         Assert.Equal(expected, MonitoringAxis.GetMaximum(kind, new[] { 12d, 64d }));
     }
@@ -24,6 +24,7 @@ public class MonitoringAxisTests
 
     [Theory]
     [InlineData(100, "100", "75", "50", "25", "0")]
+    [InlineData(60, "60", "45", "30", "15", "0")]
     [InlineData(512, "512", "384", "256", "128", "0")]
     public void Axis_labels_cover_top_to_bottom(
         double maximum,

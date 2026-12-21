@@ -2726,4 +2726,11 @@ L'importer de cette façon ?</value>
   <data name="Main_RecentActivity" xml:space="preserve"><value>Activité récente</value></data>
   <data name="Main_ViewAllLogs" xml:space="preserve"><value>Voir tous les journaux</value></data>
   <data name="Main_MoreActions" xml:space="preserve"><value>Autres actions</value></data>
+  <data name="Mods_UpdateSteamUnavailable" xml:space="preserve"><value>{0} (Steam indisponible)</value></data>
+  <data name="Mods_UpdateNexusKeyRequired" xml:space="preserve"><value>{0} (clé API Nexus requise)</value></data>
+  <data name="Mods_UpdateNexusUnavailable" xml:space="preserve"><value>{0} (Nexus indisponible)</value></data>
+  <data name="Mods_UpdateNoRemote" xml:space="preserve"><value>{0} (aucune source distante disponible)</value></data>
+  <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>Aucun mod n'a pu être vérifié.</value></data>
+  <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>Aucune mise à jour détectée pour les mods vérifiés.</value></data>
+  <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>Vérification impossible :</value></data>
 </root>

@@ -331,9 +331,6 @@ public partial class MainViewModel : ObservableObject
     /// dialog's sign-in status.</summary>
     public Task<bool> CheckSteamLoginAsync(string username) => _controller.CheckSteamLoginAsync(username);
 
-    /// <summary>Restore a mod's original Info.json from SteamCMD's cache when it's un-forced, for the Mods dialog.</summary>
-    public void RestoreOriginalModInfo(string workshopId) => _controller.RestoreOriginalModInfo(workshopId);
-
     /// <summary>Run the same authenticated Workshop download/sync pipeline used at startup.</summary>
     public Task UpdateWorkshopModsAsync() => _controller.UpdateWorkshopModsAsync();
 

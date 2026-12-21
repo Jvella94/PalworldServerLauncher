@@ -18,29 +18,36 @@ namespace PalServerLauncher.Views;
 
 /// <summary>
 /// Live server commands over the REST API: announce, kick / ban an online player (with a reason), unban by
-/// user id, save, shutdown with an in-game countdown, and force stop. Opened only while the server is up.
-/// Destructive actions (kick / ban / shutdown / force stop) confirm through <see cref="ChoiceDialog"/> first.
-/// Built in code with the async handler pattern from <see cref="PortCheckDialog"/> (handlers are
-/// <c>async void</c>, guarded so a REST hiccup can't crash the app).
+/// user id, and save. Destructive actions confirm through <see cref="ChoiceDialog"/> first. Built in code
+/// with the async handler pattern from <see cref="PortCheckDialog"/> (handlers are <c>async void</c>, guarded
+/// so a REST hiccup can't crash the app).
 ///
 /// When RCON is enabled in the ini, the content splits into REST and RCON tabs, the RCON tab being a barebones
 /// raw console (send a command, see the response) over <see cref="RconClient"/>. RCON is deprecated by Palworld,
 /// so it's kept isolated: nothing here depends on it and a failed connect just prints an error.
 /// </summary>
-public sealed class ServerCommandsDialog : Window
+public sealed class ServerCommandsDialog : UserControl
 {
     private static readonly Brush Danger = Theme.Danger;
     private static readonly Brush Warn = Theme.Warning;
 
-    private readonly ServerCommandActions _actions;
+    private ServerCommandActions _actions;
     private readonly Logger _logger;
-    private readonly RconConnectionInfo _rcon;
+    private RconConnectionInfo _rcon;
 
     private readonly TextBox _announce;
     private readonly TextBox _reason;
     private readonly TextBox _unbanUserId;
     private readonly StackPanel _playersPanel;
     private readonly TextBlock _status;
+    private readonly StackPanel _restStack;
+    private readonly FrameworkElement _restUnavailable;
+    private readonly TabControl _tabs;
+    private FrameworkElement? _rconPanel;
+    private TabItem? _rconTab;
+    private bool _restReady;
+    private bool _serverAvailable;
+    private bool _loaded;
 
     // RCON tab (only built when _rcon.Enabled).
     private const int MaxTerminalLines = 500;
@@ -58,36 +65,33 @@ public sealed class ServerCommandsDialog : Window
     private bool _rconBusy; // guards against a second send while a command/connect is in flight (one shared client)
     private List<string> _rconHistory = new();
 
-    private ServerCommandsDialog(ServerCommandActions actions, RconConnectionInfo rcon, bool restReady, Logger logger)
+    public ServerCommandsDialog(ServerCommandActions actions, RconConnectionInfo rcon, bool restReady, bool serverAvailable, Logger logger)
     {
         _actions = actions;
         _rcon = rcon;
         _logger = logger;
+        _restReady = restReady;
+        _serverAvailable = serverAvailable;
 
-        Title = Strings.ServerCmd_Title;
-        Background = Theme.Window;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Width = 620;
-        SizeToContent = SizeToContent.Height;
-        ShowInTaskbar = false;
-
-        var stack = new StackPanel { Margin = new Thickness(18) };
-
-        stack.Children.Add(Header(Strings.ServerCmd_HeaderAnnounce));
+        var stack = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var commands = new StackPanel();
+        var announceSection = SectionContent(Strings.ServerCmd_HeaderAnnounce);
         _announce = Field("");
         _announce.AcceptsReturn = false;
         var announceRow = new Grid();
         announceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         announceRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(_announce, 0);
-        var _rconSend = MakeButton(Strings.ServerCmd_Send, OnSendAnnounce);
-        _rconSend.Margin = new Thickness(8, 0, 0, 0);
-        Grid.SetColumn(_rconSend, 1);
+        var announceButton = MakeButton(Strings.ServerCmd_Send, OnSendAnnounce);
+        announceButton.Margin = new Thickness(8, 0, 0, 0);
+        Grid.SetColumn(announceButton, 1);
         announceRow.Children.Add(_announce);
-        announceRow.Children.Add(_rconSend);
-        stack.Children.Add(announceRow);
+        announceRow.Children.Add(announceButton);
+        announceSection.Children.Add(announceRow);
+        commands.Children.Add(SectionCard(announceSection));
 
-        var playersHeader = new Grid { Margin = new Thickness(0, 16, 0, 4) };
+        var playersSection = new StackPanel();
+        var playersHeader = new Grid { Margin = new Thickness(0, 0, 0, 4) };
         playersHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         playersHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var playersTitle = Header(Strings.ServerCmd_HeaderPlayers);
@@ -97,16 +101,16 @@ public sealed class ServerCommandsDialog : Window
         Grid.SetColumn(refreshButton, 1);
         playersHeader.Children.Add(playersTitle);
         playersHeader.Children.Add(refreshButton);
-        stack.Children.Add(playersHeader);
+        playersSection.Children.Add(playersHeader);
 
         _reason = Field("");
-        stack.Children.Add(Labeled(Strings.ServerCmd_ReasonLabel, _reason));
+        playersSection.Children.Add(Labeled(Strings.ServerCmd_ReasonLabel, _reason));
 
         _playersPanel = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         _playersPanel.Children.Add(Line(Strings.ServerCmd_LoadingPlayers, Muted));
-        stack.Children.Add(_playersPanel);
+        playersSection.Children.Add(_playersPanel);
 
-        stack.Children.Add(Header(Strings.ServerCmd_HeaderUnban));
+        var unbanSection = SectionContent(Strings.ServerCmd_HeaderUnban);
         _unbanUserId = Field("");
         var unbanRow = new Grid();
         unbanRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -117,81 +121,111 @@ public sealed class ServerCommandsDialog : Window
         Grid.SetColumn(unbanButton, 1);
         unbanRow.Children.Add(_unbanUserId);
         unbanRow.Children.Add(unbanButton);
-        stack.Children.Add(unbanRow);
-        stack.Children.Add(Line(Strings.ServerCmd_UnbanHint, Muted));
+        unbanSection.Children.Add(unbanRow);
+        unbanSection.Children.Add(Line(Strings.ServerCmd_UnbanHint, Muted));
+        commands.Children.Add(SectionCard(unbanSection));
 
-        stack.Children.Add(Header(Strings.ServerCmd_HeaderServer));
+        var serverSection = SectionContent(Strings.ServerCmd_HeaderServer);
         var serverRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
-        serverRow.Children.Add(MakeButton(Strings.ServerCmd_SaveWorld, OnSave));
-        stack.Children.Add(serverRow);
+        var saveButton = MakeButton(Strings.ServerCmd_SaveWorld, OnSave);
+        saveButton.Margin = new Thickness(0);
+        serverRow.Children.Add(saveButton);
+        serverSection.Children.Add(serverRow);
+        commands.Children.Add(SectionCard(serverSection));
 
-        _status = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 0) };
+        var playersCard = SectionCard(playersSection);
+        var commandGrid = new Grid();
+        commandGrid.ColumnDefinitions.Add(new ColumnDefinition());
+        commandGrid.ColumnDefinitions.Add(new ColumnDefinition());
+        commandGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        commandGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        commandGrid.Children.Add(commands);
+        commandGrid.Children.Add(playersCard);
+        commandGrid.SizeChanged += (_, e) =>
+        {
+            var wide = e.NewSize.Width >= 680;
+            Grid.SetColumnSpan(commands, wide ? 1 : 2);
+            Grid.SetColumn(playersCard, wide ? 1 : 0);
+            Grid.SetColumnSpan(playersCard, wide ? 1 : 2);
+            Grid.SetRow(playersCard, wide ? 0 : 1);
+            commands.Margin = wide ? new Thickness(0, 0, 4, 0) : new Thickness(0);
+            playersCard.Margin = wide ? new Thickness(4, 0, 0, 8) : new Thickness(0, 0, 0, 8);
+        };
+        Grid.SetColumnSpan(commands, 2);
+        Grid.SetColumnSpan(playersCard, 2);
+        Grid.SetRow(playersCard, 1);
+        stack.Children.Add(commandGrid);
+
+        _status = new TextBlock { Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
         stack.Children.Add(_status);
 
-        // The REST commands need the REST API. When it isn't connected, gray the controls and explain why (the
-        // banner-over-disabled-controls pattern the Server Settings dialog uses while the server is running).
-        FrameworkElement restContent;
-        if (restReady)
-        {
-            restContent = new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        }
-        else
-        {
-            stack.IsEnabled = false;
-            var banner = Note(Strings.ServerCmd_RestUnavailable);
-            banner.Margin = new Thickness(18, 18, 18, 0);
-            DockPanel.SetDock(banner, Dock.Top);
-            var restDock = new DockPanel();
-            restDock.Children.Add(banner);
-            restDock.Children.Add(new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            restContent = restDock;
-        }
+        _restStack = stack;
+        var unavailable = Note(Strings.ServerCmd_RestUnavailable);
+        unavailable.Margin = new Thickness(0, 8, 0, 0);
+        _restUnavailable = unavailable;
+        DockPanel.SetDock(unavailable, Dock.Top);
+        var restDock = new DockPanel();
+        restDock.Children.Add(unavailable);
+        restDock.Children.Add(stack);
 
-        // Body is the REST content alone, or REST | RCON tabs when RCON is enabled in the ini.
-        FrameworkElement body;
-        if (_rcon.Enabled)
+        _tabs = new TabControl { Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
+        if (Application.Current?.TryFindResource("DarkTabItem") is Style tabStyle)
+            _tabs.ItemContainerStyle = tabStyle;
+        _tabs.Items.Add(new TabItem { Header = Strings.ServerCmd_TabRest, Content = restDock });
+        Content = _tabs;
+
+        ConfigureRconTab();
+        Loaded += (_, _) =>
         {
-            _rconHistory = RconHistory.Load(_rconHistoryPath);
-            if (!_rconTranscriptLoaded)
-            {
-                _rconTranscriptLoaded = true;
-                _rconTranscript.AddRange(RconTranscript.Load(_rconLogPath));
-                CapTranscript();
-            }
-            var tabs = new TabControl { Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-            if (Application.Current?.TryFindResource("DarkTabItem") is Style tabStyle)
-                tabs.ItemContainerStyle = tabStyle;
-            tabs.Items.Add(new TabItem { Header = Strings.ServerCmd_TabRest, Content = restContent });
-            tabs.Items.Add(new TabItem { Header = Strings.ServerCmd_TabRcon, Content = BuildRconTab() });
-            body = tabs;
-            Closed += (_, _) => _rconClient?.Dispose();
-        }
-        else
-        {
-            body = restContent;
-        }
-
-        // One shared Close footer, kept out of the (disable-able) REST stack so it stays clickable.
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(18, 8, 18, 12) };
-        footer.Children.Add(MakeButton(Strings.ServerCmd_Close, Close));
-        DockPanel.SetDock(footer, Dock.Bottom);
-
-        var root = new DockPanel();
-        root.Children.Add(footer);
-        root.Children.Add(body);
-        Content = root;
-
-        Loaded += (_, _) => OnRefreshPlayers();
+            _loaded = true;
+            if (_restReady && _serverAvailable)
+                OnRefreshPlayers();
+        };
+        UpdateState(actions, rcon, restReady, serverAvailable);
     }
 
-    public static void Show(Window? owner, ServerCommandActions actions, RconConnectionInfo rcon, bool restReady, Logger logger)
+    public void UpdateState(ServerCommandActions actions, RconConnectionInfo rcon, bool restReady, bool serverAvailable)
     {
-        var dialog = new ServerCommandsDialog(actions, rcon, restReady, logger) { Owner = owner };
-        dialog.ShowDialog();
+        var wasRestAvailable = _restReady && _serverAvailable;
+        var wasServerAvailable = _serverAvailable;
+        if (_rcon != rcon)
+        {
+            DropRcon();
+            _rcon = rcon;
+            ConfigureRconTab();
+        }
+
+        _actions = actions;
+        _restReady = restReady;
+        _serverAvailable = serverAvailable;
+        var restAvailable = _restReady && _serverAvailable;
+        _restStack.IsEnabled = restAvailable;
+        _restUnavailable.Visibility = restAvailable ? Visibility.Collapsed : Visibility.Visible;
+        if (_rconPanel is not null)
+            _rconPanel.IsEnabled = _serverAvailable;
+
+        if (!restAvailable)
+        {
+            _playersPanel.Children.Clear();
+            _playersPanel.Children.Add(Line(Strings.ServerCmd_RestOff, Muted));
+        }
+        else if (_loaded && !wasRestAvailable)
+        {
+            OnRefreshPlayers();
+        }
+
+        if (wasServerAvailable && !_serverAvailable)
+            DropRcon();
+    }
+
+    public void DisposeRcon()
+    {
+        DropRcon();
     }
 
     private async void OnSendAnnounce() => await Guard(async () =>
     {
+        if (!CanUseRestCommands) return;
         _logger.Action("Server announcement send requested.");
         var message = _announce.Text.Trim();
         if (message.Length == 0) { SetStatus(Strings.ServerCmd_EnterMessage); return; }
@@ -200,6 +234,7 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnRefreshPlayers() => await Guard(async () =>
     {
+        if (!CanUseRestCommands) return;
         _logger.Action("Player roster refresh requested.");
         _playersPanel.Children.Clear();
         _playersPanel.Children.Add(Line(Strings.ServerCmd_LoadingPlayers, Muted));
@@ -215,15 +250,17 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnUnban() => await Guard(async () =>
     {
+        if (!CanUseRestCommands) return;
         _logger.Action("RCON unban requested.");
         var userId = _unbanUserId.Text.Trim();
         if (userId.Length == 0) { SetStatus(Strings.ServerCmd_EnterUserId); return; }
-        if (ChoiceDialog.Show(this, Strings.ServerCmd_UnbanTitle, string.Format(Strings.ServerCmd_UnbanConfirm, userId), Strings.ServerCmd_Unban, Strings.Common_Cancel) != 0) return;
+        if (ChoiceDialog.Show(Window.GetWindow(this), Strings.ServerCmd_UnbanTitle, string.Format(Strings.ServerCmd_UnbanConfirm, userId), Strings.ServerCmd_Unban, Strings.Common_Cancel) != 0) return;
         SetStatus(await _actions.Unban(userId) ? string.Format(Strings.ServerCmd_Unbanned, userId) : Strings.ServerCmd_UnbanFailed);
     });
 
     private async void OnSave() => await Guard(async () =>
     {
+        if (!CanUseRestCommands) return;
         _logger.Action("Server world save requested.");
         SetStatus(await _actions.Save() ? Strings.ServerCmd_WorldSaved : Strings.ServerCmd_SaveFailed);
     });
@@ -259,10 +296,11 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnKick(Player player) => await Guard(async () =>
     {
+        if (!CanUseRestCommands) return;
         _logger.Action($"Kick player requested: {player.Name ?? player.AccountName ?? "unknown"}.");
         var name = player.Name ?? player.AccountName ?? Strings.ServerCmd_UnknownName;
         if (string.IsNullOrEmpty(player.UserId)) return;
-        if (ChoiceDialog.Show(this, Strings.ServerCmd_KickTitle, string.Format(Strings.ServerCmd_KickConfirm, name, player.UserId), Strings.ServerCmd_Kick, Strings.Common_Cancel) != 0) return;
+        if (ChoiceDialog.Show(Window.GetWindow(this), Strings.ServerCmd_KickTitle, string.Format(Strings.ServerCmd_KickConfirm, name, player.UserId), Strings.ServerCmd_Kick, Strings.Common_Cancel) != 0) return;
         if (await _actions.Kick(player.UserId, _reason.Text.Trim()))
         {
             SetStatus(string.Format(Strings.ServerCmd_Kicked, name, player.UserId));
@@ -273,10 +311,11 @@ public sealed class ServerCommandsDialog : Window
 
     private async void OnBan(Player player) => await Guard(async () =>
     {
+        if (!CanUseRestCommands) return;
         _logger.Action($"Ban player requested: {player.Name ?? player.AccountName ?? "unknown"}.");
         var name = player.Name ?? player.AccountName ?? Strings.ServerCmd_UnknownName;
         if (string.IsNullOrEmpty(player.UserId)) return;
-        if (ChoiceDialog.Show(this, Strings.ServerCmd_BanTitle, string.Format(Strings.ServerCmd_BanConfirm, name, player.UserId), Strings.ServerCmd_Ban, Strings.Common_Cancel) != 0) return;
+        if (ChoiceDialog.Show(Window.GetWindow(this), Strings.ServerCmd_BanTitle, string.Format(Strings.ServerCmd_BanConfirm, name, player.UserId), Strings.ServerCmd_Ban, Strings.Common_Cancel) != 0) return;
         if (await _actions.Ban(player.UserId, _reason.Text.Trim()))
         {
             SetStatus(string.Format(Strings.ServerCmd_Banned, name, player.UserId));
@@ -287,9 +326,36 @@ public sealed class ServerCommandsDialog : Window
 
     // --- RCON tab (barebones raw console; only built when _rcon.Enabled) ---
 
+    private bool CanUseRestCommands => _serverAvailable && _restReady;
+
+    private void ConfigureRconTab()
+    {
+        if (_rconTab is not null)
+            _tabs.Items.Remove(_rconTab);
+        _rconTab = null;
+        _rconPanel = null;
+
+        if (!_rcon.Enabled)
+            return;
+
+        _rconHistory = RconHistory.Load(_rconHistoryPath);
+        if (!_rconTranscriptLoaded)
+        {
+            _rconTranscriptLoaded = true;
+            _rconTranscript.AddRange(RconTranscript.Load(_rconLogPath));
+            CapTranscript();
+        }
+
+        var content = BuildRconTab();
+        content.IsEnabled = _serverAvailable;
+        _rconPanel = content;
+        _rconTab = new TabItem { Header = Strings.ServerCmd_TabRcon, Content = content };
+        _tabs.Items.Add(_rconTab);
+    }
+
     private FrameworkElement BuildRconTab()
     {
-        var panel = new DockPanel { Margin = new Thickness(18) };
+        var panel = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
 
         var blurb = Note(Strings.ServerCmd_RconDeprecated); // amber notice box, matching the CPU Affinity/Priority tab
         blurb.Margin = new Thickness(0, 0, 0, 10);
@@ -353,7 +419,7 @@ public sealed class ServerCommandsDialog : Window
         _logger.Action("RCON command send requested.");
         // One shared client and stream, so a second send while a command or connect is in flight would clobber
         // it (concurrent NetworkStream reads, or disposing the client mid-connect). Serialize sends.
-        if (_rconBusy || _rconInput is null || _rconTerminal is null)
+        if (!_serverAvailable || _rconBusy || _rconInput is null || _rconTerminal is null)
             return;
 
         var command = _rconInput.Text.Trim();
@@ -498,7 +564,28 @@ public sealed class ServerCommandsDialog : Window
 
     private void SetStatus(string text) => _status.Text = text;
 
-    // --- dialog-specific builders (the amber Note box now lives in DarkControls) ---
+    // --- panel-specific builders (the amber Note box now lives in DarkControls) ---
+    private static StackPanel SectionContent(string title)
+    {
+        var content = new StackPanel();
+        var heading = Header(title);
+        heading.Margin = new Thickness(0, 0, 0, 8);
+        content.Children.Add(heading);
+        return content;
+    }
+
+    private static Border SectionCard(UIElement content) => new()
+    {
+        Background = Theme.Inset,
+        BorderBrush = Theme.Divider,
+        BorderThickness = new Thickness(1),
+        CornerRadius = Metrics.Radius,
+        Padding = new Thickness(12, 10, 12, 10),
+        Margin = new Thickness(0, 0, 0, 8),
+        VerticalAlignment = VerticalAlignment.Top,
+        Child = content,
+    };
+
     private static TextBlock Line(string text, Brush colour) => new()
     {
         Text = text, Foreground = colour, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0),

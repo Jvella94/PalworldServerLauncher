@@ -11,7 +11,9 @@ public static class MonitoringAxis
 {
     public static double GetMaximum(MonitoringAxisKind kind, IReadOnlyList<double> values)
     {
-        if (kind is MonitoringAxisKind.Fps or MonitoringAxisKind.Cpu)
+        if (kind == MonitoringAxisKind.Fps)
+            return 60d;
+        if (kind == MonitoringAxisKind.Cpu)
             return 100d;
 
         var maximum = values.Count == 0 ? 0d : values.Max();

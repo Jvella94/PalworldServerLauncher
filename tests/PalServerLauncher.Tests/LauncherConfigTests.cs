@@ -194,6 +194,52 @@ public class LauncherConfigTests
     }
 
     [Fact]
+    public void Load_migrates_legacy_nexus_layouts_and_preserves_local_layouts()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"launcher_nexus_{Guid.NewGuid():N}.json");
+        try
+        {
+            new LauncherConfig
+            {
+                Mods =
+                [
+                    new ModEntry { ModName = "NexusScript", PackageName = "NexusScript", FolderName = "NexusScript", Source = "UE4SS", ExternalId = "375" },
+                    new ModEntry { ModName = "NexusSchema", PackageName = "NexusSchema", FolderName = "NexusSchema", Source = "PalSchema", ExternalId = "1999" },
+                    new ModEntry { ModName = "LocalScript", PackageName = "LocalScript", FolderName = "LocalScript", Source = "UE4SS" },
+                ],
+            }.Save(path);
+
+            var loaded = LauncherConfig.Load(path);
+            Assert.Equal("Nexus", loaded.Mods[0].Source);
+            Assert.Equal("UE4SS", loaded.Mods[0].EffectiveLayout);
+            Assert.Equal("Nexus", loaded.Mods[1].Source);
+            Assert.Equal("PalSchema", loaded.Mods[1].EffectiveLayout);
+            Assert.Equal("UE4SS", loaded.Mods[2].Source);
+            Assert.Equal("Nexus", LauncherConfig.Load(path).Mods[0].Source);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
+    public void Save_preserves_nexus_pak_without_a_package_name()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"launcher_nexus_pak_{Guid.NewGuid():N}.json");
+        try
+        {
+            var config = new LauncherConfig
+            {
+                Mods = [new ModEntry { ModName = "RawPak", FolderName = "RawPak", Source = "Nexus", ExternalId = "42" }],
+            };
+            config.Save(path);
+
+            var mod = Assert.Single(LauncherConfig.Load(path).Mods);
+            Assert.Equal("Nexus", mod.Source);
+            Assert.Equal("42", mod.ExternalId);
+        }
+        finally { if (File.Exists(path)) File.Delete(path); }
+    }
+
+    [Fact]
     public void Load_and_save_remove_default_ue4ss_mod_entries()
     {
         var path = Path.Combine(Path.GetTempPath(), $"launcher_defaults_{Guid.NewGuid():N}.json");

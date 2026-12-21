@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Logging;
@@ -23,12 +24,17 @@ internal static class ModsPageTestAssertions
         };
         var cancelled = false;
         var editor = new ModsDialog(new Window(), config, logger, new ModService(config.ServerRoot, logger),
-            (_, _) => Task.FromResult(false), _ => Task.FromResult(false), _ => { },
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
             () => Task.CompletedTask, () => { }, () => cancelled = true);
 
         var tabs = Descendants(editor).OfType<TabItem>().Select(tab => tab.Header?.ToString()).ToArray();
         Assert.Contains("Steam Workshop", tabs);
         Assert.Contains("Nexus / ZIP", tabs);
+        var workshop = Descendants(editor).OfType<TabItem>()
+            .Single(tab => Equals(tab.Header, "Steam Workshop"));
+        var workshopButtons = Descendants((DependencyObject)workshop.Content).OfType<Button>().ToList();
+        Assert.Contains(workshopButtons, button => Equals(button.Content, "Update all"));
+        Assert.Contains(workshopButtons, button => Equals(button.Content, "Rollback"));
         Assert.False(editor.HasUnsavedChanges);
 
         var enable = Descendants(editor).OfType<CheckBox>()
@@ -39,12 +45,13 @@ internal static class ModsPageTestAssertions
         enable.IsChecked = config.ModsEnabled;
         Assert.False(editor.HasUnsavedChanges);
 
-        var force = Descendants(editor).OfType<CheckBox>()
-            .First(box => Equals(box.ToolTip, PalServerLauncher.Localization.Strings.Mods_ForceHeaderTip));
-        force.IsChecked = true;
-        Assert.True(editor.HasUnsavedChanges);
-        force.IsChecked = false;
-        Assert.False(editor.HasUnsavedChanges);
+        Assert.DoesNotContain(Descendants(editor).OfType<CheckBox>(),
+            box => Equals(box.ToolTip, PalServerLauncher.Localization.Strings.Mods_ForceHeaderTip));
+        Assert.DoesNotContain(Descendants(editor).OfType<TextBox>(),
+            text => text.Text == "First" || text.Text == "Second");
+        Assert.DoesNotContain(Descendants(editor).OfType<TextBlock>(),
+            text => text.Text == PalServerLauncher.Localization.Strings.Mods_ColNote
+                 || text.Text == PalServerLauncher.Localization.Strings.Mods_ColForce);
 
         var moveUp = Descendants(editor).OfType<Button>()
             .Where(button => Equals(button.Content, "▲")).Last();
@@ -129,6 +136,45 @@ internal static class ModsPageTestAssertions
         Assert.True(viewer.VerticalOffset > 0);
         cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.True(cancelled);
+        AssertUnavailableUpdatesAreNamed(logger);
+    }
+
+    private static void AssertUnavailableUpdatesAreNamed(Logger logger)
+    {
+        var config = new LauncherConfig
+        {
+            ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            Mods =
+            [
+                new ModEntry { ModName = "LooseOnly", FolderName = "LooseOnly", Source = "LoosePak" },
+                new ModEntry { ModName = "UnlinkedNexus", FolderName = "UnlinkedNexus", Source = "Nexus", ExternalId = "0" },
+            ],
+        };
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, new ModService(config.ServerRoot, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        owner.Content = editor;
+        owner.Show();
+        try
+        {
+            string? message = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<ChoiceDialog>().Single();
+                message = Descendants(dialog).OfType<TextBlock>().First().Text;
+                dialog.Close();
+            }));
+            Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Check updates"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.NotNull(message);
+            Assert.Contains("LooseOnly", message);
+            Assert.Contains("UnlinkedNexus", message);
+            Assert.Contains("no remote source available", message);
+            Assert.DoesNotContain("API key required", message);
+            Assert.Contains("No mods could be checked", message);
+        }
+        finally { owner.Close(); }
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)

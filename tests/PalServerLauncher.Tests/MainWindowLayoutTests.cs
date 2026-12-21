@@ -7,7 +7,9 @@ using System.Windows.Threading;
 using PalServerLauncher.Config;
 using PalServerLauncher.Localization;
 using PalServerLauncher.Logging;
+using PalServerLauncher.State;
 using PalServerLauncher.ViewModels;
+using PalServerLauncher.Views;
 
 namespace PalServerLauncher.Tests;
 
@@ -26,9 +28,14 @@ public class MainWindowLayoutTests
             {
                 ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
             };
+            var serverSettingsPath = PalServerLauncher.Core.ServerController.PalWorldSettingsPathFor(config.ServerRoot);
+            Directory.CreateDirectory(Path.GetDirectoryName(serverSettingsPath)!);
+            File.WriteAllText(serverSettingsPath,
+                "[/Script/Pal.PalGameWorldSettings]\nOptionSettings=(RCONEnabled=True,RCONPort=25575,AdminPassword=\"test\")");
             var logDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             var logger = new Logger(verbose: false, logDirectory: logDirectory);
             var window = new MainWindow(logger, config);
+            var viewModel = (MainViewModel)window.DataContext;
 
             try
             {
@@ -41,12 +48,103 @@ public class MainWindowLayoutTests
 
                 var settings = (FrameworkElement)window.FindName("SettingsPage")!;
                 var logs = (FrameworkElement)window.FindName("LogsPage")!;
+                var serverPage = (FrameworkElement)window.FindName("ServerPage")!;
                 Check(settings.Visibility == Visibility.Collapsed, "Overview shows settings.");
                 Check(logs.Visibility == Visibility.Collapsed, "Overview shows full logs.");
+
+                ((Button)window.FindName("NavServer")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var serverViewport = (ScrollViewer)serverPage;
+                serverViewport.Measure(new Size(580, 120));
+                serverViewport.Arrange(new Rect(0, 0, 580, 120));
+                serverViewport.UpdateLayout();
+                Check(serverViewport.ScrollableHeight > 0, "Server commands cannot be reached by scrolling the Server page.");
+
+                var serverCommands = Descendants(serverViewport).OfType<ServerCommandsDialog>().Single();
+                var commandHeaders = Descendants(serverCommands).OfType<TextBlock>().ToList();
+                var announceHeader = commandHeaders.Single(text => text.Text == Strings.ServerCmd_HeaderAnnounce);
+                var playersHeader = commandHeaders.Single(text => text.Text == Strings.ServerCmd_HeaderPlayers);
+                var unbanHeader = commandHeaders.Single(text => text.Text == Strings.ServerCmd_HeaderUnban);
+
+                serverViewport.Measure(new Size(860, 600));
+                serverViewport.Arrange(new Rect(0, 0, 860, 600));
+                serverViewport.UpdateLayout();
+                var wideAnnounce = announceHeader.TranslatePoint(new Point(), serverCommands);
+                var widePlayers = playersHeader.TranslatePoint(new Point(), serverCommands);
+                Check(widePlayers.X > wideAnnounce.X + 250 && Math.Abs(widePlayers.Y - wideAnnounce.Y) < 20,
+                    "At wide sizes, player controls are not grouped beside the other commands.");
+
+                serverViewport.Measure(new Size(380, 300));
+                serverViewport.Arrange(new Rect(0, 0, 380, 300));
+                serverViewport.UpdateLayout();
+                serverViewport.InvalidateMeasure();
+                serverViewport.Measure(new Size(380, 300));
+                serverViewport.Arrange(new Rect(0, 0, 380, 300));
+                var narrowUnban = unbanHeader.TranslatePoint(new Point(), serverCommands);
+                var narrowPlayers = playersHeader.TranslatePoint(new Point(), serverCommands);
+                Check(narrowPlayers.Y > narrowUnban.Y && Math.Abs(narrowPlayers.X - narrowUnban.X) < 20,
+                    $"At narrow sizes, command groups do not stack without overlap: unban={narrowUnban}, players={narrowPlayers}.");
+                foreach (var label in new[] { Strings.ServerCmd_Send, Strings.ServerCmd_Unban, Strings.ServerCmd_Refresh })
+                {
+                    var button = Descendants(serverCommands).OfType<Button>().Single(item => Equals(item.Content, label));
+                    var rightEdge = button.TranslatePoint(new Point(button.ActualWidth, 0), serverCommands).X;
+                    Check(rightEdge <= serverCommands.ActualWidth,
+                        $"The {label} button is clipped at narrow sizes.");
+                }
 
                 ((Button)window.FindName("NavSettings")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(settings.Visibility == Visibility.Visible, "Settings navigation does not show settings.");
                 Check(logs.Visibility == Visibility.Collapsed, "Settings navigation also shows full logs.");
+                var settingsCards = (UniformGrid)window.FindName("SettingsCards")!;
+                Check(settingsCards.Columns == 1, "Settings sections should be arranged in rows.");
+                Check(!Descendants(settings).OfType<Button>()
+                    .Any(button => Equals(button.Content, Strings.Main_ServerCommands)),
+                    "Settings still contains the server commands button.");
+
+                Check(serverPage is ScrollViewer, "Server page has no scrollable viewport.");
+                var serverCommandsPanel = Descendants(serverPage).OfType<ServerCommandsDialog>().SingleOrDefault();
+                Check(serverCommandsPanel is not null,
+                    "Server commands are not embedded directly on the Server page.");
+                Check(!Descendants(serverPage).OfType<Button>()
+                    .Any(button => Equals(button.Content, Strings.Main_ServerCommands)),
+                    "Server page still opens a separate server commands window.");
+                if (serverCommandsPanel is not null)
+                {
+                    var commandTabs = Descendants(serverCommandsPanel).OfType<TabControl>().Single();
+                    var rconTerminal = Descendants(serverCommandsPanel).OfType<TextBox>()
+                        .SingleOrDefault(box => box.IsReadOnly && box.FontFamily.Source == "Consolas");
+                    var restSend = Descendants(serverCommandsPanel).OfType<Button>()
+                        .Single(button => Equals(button.Content, Strings.ServerCmd_Send));
+                    var rconSend = Descendants(serverCommandsPanel).OfType<Button>()
+                        .Single(button => Equals(button.ToolTip, Strings.ServerCmd_Send));
+                    Check(commandTabs.Items.Count == 2, "Configured RCON does not appear alongside REST commands.");
+                    Check(rconTerminal?.VerticalScrollBarVisibility == ScrollBarVisibility.Auto,
+                        "RCON output no longer scrolls independently.");
+                    Check(!restSend.IsEnabled, "REST commands are enabled while the server/REST API is unavailable.");
+                    Check(!rconSend.IsEnabled, "RCON commands are enabled while the server is stopped.");
+
+                    typeof(MainViewModel).GetProperty(nameof(MainViewModel.State))!
+                        .SetValue(viewModel, ServerState.Healthy);
+                    Check(rconSend.IsEnabled, "RCON does not enable when the server starts.");
+                    Check(!restSend.IsEnabled, "REST commands enable without a connected REST API.");
+
+                    typeof(MainViewModel).GetProperty(nameof(MainViewModel.State))!
+                        .SetValue(viewModel, ServerState.Stopped);
+                    Check(!rconSend.IsEnabled, "RCON remains enabled after the server stops.");
+
+                    File.WriteAllText(serverSettingsPath,
+                        "[/Script/Pal.PalGameWorldSettings]\nOptionSettings=(RCONEnabled=False)");
+                    typeof(MainWindow).GetMethod("RefreshServerCommandsState",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                        .Invoke(window, null);
+                    Check(commandTabs.Items.Count == 1, "Disabling RCON in server settings leaves its tab visible.");
+
+                    File.WriteAllText(serverSettingsPath,
+                        "[/Script/Pal.PalGameWorldSettings]\nOptionSettings=(RCONEnabled=True,RCONPort=25575,AdminPassword=\"test\")");
+                    typeof(MainWindow).GetMethod("RefreshServerCommandsState",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                        .Invoke(window, null);
+                    Check(commandTabs.Items.Count == 2, "Enabling RCON in server settings does not restore its tab.");
+                }
 
                 ((Button)window.FindName("NavLogs")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(settings.Visibility == Visibility.Collapsed, "Logs navigation also shows settings.");
@@ -54,7 +152,6 @@ public class MainWindowLayoutTests
 
                 ((Button)window.FindName("NavOverview")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var overviewCards = (Panel)window.FindName("OverviewCards")!;
-                var viewModel = (MainViewModel)window.DataContext;
                 Check(settings.Visibility == Visibility.Collapsed && logs.Visibility == Visibility.Collapsed,
                     "Returning to Overview leaves another page visible.");
                 Check(overviewCards.Children.Count == 3, "Overview does not have exactly three summary cards.");
@@ -88,6 +185,8 @@ public class MainWindowLayoutTests
                 var wideOverviewCardWidth = overviewCards.Children.OfType<Border>().First().ActualWidth;
                 Check(wideOverviewCardWidth >= 280,
                     $"Overview card width is {wideOverviewCardWidth} at wide size.");
+                var serverSummaryCards = window.FindName("ServerSummaryCards") as UniformGrid;
+                Check(serverSummaryCards?.Columns == 2, "Server controls and world save do not sit side by side at wide sizes.");
 
                 var overviewPage = (FrameworkElement)window.FindName("OverviewPage")!;
                 var overviewMetrics = window.FindName("OverviewMetrics") as UniformGrid;
@@ -131,6 +230,7 @@ public class MainWindowLayoutTests
                 Check(overviewCardWidth >= 250,
                     $"Overview card width is {overviewCardWidth}; MainContent={mainContent.ActualWidth}, columns={((UniformGrid)overviewCards).Columns}.");
                 Check(overviewMetrics?.Columns == 2, "Overview metrics do not wrap at narrow size.");
+                Check(serverSummaryCards?.Columns == 1, "Server controls and world save do not stack at narrow sizes.");
 
                 ((Button)window.FindName("NavSettings")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
@@ -253,6 +353,8 @@ public class MainWindowLayoutTests
                 app.Shutdown();
                 if (Directory.Exists(logDirectory))
                     Directory.Delete(logDirectory, recursive: true);
+                if (Directory.Exists(config.ServerRoot))
+                    Directory.Delete(config.ServerRoot, recursive: true);
             }
         });
     }

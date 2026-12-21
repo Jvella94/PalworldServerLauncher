@@ -335,6 +335,8 @@ public sealed class LauncherConfig
                 // (the file migration moves the actual server/steamcmd/backups data to match).
                 if (PathsEqual(config.ServerRoot, AppContext.BaseDirectory))
                     config.ServerRoot = DataRoot;
+                foreach (var mod in config.Mods)
+                    mod.NormalizeLegacyNexusSource();
                 RemoveDefaultUe4ssMods(config);
                 NormalizeFileToCurrentSchema(config, raw, path);
                 return config;
@@ -457,9 +459,9 @@ public sealed class LauncherConfig
     private static void RemoveDefaultUe4ssMods(LauncherConfig config)
     {
         config.Mods.RemoveAll(mod =>
-            ModEntry.IsDefaultUe4ssModName(mod.ModName)
-            || ModEntry.IsDefaultUe4ssModName(mod.PackageName)
-            || ModEntry.IsDefaultUe4ssModName(mod.FolderName));
+            (!string.IsNullOrWhiteSpace(mod.ModName) && ModEntry.IsDefaultUe4ssModName(mod.ModName))
+            || (!string.IsNullOrWhiteSpace(mod.PackageName) && ModEntry.IsDefaultUe4ssModName(mod.PackageName))
+            || (!string.IsNullOrWhiteSpace(mod.FolderName) && ModEntry.IsDefaultUe4ssModName(mod.FolderName)));
 
         for (var i = 0; i < config.Mods.Count; i++)
             config.Mods[i].LoadOrder = i;

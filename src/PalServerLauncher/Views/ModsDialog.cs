@@ -36,7 +36,6 @@ public sealed class ModsDialog : UserControl
     private readonly ModService _modService;
     private readonly Func<string, string, Task<bool>> _connectSteam;
     private readonly Func<string, Task<bool>> _checkLogin;
-    private readonly Action<string> _restoreOriginalInfo;
     private readonly Func<Task> _updateWorkshopMods;
     private readonly Window _owner;
     private readonly Action _saved;
@@ -79,14 +78,11 @@ public sealed class ModsDialog : UserControl
     {
         public required ModEntry Entry;
         public required CheckBox Enabled;
-        public required TextBox Name;
-        public required TextBox Note;
-        public required CheckBox Force;
         public required CheckBox SyncLocal;
         public required FrameworkElement Panel;
     }
 
-    public ModsDialog(Window owner, LauncherConfig config, Logger logger, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Action<string> restoreOriginalInfo, Func<Task> updateWorkshopMods, Action saved, Action cancelled)
+    public ModsDialog(Window owner, LauncherConfig config, Logger logger, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Func<Task> updateWorkshopMods, Action saved, Action cancelled)
     {
         _owner = owner;
         _saved = saved;
@@ -100,7 +96,6 @@ public sealed class ModsDialog : UserControl
         RefreshUe4ssState();
         _connectSteam = connectSteam;
         _checkLogin = checkLogin;
-        _restoreOriginalInfo = restoreOriginalInfo;
         _updateWorkshopMods = updateWorkshopMods;
 
         var stack = new StackPanel { Margin = new Thickness(0, 0, 8, 16) };
@@ -228,6 +223,13 @@ public sealed class ModsDialog : UserControl
         workshopPanel.Children.Add(addRow);
         SpaceButtons(folderButtons);
         workshopPanel.Children.Add(folderButtons);
+        var workshopActions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        workshopActions.Children.Add(ButtonWithTooltip(MakeButton("Update all", () => _ = OnUpdateAll()),
+            "Download enabled Workshop mods now, create rollback snapshots, and resync the server."));
+        workshopActions.Children.Add(ButtonWithTooltip(MakeButton("Rollback", OnRollbackMods),
+            "Restore the latest pre-update snapshot for tracked Workshop mods."));
+        SpaceButtons(workshopActions);
+        workshopPanel.Children.Add(workshopActions);
         sourceTabs.Items.Add(new TabItem { Header = "Steam Workshop", Content = workshopPanel });
 
         var profileButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
@@ -236,11 +238,7 @@ public sealed class ModsDialog : UserControl
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Import profile", OnImportProfile),
             "Load a previously exported mod profile. This changes the tracked list after confirmation."));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Check updates", () => _ = OnCheckUpdates()),
-            "Query Steam Workshop metadata for available updates without downloading or changing mods."));
-        profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Update all", () => _ = OnUpdateAll()),
-            "Download enabled Workshop mods now, create rollback snapshots, and resync the server."));
-        profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Rollback", OnRollbackMods),
-            "Restore the latest pre-update snapshot for tracked Workshop mods."));
+            "Check Steam Workshop and Nexus for available updates without downloading mods."));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Refresh directories", OnRefreshDirectories),
             "Discover newly added Workshop, loose Pak, UE4SS, and PalSchema mods from server directories."));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Sync local client", OnSyncLocalClient),
@@ -836,7 +834,8 @@ public sealed class ModsDialog : UserControl
             .Where(row => !string.IsNullOrWhiteSpace(row.Entry.WorkshopId))
             .ToList();
         var available = new List<string>();
-        var unavailable = 0;
+        var unavailable = new List<string>();
+        var checkedCount = 0;
         using (var client = new SteamWorkshopClient())
         {
             foreach (var row in workshopMods)
@@ -844,9 +843,10 @@ public sealed class ModsDialog : UserControl
                 var details = await client.GetDetailsAsync(row.Entry.WorkshopId);
                 if (details is null)
                 {
-                    unavailable++;
+                    unavailable.Add(string.Format(Strings.Mods_UpdateSteamUnavailable, ModLabel(row.Entry)));
                     continue;
                 }
+                checkedCount++;
                 if (row.Entry.TimeUpdated > 0 && details.TimeUpdated > row.Entry.TimeUpdated)
                     available.Add(row.Entry.ModName.Length > 0 ? row.Entry.ModName : row.Entry.WorkshopId);
                 row.Entry.TimeUpdated = details.TimeUpdated;
@@ -857,28 +857,29 @@ public sealed class ModsDialog : UserControl
 
         var nexusMods = _rows
             .Where(row => row.Entry.Source.Equals("Nexus", StringComparison.OrdinalIgnoreCase)
-                && long.TryParse(row.Entry.ExternalId, out _))
+                && NexusModsClient.TryParseModId(row.Entry.ExternalId, out _))
             .ToList();
         if (nexusMods.Count > 0)
         {
             if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
             {
-                unavailable += nexusMods.Count;
+                unavailable.AddRange(nexusMods.Select(row => string.Format(Strings.Mods_UpdateNexusKeyRequired, ModLabel(row.Entry))));
             }
             else
             {
                 using var nexus = new NexusModsClient(_nexusApiKey.Text.Trim());
                 foreach (var row in nexusMods)
                 {
-                    if (!long.TryParse(row.Entry.ExternalId, out var modId))
+                    if (!NexusModsClient.TryParseModId(row.Entry.ExternalId, out var modId))
                         continue;
                     var files = await nexus.GetFilesAsync(modId);
                     var latest = NexusModsClient.SelectInstallFile(files);
                     if (latest is null)
                     {
-                        unavailable++;
+                        unavailable.Add(string.Format(Strings.Mods_UpdateNexusUnavailable, ModLabel(row.Entry)));
                         continue;
                     }
+                    checkedCount++;
                     if (row.Entry.NexusFileId == 0)
                     {
                         var name = row.Entry.ModName.Length > 0 ? row.Entry.ModName : row.Entry.ExternalId;
@@ -903,12 +904,16 @@ public sealed class ModsDialog : UserControl
             }
         }
 
-        _config.Save();
-        var message = available.Count == 0
-            ? "No updates were detected."
+        foreach (var row in _rows.Except(workshopMods).Except(nexusMods))
+            unavailable.Add(string.Format(Strings.Mods_UpdateNoRemote, ModLabel(row.Entry)));
+
+        var message = checkedCount == 0
+            ? Strings.Mods_UpdateNoneChecked
+            : available.Count == 0
+            ? Strings.Mods_UpdateNoneDetected
             : $"Updates detected:\n- {string.Join("\n- ", available)}";
-        if (unavailable > 0)
-            message += $"\n\nCould not check {unavailable} mod(s).";
+        if (unavailable.Count > 0)
+            message += $"\n\n{Strings.Mods_UpdateUnavailableList}\n- {string.Join("\n- ", unavailable)}";
         ChoiceDialog.Show(_owner, "Mod update check", message, Strings.Common_OK);
         RebuildModList();
     }
@@ -1258,16 +1263,10 @@ public sealed class ModsDialog : UserControl
         for (var i = 0; i < _rows.Count; i++)
         {
             var row = _rows[i];
-            // On an un-force (was forced, now not), restore the author's original Info.json so the leftover
-            // injected IsServer doesn't linger on disk. row.Entry still holds the pre-save Force state here.
-            var nowForced = row.Force.IsChecked == true;
-            if (row.Entry.ForceServerInstall && !nowForced && row.Entry.WorkshopId.Length > 0)
-                _restoreOriginalInfo(row.Entry.WorkshopId);
-
             row.Entry.Enabled = row.Enabled.IsChecked == true;
-            row.Entry.ModName = row.Name.Text.Trim();
-            row.Entry.Note = row.Note.Text.Trim();
-            row.Entry.ForceServerInstall = nowForced;
+            var current = _config.Mods.FirstOrDefault(mod => ReferenceIdsMatch(mod, row.Entry));
+            if (current is not null)
+                row.Entry.ForceServerInstall = current.ForceServerInstall;
             row.Entry.SyncToLocalClient = row.SyncLocal.IsChecked == true;
             row.Entry.LoadOrder = i;
         }
@@ -1329,8 +1328,8 @@ public sealed class ModsDialog : UserControl
         enabled.Unchecked += (_, _) => RefreshDependencyStatus();
         enabled.Unchecked += (_, _) => RefreshPendingStatus();
 
-        var name = RowField(entry.ModName);
-        name.TextChanged += (_, _) => RefreshPendingStatus();
+        var name = new TextBlock { Text = entry.ModName, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 6, 0), TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = entry.ModName };
         var pkgTip = entry.PackageName.Length > 0 ? string.Format(Strings.Mods_PackageTip, entry.PackageName) : Strings.Mods_PackageUnresolvedTip;
         FrameworkElement idCell;
         if (entry.WorkshopId.Length > 0)
@@ -1356,42 +1355,6 @@ public sealed class ModsDialog : UserControl
                 TextAlignment = TextAlignment.Center, Margin = new Thickness(6, 0, 6, 0), ToolTip = pkgTip,
             };
         }
-        var note = RowField(entry.Note);
-        note.TextChanged += (_, _) => RefreshPendingStatus();
-
-        // Force server install is only meaningful for downloaded Workshop mods (a clean cache copy to restore
-        // from). For a dropped-in local mod, the user owns the files directly, so the box is disabled.
-        var isLocal = entry.WorkshopId.Length == 0;
-        var force = new CheckBox
-        {
-            IsChecked = entry.ForceServerInstall, IsEnabled = !isLocal, Foreground = Fg,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = isLocal ? Strings.Mods_ForceLocalTip : Strings.Mods_ForceHeaderTip,
-        };
-        // Click fires only on user interaction (not the programmatic IsChecked above), so init doesn't warn.
-        // Forcing implies enabling (a forced mod must be in ActiveModList to deploy). Un-forcing disables the
-        // mod, because a client-only mod can't run on a dedicated server, so the server drops its UE4SS entry
-        // (modname : 0) on the next start and the leftover files sit inert until the mod is removed.
-        force.Click += (_, _) =>
-        {
-            if (force.IsChecked == true)
-            {
-                if (ChoiceDialog.Show(_owner, Strings.Mods_ForceWarnTitle, Strings.Mods_ForceWarnBody,
-                        Strings.Mods_ForceWarnAccept, Strings.Common_Cancel) != 0)
-                {
-                    force.IsChecked = false; // cancelled -> revert the check
-                    return;
-                }
-                enabled.IsChecked = true;
-            }
-            else
-            {
-                enabled.IsChecked = false;
-            }
-        };
-        force.Checked += (_, _) => RefreshPendingStatus();
-        force.Unchecked += (_, _) => RefreshPendingStatus();
-
         var syncLocal = new CheckBox
         {
             IsChecked = entry.SyncToLocalClient,
@@ -1449,13 +1412,11 @@ public sealed class ModsDialog : UserControl
         order.Children.Add(down);
 
         var grid = new Grid();
-        // All columns except name/note are fixed so the header Grid and the row Grids compute identical column
+        // All columns except name are fixed so the header Grid and the row Grids compute identical column
         // positions (an Auto column that differs between them, like the remove button, would misalign the rest).
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });                      // checkbox
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star) });  // name
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });                       // id
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star) });   // note
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });                       // force
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });                       // order
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });                       // local sync
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });                       // installed
@@ -1464,18 +1425,14 @@ public sealed class ModsDialog : UserControl
         Grid.SetColumn(enabled, 0);
         Grid.SetColumn(name, 1);
         Grid.SetColumn(idCell, 2);
-        Grid.SetColumn(note, 3);
-        Grid.SetColumn(force, 4);
-        Grid.SetColumn(order, 5);
-        Grid.SetColumn(syncLocal, 6);
-        Grid.SetColumn(installed, 7);
-        Grid.SetColumn(editConfig, 8);
-        Grid.SetColumn(remove, 9);
+        Grid.SetColumn(order, 3);
+        Grid.SetColumn(syncLocal, 4);
+        Grid.SetColumn(installed, 5);
+        Grid.SetColumn(editConfig, 6);
+        Grid.SetColumn(remove, 7);
         grid.Children.Add(enabled);
         grid.Children.Add(name);
         grid.Children.Add(idCell);
-        grid.Children.Add(note);
-        grid.Children.Add(force);
         grid.Children.Add(order);
         grid.Children.Add(syncLocal);
         grid.Children.Add(installed);
@@ -1491,9 +1448,6 @@ public sealed class ModsDialog : UserControl
         {
             Entry = entry,
             Enabled = enabled,
-            Name = name,
-            Note = note,
-            Force = force,
             SyncLocal = syncLocal,
             Panel = border,
         };
@@ -1567,7 +1521,8 @@ public sealed class ModsDialog : UserControl
                     && entry.WorkshopId.Length == 0)
                     return false;
                 if (!source.Equals("Steam", StringComparison.OrdinalIgnoreCase)
-                    && !entry.Source.Equals(source, StringComparison.OrdinalIgnoreCase))
+                    && !entry.Source.Equals(source, StringComparison.OrdinalIgnoreCase)
+                    && !entry.EffectiveLayout.Equals(source, StringComparison.OrdinalIgnoreCase))
                     return false;
             }
 
@@ -1632,12 +1587,6 @@ public sealed class ModsDialog : UserControl
                 pending.Add($"{ModLabel(row.Entry)} enable state");
             if (original.SyncToLocalClient != (row.SyncLocal.IsChecked == true))
                 pending.Add($"{ModLabel(row.Entry)} client sync");
-            if (original.ForceServerInstall != (row.Force.IsChecked == true))
-                pending.Add($"{ModLabel(row.Entry)} force setting");
-            if (original.ModName != row.Name.Text.Trim())
-                pending.Add($"{ModLabel(row.Entry)} name");
-            if (original.Note != row.Note.Text)
-                pending.Add($"{ModLabel(row.Entry)} note");
         }
         foreach (var original in _config.Mods)
         {
@@ -1906,12 +1855,6 @@ public sealed class ModsDialog : UserControl
             button.Margin = new Thickness(0, 0, 8, 6);
     }
 
-    private static TextBox RowField(string value) => new()
-    {
-        Text = value, Background = FieldBg, Foreground = Fg, BorderBrush = FieldBorder,
-        Padding = new Thickness(4, 3, 4, 3), CaretBrush = Caret, VerticalAlignment = VerticalAlignment.Center,
-    };
-
     private static CheckBox Check(string text, bool value) => new()
     {
         Content = text, IsChecked = value, Foreground = Fg, Margin = new Thickness(0, 6, 0, 0),
@@ -1940,8 +1883,6 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
@@ -1950,15 +1891,6 @@ public sealed class ModsDialog : UserControl
         AddHeaderCell(grid, 0, Strings.Mods_ColOn);
         AddHeaderCell(grid, 1, Strings.Mods_ColName);
         AddHeaderCell(grid, 2, Strings.Mods_ColId);
-        AddHeaderCell(grid, 3, Strings.Mods_ColNote);
-        var forceHeader = new TextBlock
-        {
-            Text = Strings.Mods_ColForce, Foreground = Muted, FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(6, 0, 6, 0), HorizontalAlignment = HorizontalAlignment.Center,
-            ToolTip = Strings.Mods_ForceHeaderTip,
-        };
-        Grid.SetColumn(forceHeader, 4);
-        grid.Children.Add(forceHeader);
         var orderHeader = new TextBlock
         {
             Text = "Order",
@@ -1966,7 +1898,7 @@ public sealed class ModsDialog : UserControl
             FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        Grid.SetColumn(orderHeader, 5);
+        Grid.SetColumn(orderHeader, 3);
         grid.Children.Add(orderHeader);
         var syncHeader = new TextBlock
         {
@@ -1976,10 +1908,10 @@ public sealed class ModsDialog : UserControl
             HorizontalAlignment = HorizontalAlignment.Center,
             ToolTip = "Include this mod in local Palworld client synchronization.",
         };
-        Grid.SetColumn(syncHeader, 6);
+        Grid.SetColumn(syncHeader, 4);
         grid.Children.Add(syncHeader);
-        AddHeaderCell(grid, 7, "Installed");
-        AddHeaderCell(grid, 8, "Config");
+        AddHeaderCell(grid, 5, "Installed");
+        AddHeaderCell(grid, 6, "Config");
         return grid;
     }
 

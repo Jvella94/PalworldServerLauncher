@@ -2650,4 +2650,11 @@
   <data name="Main_RecentActivity" xml:space="preserve"><value>最近活動</value></data>
   <data name="Main_ViewAllLogs" xml:space="preserve"><value>查看所有日誌</value></data>
   <data name="Main_MoreActions" xml:space="preserve"><value>更多操作</value></data>
+  <data name="Mods_UpdateSteamUnavailable" xml:space="preserve"><value>{0}（Steam 無法使用）</value></data>
+  <data name="Mods_UpdateNexusKeyRequired" xml:space="preserve"><value>{0}（需要 Nexus API 金鑰）</value></data>
+  <data name="Mods_UpdateNexusUnavailable" xml:space="preserve"><value>{0}（Nexus 無法使用）</value></data>
+  <data name="Mods_UpdateNoRemote" xml:space="preserve"><value>{0}（沒有可用的遠端來源）</value></data>
+  <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>無法檢查任何模組。</value></data>
+  <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>已檢查的模組沒有發現更新。</value></data>
+  <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>無法檢查：</value></data>
 </root>

@@ -2786,4 +2786,11 @@ Import it that way?</value>
   <data name="Announcements_RepeatIntervalLabel" xml:space="preserve">
     <value>Repeat every (minutes)</value>
   </data>
+  <data name="Mods_UpdateSteamUnavailable" xml:space="preserve"><value>{0} (Steam unavailable)</value></data>
+  <data name="Mods_UpdateNexusKeyRequired" xml:space="preserve"><value>{0} (Nexus API key required)</value></data>
+  <data name="Mods_UpdateNexusUnavailable" xml:space="preserve"><value>{0} (Nexus unavailable)</value></data>
+  <data name="Mods_UpdateNoRemote" xml:space="preserve"><value>{0} (no remote source available)</value></data>
+  <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>No mods could be checked.</value></data>
+  <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>No updates were detected among the mods checked.</value></data>
+  <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>Could not check:</value></data>
 </root>

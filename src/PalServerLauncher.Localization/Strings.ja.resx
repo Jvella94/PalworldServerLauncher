@@ -2659,4 +2659,11 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   <data name="Main_RecentActivity" xml:space="preserve"><value>最近のアクティビティ</value></data>
   <data name="Main_ViewAllLogs" xml:space="preserve"><value>すべてのログを表示</value></data>
   <data name="Main_MoreActions" xml:space="preserve"><value>その他の操作</value></data>
+  <data name="Mods_UpdateSteamUnavailable" xml:space="preserve"><value>{0}（Steamに接続できません）</value></data>
+  <data name="Mods_UpdateNexusKeyRequired" xml:space="preserve"><value>{0}（Nexus APIキーが必要です）</value></data>
+  <data name="Mods_UpdateNexusUnavailable" xml:space="preserve"><value>{0}（Nexusに接続できません）</value></data>
+  <data name="Mods_UpdateNoRemote" xml:space="preserve"><value>{0}（確認できるリモートソースがありません）</value></data>
+  <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>確認できたModはありません。</value></data>
+  <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>確認したModに更新はありません。</value></data>
+  <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>確認できませんでした：</value></data>
 </root>

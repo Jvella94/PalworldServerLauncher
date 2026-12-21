@@ -7,6 +7,99 @@ namespace PalServerLauncher.Tests;
 
 public class FrameworkInstallTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Nexus_bundles_keep_pak_and_framework_content_available(bool ue4ss)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-bundle-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"nexus-bundle-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "Pal/Content/Paks/~mods/DifferentPak_P.pak", "pak");
+                if (ue4ss)
+                {
+                    CreateEntry(archive, "ue4ss/Mods/ScriptFolder/enabled.txt", "");
+                    CreateEntry(archive, "ue4ss/Mods/ScriptFolder/Scripts/main.lua", "main");
+                    CreateEntry(archive, "ue4ss/Mods/ScriptFolder/settings.ini", "x=1");
+                }
+                else
+                {
+                    CreateEntry(archive, "SchemaFolder/blueprints/Feature.jsonc", "{}");
+                }
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = service.InstallNexusArchive(File.ReadAllBytes(zip), "Bundle.zip", 4242);
+            Assert.NotNull(entry);
+            entry!.ModName = "Nexus display name";
+            Assert.Equal("Nexus", entry.Source);
+            var expectedConfig = ue4ss ? "settings.ini" : "Feature.jsonc";
+            Assert.Contains(new ModConfigService(service).Discover(entry),
+                path => Path.GetFileName(path) == expectedConfig);
+
+            var clientRoot = Path.Combine(root, "client");
+            Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
+            Assert.True(File.Exists(Path.Combine(clientRoot, "Pal", "Content", "Paks", "~mods", "DifferentPak_P.pak")));
+            var frameworkFile = ue4ss
+                ? Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "ScriptFolder", "Scripts", "main.lua")
+                : Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "PalSchema", "Content", "SchemaFolder", "blueprints", "Feature.jsonc");
+            Assert.True(File.Exists(frameworkFile));
+
+            Assert.True(service.MoveModEntrySourceToRecycleBin(entry));
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "DifferentPak_P.pak")));
+            if (ue4ss)
+            {
+                Assert.False(Directory.Exists(Path.Combine(service.Ue4ssModsDir, "ScriptFolder")));
+                Assert.False(Directory.Exists(Path.Combine(service.CustomUe4ssModsDir, "ScriptFolder")));
+            }
+            else
+            {
+                Assert.False(Directory.Exists(Path.Combine(service.PalSchemaContentDir, "SchemaFolder")));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Packaged_mod_with_nested_info_json_is_installed_at_the_workshop_root(bool nexus)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-packaged-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"packaged-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "Wrapper/Info.json",
+                    """{"PackageName":"TestPackage","InstallRule":[{"IsServer":true}]}""");
+                CreateEntry(archive, "Wrapper/Content/Test.pak", "pak");
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = nexus
+                ? service.InstallNexusArchive(File.ReadAllBytes(zip), "Package.zip", 4242)
+                : service.InstallLocalModZip(zip);
+
+            Assert.NotNull(entry);
+            Assert.Equal(nexus ? "Nexus" : "ZIP", entry!.Source);
+            Assert.Equal("TestPackage", service.GetModInfo(entry.FolderName)?.PackageName);
+            Assert.True(File.Exists(Path.Combine(service.WorkshopDir, entry.FolderName, "Content", "Test.pak")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
     [Fact]
     public void Syncs_ue4ss_script_mod_when_display_name_differs_from_folder_name()
     {
@@ -131,6 +224,7 @@ public class FrameworkInstallTests
             {
                 CreateEntry(archive, "BetterRidingGroundMounts/enabled.txt", "");
                 CreateEntry(archive, "BetterRidingGroundMounts/Scripts/main.lua", "main");
+                CreateEntry(archive, "BetterRidingGroundMounts/settings.ini", "x=1");
             }
 
             var service = new ModService(root, new Logger(verbose: false));
@@ -138,7 +232,21 @@ public class FrameworkInstallTests
 
             Assert.NotNull(entry);
             Assert.Equal("BetterRidingGroundMounts", entry!.ModName);
+            Assert.Equal("Nexus", entry.Source);
             Assert.Equal("375", entry.ExternalId);
+            Assert.Contains(new ModConfigService(service).Discover(entry),
+                path => Path.GetFileName(path) == "settings.ini");
+            entry.NexusFileId = 99;
+            entry.NexusVersion = "1.2";
+            var configPath = Path.Combine(root, "launcher.json");
+            new LauncherConfig { ServerRoot = root, Mods = [entry] }.Save(configPath);
+            var restored = Assert.Single(LauncherConfig.Load(configPath).Mods);
+            Assert.Equal("Nexus", restored.Source);
+            Assert.Equal("375", restored.ExternalId);
+            Assert.Equal(99, restored.NexusFileId);
+            Assert.Equal("1.2", restored.NexusVersion);
+            Assert.Contains(new ModConfigService(service).Discover(restored),
+                path => Path.GetFileName(path) == "settings.ini");
         }
         finally
         {
@@ -164,9 +272,15 @@ public class FrameworkInstallTests
             var service = new ModService(root, new Logger(verbose: false));
             var entry = service.InstallNexusArchive(File.ReadAllBytes(zip), "BaseCampItemStacker.zip", 1999);
             Assert.NotNull(entry);
-            Assert.Equal("PalSchema", entry!.Source);
+            Assert.Equal("Nexus", entry!.Source);
             Assert.Equal("1999", entry.ExternalId);
             Assert.Equal("BaseCampItemStacker", entry.PackageName);
+            Assert.Contains(new ModConfigService(service).Discover(entry),
+                path => path.EndsWith("BaseCampItemStacker.jsonc", StringComparison.OrdinalIgnoreCase));
+            var clientRoot = Path.Combine(root, "client");
+            Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
+            Assert.True(File.Exists(Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods",
+                "PalSchema", "Content", "BaseCampItemStacker", "blueprints", "BaseCampItemStacker.jsonc")));
         }
         finally
         {

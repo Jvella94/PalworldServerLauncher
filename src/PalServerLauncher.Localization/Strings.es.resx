@@ -2726,4 +2726,11 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
   <data name="Main_RecentActivity" xml:space="preserve"><value>Actividad reciente</value></data>
   <data name="Main_ViewAllLogs" xml:space="preserve"><value>Ver todos los registros</value></data>
   <data name="Main_MoreActions" xml:space="preserve"><value>Más acciones</value></data>
+  <data name="Mods_UpdateSteamUnavailable" xml:space="preserve"><value>{0} (Steam no disponible)</value></data>
+  <data name="Mods_UpdateNexusKeyRequired" xml:space="preserve"><value>{0} (se requiere una clave API de Nexus)</value></data>
+  <data name="Mods_UpdateNexusUnavailable" xml:space="preserve"><value>{0} (Nexus no disponible)</value></data>
+  <data name="Mods_UpdateNoRemote" xml:space="preserve"><value>{0} (no hay fuente remota disponible)</value></data>
+  <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>No se pudo comprobar ningún mod.</value></data>
+  <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>No se detectaron actualizaciones para los mods comprobados.</value></data>
+  <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>No se pudo comprobar:</value></data>
 </root>

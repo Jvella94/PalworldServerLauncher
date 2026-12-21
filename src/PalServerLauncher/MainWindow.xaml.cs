@@ -26,6 +26,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private readonly Logger _logger;
+    private readonly ServerCommandsDialog _serverCommandsPanel;
     private readonly bool _startServer;
     private readonly bool _ignoreRestApi;
     private bool _forceClose;
@@ -46,6 +47,10 @@ public partial class MainWindow : Window
         _startServer = startServer;
         _ignoreRestApi = ignoreRestApi;
         _viewModel = new MainViewModel(logger, config);
+        _serverCommandsPanel = new ServerCommandsDialog(
+            _viewModel.ServerCommands, _viewModel.RconConnection(), _viewModel.IsRestApiReady,
+            _viewModel.CanUseServerCommands, _logger);
+        ServerCommandsHost.Content = _serverCommandsPanel;
         _logCollections =
         [
             _viewModel.LogGeneral,
@@ -97,9 +102,11 @@ public partial class MainWindow : Window
         _viewModel.ConfirmUnknownServers = PromptUnknownServers;
         _viewModel.ShowTerminateFailure = ShowTerminateFailure;
         _viewModel.ConfirmSteamCmdFailure = ConfirmSteamCmdFailure;
+        _viewModel.PropertyChanged += OnMainViewModelPropertyChanged;
 
         Loaded += OnLoaded;
         Closing += OnClosing;
+        Closed += (_, _) => _serverCommandsPanel.DisposeRcon();
         // Dark title bar before the first paint, so the main window doesn't flash a light bar on launch.
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
     }
@@ -164,7 +171,7 @@ public partial class MainWindow : Window
 
         OverviewCards.Columns = width >= 780 ? 3 : width >= 520 ? 2 : 1;
         OverviewMetrics.Columns = width >= 700 ? 4 : width >= 360 ? 2 : 1;
-        SettingsCards.Columns = width >= 840 ? 3 : width >= 560 ? 2 : 1;
+        ServerSummaryCards.Columns = width >= 620 ? 2 : 1;
     }
 
     private void OnOpenMoreActions(object sender, RoutedEventArgs e)
@@ -678,6 +685,7 @@ public partial class MainWindow : Window
 
         // RESTAPIEnabled / AdminPassword are editable in there, and they gate the unresponsive-check controls.
         _viewModel.RefreshRestApiState();
+        RefreshServerCommandsState();
     }
 
     private void OnOpenMods(object sender, RoutedEventArgs e)
@@ -689,7 +697,7 @@ public partial class MainWindow : Window
     private void CreateModsPage()
     {
         ModsPage.Content = new ModsDialog(this, _viewModel.Config, _logger, _viewModel.ModService,
-            _viewModel.ConnectSteamAsync, _viewModel.CheckSteamLoginAsync, _viewModel.RestoreOriginalModInfo,
+            _viewModel.ConnectSteamAsync, _viewModel.CheckSteamLoginAsync,
             _viewModel.UpdateWorkshopModsAsync, () =>
             {
                 _viewModel.ApplyModSettings();
@@ -710,11 +718,15 @@ public partial class MainWindow : Window
             _viewModel.ApplyDiscordSettings();
     }
 
-    private void OnOpenServerCommands(object sender, RoutedEventArgs e)
+    private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _logger.Action("Server commands opened.");
-        ServerCommandsDialog.Show(this, _viewModel.ServerCommands, _viewModel.RconConnection(), _viewModel.IsRestApiReady, _logger);
+        if (e.PropertyName == nameof(MainViewModel.State))
+            RefreshServerCommandsState();
     }
+
+    private void RefreshServerCommandsState() =>
+        _serverCommandsPanel.UpdateState(_viewModel.ServerCommands, _viewModel.RconConnection(),
+            _viewModel.IsRestApiReady, _viewModel.CanUseServerCommands);
 
     private void OnBackupLocation(object sender, RoutedEventArgs e)
     {
@@ -870,7 +882,8 @@ public partial class MainWindow : Window
         for (var i = 0; i < values.Length; i++)
         {
             var x = axisWidth + (values.Length == 1 ? 0 : i * plotWidth / (values.Length - 1));
-            var y = plotHeight - (values[i] / max * plotHeight);
+            var value = axisKind == MonitoringAxisKind.Fps ? Math.Clamp(values[i], 0, max) : values[i];
+            var y = plotHeight - (value / max * plotHeight);
             points.Add(new Point(x, y));
         }
 

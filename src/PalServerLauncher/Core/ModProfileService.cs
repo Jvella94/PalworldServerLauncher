@@ -137,6 +137,7 @@ public static class ModProfileService
 
     private static ModEntry NormalizeImportedMod(ModEntry mod, int index)
     {
+        mod.NormalizeLegacyNexusSource();
         mod.WorkshopId = mod.WorkshopId?.Trim() ?? "";
         mod.ModName = mod.ModName?.Trim() ?? "";
         mod.Note = mod.Note?.Trim() ?? "";

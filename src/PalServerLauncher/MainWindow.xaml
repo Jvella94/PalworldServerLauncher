@@ -317,7 +317,7 @@
         <ScrollViewer x:Name="SettingsPage" Grid.Row="3" Visibility="Collapsed" Margin="0,0,0,12"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-        <UniformGrid x:Name="SettingsCards" Columns="3">
+        <UniformGrid x:Name="SettingsCards" Columns="1">
 
             <Border Style="{StaticResource Box}">
                 <StackPanel>
@@ -430,9 +430,6 @@
                                  ToolTip="{x:Static loc:Strings.Main_RestCheckEveryTip}"/>
                         <TextBlock Text="{x:Static loc:Strings.Main_SecondsSuffix}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="4,0,0,0"/>
                     </StackPanel>
-                    <Button Content="{x:Static loc:Strings.Main_ServerCommands}" Click="OnOpenServerCommands" IsEnabled="{Binding CanUseServerCommands}"
-                            HorizontalAlignment="Left" Margin="0,6,0,0" ToolTipService.ShowOnDisabled="True"
-                            ToolTip="{x:Static loc:Strings.Main_ServerCommandsTip}"/>
                 </StackPanel>
             </Border>
         </UniformGrid>
@@ -499,26 +496,22 @@
               </StackPanel>
             </ScrollViewer>
 
-            <StackPanel x:Name="ServerPage" Visibility="Collapsed" Margin="0,8,0,0">
+            <ScrollViewer x:Name="ServerPage" Visibility="Collapsed" Margin="0,8,0,0"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
                 <TextBlock Text="Server" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Style="{StaticResource Box}">
+                <UniformGrid x:Name="ServerSummaryCards" Columns="2">
+                    <Border Style="{StaticResource Box}" Margin="0,0,8,8">
                         <StackPanel>
                             <TextBlock Text="Server controls" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                             <TextBlock Text="{Binding StateText}" FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold" Margin="0,0,0,6"/>
                             <WrapPanel>
                                 <Button Content="{Binding PrimaryActionText}" Command="{Binding PrimaryActionCommand}" MinWidth="110"/>
                                 <Button Content="Restart" Command="{Binding RestartCommand}"/>
-                                <Button Content="{x:Static loc:Strings.Main_ServerCommands}" Click="OnOpenServerCommands"
-                                        IsEnabled="{Binding CanUseServerCommands}"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
-                    <Border Grid.Column="1" Style="{StaticResource Box}" Margin="0">
+                    <Border Style="{StaticResource Box}" Margin="0,0,0,8">
                         <StackPanel>
                             <TextBlock Text="World save" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                             <TextBlock x:Name="WorldSavePath" Foreground="{x:Static local:Theme.TextMuted}"
@@ -531,8 +524,15 @@
                             </WrapPanel>
                         </StackPanel>
                     </Border>
-                </Grid>
-            </StackPanel>
+                </UniformGrid>
+                <Border Style="{StaticResource Box}" Margin="0">
+                    <StackPanel>
+                        <TextBlock Text="{x:Static loc:Strings.ServerCmd_Title}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
+                        <ContentControl x:Name="ServerCommandsHost"/>
+                    </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
 
             <ContentControl x:Name="ModsPage" Visibility="Collapsed" Margin="0,8,0,0"/>
 

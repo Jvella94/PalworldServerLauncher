@@ -2751,4 +2751,11 @@ So importieren?</value>
   <data name="Main_RecentActivity" xml:space="preserve"><value>Letzte Aktivitäten</value></data>
   <data name="Main_ViewAllLogs" xml:space="preserve"><value>Alle Protokolle anzeigen</value></data>
   <data name="Main_MoreActions" xml:space="preserve"><value>Weitere Aktionen</value></data>
+  <data name="Mods_UpdateSteamUnavailable" xml:space="preserve"><value>{0} (Steam nicht erreichbar)</value></data>
+  <data name="Mods_UpdateNexusKeyRequired" xml:space="preserve"><value>{0} (Nexus-API-Schlüssel erforderlich)</value></data>
+  <data name="Mods_UpdateNexusUnavailable" xml:space="preserve"><value>{0} (Nexus nicht erreichbar)</value></data>
+  <data name="Mods_UpdateNoRemote" xml:space="preserve"><value>{0} (keine Onlinequelle verfügbar)</value></data>
+  <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>Es konnten keine Mods überprüft werden.</value></data>
+  <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>Für die überprüften Mods wurden keine Updates gefunden.</value></data>
+  <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>Überprüfung nicht möglich:</value></data>
 </root>

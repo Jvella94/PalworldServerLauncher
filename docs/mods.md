@@ -21,7 +21,7 @@ Open **Mods** from the main window to use the mod tools described below.
 The **Mods** page contains the full mod editor:
 
 - **Mod sources** - Steam Workshop account and add controls, Nexus/ZIP installs, frameworks, and loose `.pak` files
-- **Mod actions** - update/rollback, profile, directory refresh, and local-client sync controls
+- **Mod actions** - profile, directory refresh, update checks, and local-client sync controls; Workshop update and rollback are in the Steam Workshop tab
 - **Installed Mod Library** - tracked mods, enable states, load order, and local-client sync
 
 Changes remain in the editor when switching pages. Use **Save** to apply them or **Cancel** to discard
@@ -61,10 +61,13 @@ The launcher tracks enabled mods in:
 This file is maintained by the launcher. Do not edit it while the server is running.
 
 The Mods panel also provides update checks, bulk updates, rollback snapshots, load-order controls,
-dependency warnings, profile export/import, and **Force** for mods whose author did not mark them server
-compatible. Force should be used only when the mod is known to be safe for a dedicated server.
+dependency warnings, and profile export/import. Mods without server support are not added to the active
+Workshop list. The launcher no longer forces server support: previously forced Workshop mods have their
+original metadata restored from the SteamCMD cache on the next sync. If the original is unavailable, the
+mod remains inactive until it can be restored.
 
-The Mods panel checks Steam Workshop and Nexus primary-file updates. UE4SS and PalSchema also show whether
+The Mods panel checks Steam Workshop and Nexus primary-file updates and lists mods it cannot check by name.
+UE4SS and PalSchema also show whether
 their framework files are detected and provide a dedicated **Check for updates** button.
 
 ## Editing mod config files
@@ -96,7 +99,8 @@ https://www.nexusmods.com/palworld/mods/3786
 ```
 
 URLs may include Nexus query parameters or end with a trailing slash. Configure a Nexus API key before
-installing Nexus mods or downloading the PalSchema framework.
+installing Nexus mods or downloading the PalSchema framework. Nexus downloads retain their Nexus source and
+mod ID regardless of whether they contain loose Paks, UE4SS scripts, or PalSchema content.
 
 ## Local ZIP mods
 

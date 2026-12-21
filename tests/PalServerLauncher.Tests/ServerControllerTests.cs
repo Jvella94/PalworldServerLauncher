@@ -1,10 +1,126 @@
 using System.Net.Sockets;
+using PalServerLauncher.Config;
 using PalServerLauncher.Core;
+using PalServerLauncher.Logging;
 
 namespace PalServerLauncher.Tests;
 
 public class ServerControllerTests
 {
+    [Fact]
+    public async Task Loose_paks_do_not_produce_missing_info_json_warnings()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-mod-sync-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var logger = new Logger(false, Path.Combine(root, "logs"));
+            var config = new LauncherConfig
+            {
+                ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false,
+                Mods =
+                [
+                    new ModEntry { ModName = "RawPak", FolderName = "RawPak", Source = "Nexus", ExternalId = "42" },
+                    new ModEntry { ModName = "MissingWorkshop", WorkshopId = "123", Source = "Steam" },
+                ],
+            };
+            using var controller = new ServerController(config, logger);
+            Directory.CreateDirectory(controller.ModService.LoosePaksDir);
+            File.WriteAllText(Path.Combine(controller.ModService.LoosePaksDir, "RawPak.pak"), "pak");
+
+            await controller.UpdateWorkshopModsAsync();
+
+            var log = File.ReadAllText(logger.FilePath);
+            Assert.DoesNotContain("Mod 'RawPak' has no readable Info.json", log);
+            Assert.Contains("Mod 'MissingWorkshop' has no readable Info.json", log);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Previously_forced_mod_is_not_activated_without_a_clean_original()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-force-sync-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var logger = new Logger(false, Path.Combine(root, "logs"));
+            var config = new LauncherConfig
+            {
+                ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false,
+                Mods = [new ModEntry { ModName = "Forced", WorkshopId = "123", ForceServerInstall = true }],
+            };
+            using var controller = new ServerController(config, logger);
+            var folder = Path.Combine(controller.ModService.WorkshopDir, "123");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Info.json"),
+                """{"PackageName":"ForcedPackage","InstallRule":[{"IsServer":true}]}""");
+
+            await controller.UpdateWorkshopModsAsync();
+
+            Assert.DoesNotContain("ActiveModList=ForcedPackage",
+                File.ReadAllText(controller.ModService.PalModSettingsPath));
+            Assert.True(config.Mods[0].ForceServerInstall);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Previously_forced_local_mod_is_not_activated_without_an_original()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-local-force-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var logger = new Logger(false, Path.Combine(root, "logs"));
+            var mod = new ModEntry { ModName = "Local", FolderName = "Local", Source = "Local", ForceServerInstall = true };
+            var config = new LauncherConfig
+            {
+                ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false, Mods = [mod],
+            };
+            using var controller = new ServerController(config, logger);
+            var folder = Path.Combine(controller.ModService.WorkshopDir, "Local");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Info.json"),
+                """{"PackageName":"LocalPackage","InstallRule":[{"IsServer":true}]}""");
+
+            await controller.UpdateWorkshopModsAsync();
+
+            Assert.DoesNotContain("ActiveModList=LocalPackage",
+                File.ReadAllText(controller.ModService.PalModSettingsPath));
+            Assert.True(mod.ForceServerInstall);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void Restore_original_workshop_info_requires_readable_metadata()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-restore-info-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var logger = new Logger(false, Path.Combine(root, "logs"));
+            using var controller = new ServerController(new LauncherConfig { ServerRoot = root }, logger);
+            var destination = Path.Combine(controller.ModService.WorkshopDir, "123", "Info.json");
+            var original = Path.Combine(new SteamCmd(root).WorkshopContentDir("123"), "Info.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(original)!);
+            const string forced = """{"PackageName":"Test","InstallRule":[{"IsServer":true}]}""";
+            const string clean = """{"PackageName":"Test","InstallRule":[{"IsServer":false}]}""";
+            File.WriteAllText(destination, forced);
+            File.WriteAllText(original, "invalid");
+
+            Assert.False(controller.RestoreOriginalModInfoCore("123"));
+            Assert.Equal(forced, File.ReadAllText(destination));
+
+            File.WriteAllText(original, clean);
+            Assert.True(controller.RestoreOriginalModInfoCore("123"));
+            Assert.Equal(clean, File.ReadAllText(destination));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void FindFreeUdpPort_returns_the_start_port_when_free()
     {
