@@ -163,6 +163,7 @@ public partial class MainWindow : Window
             return;
 
         OverviewCards.Columns = width >= 780 ? 3 : width >= 520 ? 2 : 1;
+        OverviewMetrics.Columns = width >= 700 ? 4 : width >= 360 ? 2 : 1;
         SettingsCards.Columns = width >= 840 ? 3 : width >= 560 ? 2 : 1;
     }
 

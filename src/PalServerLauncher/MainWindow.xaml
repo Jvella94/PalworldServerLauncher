@@ -445,8 +445,36 @@
                     <Setter Property="Margin" Value="0,0,8,6"/>
                 </Style>
             </Grid.Resources>
-            <StackPanel x:Name="OverviewPage" Visibility="Collapsed" Margin="0,8,0,0">
-                <DockPanel Margin="0,0,0,8">
+            <ScrollViewer x:Name="OverviewPage" Visibility="Collapsed" Margin="0,8,0,0"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <UniformGrid x:Name="OverviewMetrics" Columns="4" Margin="0,0,0,8">
+                    <Border Style="{StaticResource DashboardCard}">
+                        <StackPanel>
+                            <TextBlock Text="{x:Static loc:Strings.Main_StatCpu}" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{Binding Cpu}" FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource DashboardCard}">
+                        <StackPanel>
+                            <TextBlock Text="{x:Static loc:Strings.Main_StatMemory}" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{Binding Memory}" FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource DashboardCard}">
+                        <StackPanel>
+                            <TextBlock Text="{x:Static loc:Strings.Main_StatFps}" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{Binding Fps}" FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource DashboardCard}">
+                        <StackPanel>
+                            <TextBlock Text="{x:Static loc:Strings.Main_StatUptime}" Style="{StaticResource Caption}"/>
+                            <TextBlock Text="{Binding Uptime}" FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+                <DockPanel Margin="0,0,0,8" LastChildFill="False">
                     <TextBlock Text="{x:Static loc:Strings.Main_RecentActivity}" Style="{StaticResource SectionHeader}"
                                DockPanel.Dock="Left" VerticalAlignment="Center"/>
                     <Button Content="{x:Static loc:Strings.Main_ViewAllLogs}" Click="OnNavigateLogs"
@@ -468,7 +496,8 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </Border>
-            </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
 
             <StackPanel x:Name="ServerPage" Visibility="Collapsed" Margin="0,8,0,0">
                 <TextBlock Text="Server" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>

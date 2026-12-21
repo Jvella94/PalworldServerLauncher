@@ -89,12 +89,48 @@ public class MainWindowLayoutTests
                 Check(wideOverviewCardWidth >= 280,
                     $"Overview card width is {wideOverviewCardWidth} at wide size.");
 
+                var overviewPage = (FrameworkElement)window.FindName("OverviewPage")!;
+                var overviewMetrics = window.FindName("OverviewMetrics") as UniformGrid;
+                Check(overviewMetrics?.Columns == 4, "Overview metrics do not fit in one row at wide size.");
+                var overviewText = Descendants(overviewPage).OfType<TextBlock>().ToList();
+                foreach (var (property, value) in new[]
+                {
+                    ("Cpu", "24%"),
+                    ("Memory", "1.5 GB"),
+                    ("Fps", "60"),
+                    ("Uptime", "2h 30m"),
+                })
+                {
+                    var metric = overviewText.SingleOrDefault(text =>
+                        BindingOperations.GetBinding(text, TextBlock.TextProperty)?.Path?.Path == property);
+                    Check(metric?.Text == "-", $"Overview does not show unavailable {property} as '-'.");
+                    typeof(MainViewModel).GetProperty(property)!.SetValue(viewModel, value);
+                    Check(metric?.Text == value, $"Overview does not show the current {property} value.");
+                }
+
+                var viewAllLogs = Descendants(overviewPage).OfType<Button>()
+                    .SingleOrDefault(button => Equals(button.Content, Strings.Main_ViewAllLogs));
+                Check(viewAllLogs is not null, "Overview has no View all logs button.");
+                if (viewAllLogs is not null)
+                {
+                    Check(viewAllLogs.ActualWidth < overviewPage.ActualWidth / 2,
+                        $"View all logs is stretched to {viewAllLogs.ActualWidth}.");
+                    Check(viewAllLogs.TranslatePoint(new Point(viewAllLogs.ActualWidth, 0), overviewPage).X
+                        >= overviewPage.ActualWidth - 2,
+                        "View all logs is not aligned to the right edge.");
+                    viewAllLogs.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(logs.Visibility == Visibility.Visible, "View all logs does not navigate to Logs.");
+                    Check(overviewPage.Visibility == Visibility.Collapsed, "Overview remains visible on Logs.");
+                    ((Button)window.FindName("NavOverview")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+
                 mainContent.Measure(new Size(580, 450));
                 mainContent.Arrange(new Rect(0, 0, 580, 450));
                 mainContent.UpdateLayout();
                 var overviewCardWidth = overviewCards.Children.OfType<Border>().First().ActualWidth;
                 Check(overviewCardWidth >= 250,
                     $"Overview card width is {overviewCardWidth}; MainContent={mainContent.ActualWidth}, columns={((UniformGrid)overviewCards).Columns}.");
+                Check(overviewMetrics?.Columns == 2, "Overview metrics do not wrap at narrow size.");
 
                 ((Button)window.FindName("NavSettings")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
