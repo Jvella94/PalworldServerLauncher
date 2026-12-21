@@ -47,4 +47,14 @@ public class NexusModIdTests
         Assert.NotNull(selected);
         Assert.Equal(1, selected!.FileId);
     }
+
+    [Theory]
+    [InlineData(10, 11, true)]
+    [InlineData(11, 11, false)]
+    [InlineData(0, 11, false)]
+    [InlineData(10, 0, false)]
+    public void Compares_installed_and_latest_nexus_file_ids(long installed, long latest, bool expected)
+    {
+        Assert.Equal(expected, NexusModsClient.IsUpdateAvailable(installed, latest));
+    }
 }

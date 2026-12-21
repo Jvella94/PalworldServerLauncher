@@ -281,6 +281,8 @@ public sealed class ModsDialog : UserControl
             "Open the Palworld Nexus Mods catalog in your browser."));
         nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Nexus API setup", () => OpenUrl("https://www.nexusmods.com/users/myaccount?tab=api")),
             "Open Nexus Mods account API settings."));
+        nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Check Nexus updates", () => _ = OnCheckUpdates()),
+            "Check tracked Workshop and Nexus mods for available updates."));
         nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Install ZIP", OnInstallModZip),
             "Install a regular mod from a local ZIP archive."));
         SpaceButtons(nexusButtons);
@@ -883,7 +885,7 @@ public sealed class ModsDialog : UserControl
                         var latestLabel = latest.Version.Length > 0 ? latest.Version : $"file {latest.FileId}";
                         available.Add($"{name} (Nexus; installed file unknown, latest {latestLabel})");
                     }
-                    else if (row.Entry.NexusFileId != latest.FileId)
+                    else if (NexusModsClient.IsUpdateAvailable(row.Entry.NexusFileId, latest.FileId))
                     {
                         var name = row.Entry.ModName.Length > 0 ? row.Entry.ModName : row.Entry.ExternalId;
                         var installedLabel = row.Entry.NexusVersion.Length > 0
