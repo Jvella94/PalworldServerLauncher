@@ -27,6 +27,9 @@ public class MainWindowLayoutTests
             var config = new LauncherConfig
             {
                 ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+                ModsEnabled = true,
+                Mods = [new ModEntry { ModName = "One", Enabled = true },
+                    new ModEntry { ModName = "Two", Enabled = false }],
             };
             var serverSettingsPath = PalServerLauncher.Core.ServerController.PalWorldSettingsPathFor(config.ServerRoot);
             Directory.CreateDirectory(Path.GetDirectoryName(serverSettingsPath)!);
@@ -40,6 +43,18 @@ public class MainWindowLayoutTests
             try
             {
                 var failures = new List<string>();
+                var modsMetric = (TextBlock)window.FindName("ConfiguredModsMetric")!;
+                Assert.NotNull(modsMetric);
+                Assert.Equal("1 / 2", viewModel.ConfiguredModsSummary);
+                config.Mods[1].Enabled = true;
+                viewModel.ApplyModSettings();
+                Assert.Equal("2 / 2", viewModel.ConfiguredModsSummary);
+                config.ModsEnabled = false;
+                viewModel.ApplyModSettings();
+                Assert.Contains("2 / 2", viewModel.ConfiguredModsSummary);
+                Assert.Contains("off", viewModel.ConfiguredModsSummary);
+                config.ModsEnabled = true;
+                viewModel.ApplyModSettings();
                 void Check(bool condition, string message)
                 {
                     if (!condition)

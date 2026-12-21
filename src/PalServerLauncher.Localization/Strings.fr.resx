@@ -2850,4 +2850,28 @@ L'importer de cette façon ?</value>
   <data name="Mods_NexusKeyRequired" xml:space="preserve"><value>Enter a Nexus API key first.</value></data>
   <data name="Mods_NexusKeyValid" xml:space="preserve"><value>The Nexus API key is valid.</value></data>
   <data name="Mods_NexusKeyInvalid" xml:space="preserve"><value>Could not validate the Nexus API key. {0}</value></data>
+  <data name="Mods_LogButton" xml:space="preserve">
+    <value>Logs</value>
+  </data>
+  <data name="Mods_LogTip" xml:space="preserve">
+    <value>Search retained launcher logs for this mod.</value>
+  </data>
+  <data name="Mods_LogResults" xml:space="preserve">
+    <value>Matching lines for {0} (up to the latest 500). Lines without a mod identifier may be missed.</value>
+  </data>
+  <data name="Mods_LogNoResults" xml:space="preserve">
+    <value>No matching lines were found in retained launcher logs.</value>
+  </data>
+  <data name="Mods_LogFailed" xml:space="preserve">
+    <value>Could not search the mod logs.</value>
+  </data>
+  <data name="Main_ModsConfigured" xml:space="preserve">
+    <value>Configured mods</value>
+  </data>
+  <data name="Main_ModsConfiguredTip" xml:space="preserve">
+    <value>Enabled tracked mods / total tracked mods. This does not confirm the mods loaded.</value>
+  </data>
+  <data name="Main_ModsManagementOff" xml:space="preserve">
+    <value>{0} (mod management off)</value>
+  </data>
 </root>

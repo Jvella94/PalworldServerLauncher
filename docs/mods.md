@@ -36,8 +36,13 @@ infrastructure rather than user-installed script mods. These include `shared`, `
 `BPML_GenericFunctions`, `BPModLoaderMod`, `jsbLuaProfilerMod`, and `Keybinds`.
 
 The Installed Mod Library includes name/source search, source and enable-state filters, bulk enable/disable
-controls, bulk local-client sync controls, and an unsaved-change summary. Mod removals use the mod's actual
+controls, individual local-client sync settings, and an unsaved-change summary. Mod removals use the mod's actual
 source layout: Workshop/Nexus/ZIP folders, loose Pak-family files, or a PalSchema content package.
+
+The Overview shows configured enabled and tracked mod counts, not whether the game loaded each mod. In the
+library, **Logs** searches retained launcher session logs for the mod's name, package, folder, or Workshop ID
+and shows up to the latest 500 matching lines. Errors that do not identify the mod can be missed; consult the
+full logs when investigating. The displayed installed date updates after a successful mod replacement.
 
 ## Steam Workshop mods
 
@@ -172,8 +177,8 @@ ExampleMod.ucas
 
 Use **Open loose Paks folder** in **Frameworks** to reach this location. Use **Refresh directories** to add
 untracked Pak groups to the Installed Mod Library. Enable or disable them there and select **Save**: disabled
-files are renamed with `.disabled` so the engine does not load them; no files are deleted. Each group shows
-the latest local modification time among its files; this is not necessarily the mod's release date.
+files are renamed with `.disabled` so the engine does not load them; no files are deleted. Hover over the group
+name to see the latest local modification time among its files; this is not necessarily the mod's release date.
 
 When a loose `.pak` mod prevents the server from finishing launch, use the included diagnostic script:
 

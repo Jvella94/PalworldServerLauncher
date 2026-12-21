@@ -85,6 +85,7 @@ public sealed class ModsDialog : UserControl
         public required CheckBox Enabled;
         public required CheckBox SyncLocal;
         public required TextBlock Name;
+        public required TextBlock Installed;
         public required FrameworkElement Panel;
     }
 
@@ -329,6 +330,10 @@ public sealed class ModsDialog : UserControl
         frameworkActions.Children.Add(frameworkUpdates);
         frameworkActions.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_OpenLoosePaksFolderButton, () => _modService.OpenLoosePaksFolder()),
             "Open the loose .pak/.utoc/.ucas mod folder."));
+        frameworkActions.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_OpenUe4ssFolderButton, OnOpenUe4ss),
+            "Open the active UE4SS Mods folder, or report when UE4SS is not installed."));
+        frameworkActions.Children.Add(ButtonWithTooltip(MakeButton("Open PalSchema folder", () => _modService.OpenPalSchemaFolder()),
+            "Open the PalSchema content folder in Explorer."));
         SpaceButtons(frameworkActions);
         frameworksPanel.Children.Add(frameworkActions);
         frameworksPanel.Children.Add(Header("UE4SS"));
@@ -353,8 +358,6 @@ public sealed class ModsDialog : UserControl
             "Install a downloaded UE4SS framework ZIP."));
         ue4ssButtons.Children.Add(ButtonWithTooltip(MakeButton("Remove", OnRemoveUe4ss),
             "Remove a detected hand-installed or deployed UE4SS framework."));
-        ue4ssButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_OpenUe4ssFolderButton, OnOpenUe4ss),
-            "Open the active UE4SS Mods folder, or report when UE4SS is not installed."));
         SpaceButtons(ue4ssButtons);
         frameworksPanel.Children.Add(ue4ssButtons);
 
@@ -374,8 +377,6 @@ public sealed class ModsDialog : UserControl
             "Install a downloaded PalSchema framework ZIP containing PalSchema DLL and JSON content."));
         palSchemaButtons.Children.Add(ButtonWithTooltip(MakeButton("Import JSON content", OnImportPalSchemaJson),
             "Copy a PalSchema JSON content file into the PalSchema Content folder."));
-        palSchemaButtons.Children.Add(ButtonWithTooltip(MakeButton("Open PalSchema folder", () => _modService.OpenPalSchemaFolder()),
-            "Open the PalSchema content folder in Explorer."));
         palSchemaButtons.Children.Add(ButtonWithTooltip(MakeButton("Remove", OnRemovePalSchema),
             "Remove the PalSchema framework DLLs and content folders."));
         SpaceButtons(palSchemaButtons);
@@ -431,8 +432,6 @@ public sealed class ModsDialog : UserControl
         var bulk = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
         bulk.Children.Add(MakeButton("Enable all", () => SetAllRowsEnabled(true)));
         bulk.Children.Add(MakeButton("Disable all", () => SetAllRowsEnabled(false)));
-        bulk.Children.Add(MakeButton("Enable client sync", () => SetAllRowsClientSync(true)));
-        bulk.Children.Add(MakeButton("Disable client sync", () => SetAllRowsClientSync(false)));
         SpaceButtons(bulk);
         stack.Children.Add(bulk);
 
@@ -981,6 +980,14 @@ public sealed class ModsDialog : UserControl
         try
         {
             await _updateWorkshopMods();
+            foreach (var row in _rows)
+            {
+                var original = _config.Mods.FirstOrDefault(mod => ReferenceIdsMatch(mod, row.Entry));
+                if (original is null)
+                    continue;
+                row.Entry.TimeInstalled = original.TimeInstalled;
+                UpdateInstalledDate(row.Installed, row.Entry);
+            }
             ChoiceDialog.Show(_owner, "Workshop mods updated",
                 "The Workshop update and mod-sync pipeline completed. Review the launcher log for per-mod results.",
                 Strings.Common_OK);
@@ -1514,21 +1521,21 @@ public sealed class ModsDialog : UserControl
         remoteUpdate.MinWidth = 0;
         remoteUpdate.Margin = new Thickness(2);
 
+        var logs = MakeButton(Strings.Mods_LogButton, () => _ = ShowModLogsAsync(entry));
+        logs.ToolTip = Strings.Mods_LogTip;
+        logs.MinWidth = 0;
+        logs.Margin = new Thickness(2);
+
         var remove = CloseButton(() => DeleteRow(entry), Strings.Mods_DeleteModTip, squareSize: 24);
         remove.Margin = new Thickness(6, 0, 0, 0);
 
         var installed = new TextBlock
         {
-            Text = entry.TimeInstalled > 0
-                ? DateTimeOffset.FromUnixTimeSeconds(entry.TimeInstalled).ToLocalTime().ToString("yyyy-MM-dd")
-                : "Unknown",
             Foreground = Muted,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = entry.TimeInstalled > 0
-                ? $"Installed {DateTimeOffset.FromUnixTimeSeconds(entry.TimeInstalled).ToLocalTime():g}"
-                : "Installation time is not known for this existing mod.",
         };
+        UpdateInstalledDate(installed, entry);
 
         var up = MakeButton("▲", () => MoveRow(entry, -1));
         up.ToolTip = "Move this mod earlier in load order.";
@@ -1561,6 +1568,7 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });                       // config
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });                       // source
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });                       // update
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });                       // logs
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });                       // remove
         Grid.SetColumn(enabled, 0);
         Grid.SetColumn(name, 1);
@@ -1571,7 +1579,8 @@ public sealed class ModsDialog : UserControl
         Grid.SetColumn(editConfig, 6);
         Grid.SetColumn(remoteSource, 7);
         Grid.SetColumn(remoteUpdate, 8);
-        Grid.SetColumn(remove, 9);
+        Grid.SetColumn(logs, 9);
+        Grid.SetColumn(remove, 10);
         grid.Children.Add(enabled);
         grid.Children.Add(name);
         grid.Children.Add(idCell);
@@ -1581,6 +1590,7 @@ public sealed class ModsDialog : UserControl
         grid.Children.Add(editConfig);
         grid.Children.Add(remoteSource);
         grid.Children.Add(remoteUpdate);
+        grid.Children.Add(logs);
         grid.Children.Add(remove);
 
         var border = new Border
@@ -1594,8 +1604,27 @@ public sealed class ModsDialog : UserControl
             Enabled = enabled,
             SyncLocal = syncLocal,
             Name = name,
+            Installed = installed,
             Panel = border,
         };
+    }
+
+    private async Task ShowModLogsAsync(ModEntry entry)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(_logger.FilePath)!;
+            var lines = await Task.Run(() => ModLogSearch.Find(directory, entry));
+            ChoiceDialog.ShowWithDetail(_owner, Strings.Mods_LogButton,
+                string.Format(Strings.Mods_LogResults, ModLabel(entry)),
+                lines.Count == 0 ? Strings.Mods_LogNoResults : string.Join(Environment.NewLine, lines),
+                null, Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Error(Strings.Mods_LogFailed, ex);
+            ChoiceDialog.Show(_owner, Strings.Mods_LogFailed, ex.Message, Strings.Common_OK);
+        }
     }
 
     private void EditRemoteSource(ModEntry entry)
@@ -1630,7 +1659,7 @@ public sealed class ModsDialog : UserControl
 
     private void UpdateModName(TextBlock text, ModEntry entry)
     {
-        var displayName = entry.ModName;
+        var tooltip = entry.ModName;
         var loosePak = FindLoosePak(entry);
         if (loosePak is not null)
         {
@@ -1638,13 +1667,13 @@ public sealed class ModsDialog : UserControl
                 .Where(File.Exists)
                 .Select(file => (DateTime?)File.GetLastWriteTime(file))
                 .Max();
-            displayName = string.Format(Strings.Mods_LoosePakLastModified, displayName,
+            tooltip = string.Format(Strings.Mods_LoosePakLastModified, entry.ModName,
                 latest?.ToString("g") ?? Strings.Mods_LoosePakTimeUnavailable);
         }
-        text.Text = displayName;
-        text.ToolTip = displayName;
-        text.TextTrimming = loosePak is null ? TextTrimming.CharacterEllipsis : TextTrimming.None;
-        text.TextWrapping = loosePak is null ? TextWrapping.NoWrap : TextWrapping.Wrap;
+        text.Text = entry.ModName;
+        text.ToolTip = tooltip;
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.TextWrapping = TextWrapping.NoWrap;
     }
 
     private async Task UpdateRemoteModAsync(ModEntry entry)
@@ -1754,6 +1783,7 @@ public sealed class ModsDialog : UserControl
                     break;
                 }
             }
+            original.TimeInstalled = entry.TimeInstalled;
             original.NexusFileId = entry.NexusFileId;
             original.NexusVersion = entry.NexusVersion;
             original.NexusUploadTimestamp = entry.NexusUploadTimestamp;
@@ -1761,6 +1791,8 @@ public sealed class ModsDialog : UserControl
             original.RemoteFileName = entry.RemoteFileName;
             original.RemoteUpdated = entry.RemoteUpdated;
             original.TimeUpdated = entry.TimeUpdated;
+            var installedCell = _rows.First(row => ReferenceEquals(row.Entry, entry)).Installed;
+            UpdateInstalledDate(installedCell, entry);
             if (SaveRemoteUpdate is null)
                 _config.SaveOrThrow();
             else
@@ -1772,6 +1804,23 @@ public sealed class ModsDialog : UserControl
             or InvalidOperationException or JsonException or TaskCanceledException)
         {
             var message = installed ? $"{Strings.Mods_RemoteSaveFailed}\n\n{ex.Message}" : ex.Message;
+            if (!installed && entry.TimeInstalled != original.TimeInstalled)
+            {
+                original.TimeInstalled = entry.TimeInstalled;
+                UpdateInstalledDate(_rows.First(row => ReferenceEquals(row.Entry, entry)).Installed, entry);
+                try
+                {
+                    if (SaveRemoteUpdate is null)
+                        _config.SaveOrThrow();
+                    else
+                        SaveRemoteUpdate();
+                }
+                catch (Exception saveError) when (saveError is IOException or UnauthorizedAccessException)
+                {
+                    _logger.Error(Strings.Mods_RemoteSaveFailed, saveError);
+                    message += $"\n\n{Strings.Mods_RemoteSaveFailed}\n\n{saveError.Message}";
+                }
+            }
             _operationStatus.Text = Strings.Mods_RemoteUpdateFailed;
             _logger.Info($"{Strings.Mods_RemoteUpdateFailed}: {ex.Message}");
             ChoiceDialog.Show(_owner, Strings.Mods_RemoteUpdateFailed, message, Strings.Common_OK);
@@ -1783,6 +1832,16 @@ public sealed class ModsDialog : UserControl
             if (_operationStatus.Text == Strings.Mods_RemoteUpdating)
                 _operationStatus.Text = Strings.Mods_RemoteCancelled;
         }
+    }
+
+    private static void UpdateInstalledDate(TextBlock text, ModEntry entry)
+    {
+        text.Text = entry.TimeInstalled > 0
+            ? DateTimeOffset.FromUnixTimeSeconds(entry.TimeInstalled).ToLocalTime().ToString("yyyy-MM-dd")
+            : "Unknown";
+        text.ToolTip = entry.TimeInstalled > 0
+            ? $"Installed {DateTimeOffset.FromUnixTimeSeconds(entry.TimeInstalled).ToLocalTime():g}"
+            : "Installation time is not known for this existing mod.";
     }
 
     private static async Task<byte[]> DownloadRemoteFileAsync(Uri url)
@@ -1884,13 +1943,6 @@ public sealed class ModsDialog : UserControl
             row.Enabled.IsChecked = enabled;
         RefreshWarning();
         RefreshDependencyStatus();
-        RefreshPendingStatus();
-    }
-
-    private void SetAllRowsClientSync(bool enabled)
-    {
-        foreach (var row in GetFilteredRows())
-            row.SyncLocal.IsChecked = enabled;
         RefreshPendingStatus();
     }
 
@@ -2191,6 +2243,7 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
         AddHeaderCell(grid, 0, Strings.Mods_ColOn);
         AddHeaderCell(grid, 1, Strings.Mods_ColName);
@@ -2218,6 +2271,7 @@ public sealed class ModsDialog : UserControl
         AddHeaderCell(grid, 6, "Config");
         AddHeaderCell(grid, 7, Strings.Mods_RemoteSourceButton);
         AddHeaderCell(grid, 8, Strings.Mods_RemoteUpdateButton);
+        AddHeaderCell(grid, 9, Strings.Mods_LogButton);
         return grid;
     }
 

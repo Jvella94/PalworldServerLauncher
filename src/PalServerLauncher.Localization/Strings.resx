@@ -2844,4 +2844,28 @@ Import it that way?</value>
   <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>No mods could be checked.</value></data>
   <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>No updates were detected among the mods checked.</value></data>
   <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>Could not check:</value></data>
+  <data name="Mods_LogButton" xml:space="preserve">
+    <value>Logs</value>
+  </data>
+  <data name="Mods_LogTip" xml:space="preserve">
+    <value>Search retained launcher logs for this mod.</value>
+  </data>
+  <data name="Mods_LogResults" xml:space="preserve">
+    <value>Matching lines for {0} (up to the latest 500). Lines without a mod identifier may be missed.</value>
+  </data>
+  <data name="Mods_LogNoResults" xml:space="preserve">
+    <value>No matching lines were found in retained launcher logs.</value>
+  </data>
+  <data name="Mods_LogFailed" xml:space="preserve">
+    <value>Could not search the mod logs.</value>
+  </data>
+  <data name="Main_ModsConfigured" xml:space="preserve">
+    <value>Configured mods</value>
+  </data>
+  <data name="Main_ModsConfiguredTip" xml:space="preserve">
+    <value>Enabled tracked mods / total tracked mods. This does not confirm the mods loaded.</value>
+  </data>
+  <data name="Main_ModsManagementOff" xml:space="preserve">
+    <value>{0} (mod management off)</value>
+  </data>
 </root>

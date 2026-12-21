@@ -467,6 +467,13 @@
                             <TextBlock Text="{Binding Uptime}" FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold"/>
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource DashboardCard}" ToolTip="{x:Static loc:Strings.Main_ModsConfiguredTip}">
+                        <StackPanel>
+                            <TextBlock Text="{x:Static loc:Strings.Main_ModsConfigured}" Style="{StaticResource Caption}"/>
+                            <TextBlock x:Name="ConfiguredModsMetric" Text="{Binding ConfiguredModsSummary}"
+                                       FontSize="{x:Static local:Metrics.FontSubhead}" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Border>
                 </UniformGrid>
                 <DockPanel Margin="0,0,0,8" LastChildFill="False">
                     <TextBlock Text="{x:Static loc:Strings.Main_RecentActivity}" Style="{StaticResource SectionHeader}"

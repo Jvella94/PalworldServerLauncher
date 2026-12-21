@@ -337,9 +337,22 @@ public partial class MainViewModel : ObservableObject
         _controller.UpdateLinkedWorkshopModAsync(entry, workshopId);
 
     /// <summary>Called after the Mods page saves. Mods deploy on the next start/restart, so this just notes it.</summary>
-    public void ApplyModSettings() => _logger.Info(_config.ModsEnabled
-        ? "Mod settings saved. Enabled mods apply on the next server start or restart."
-        : "Mods disabled. They'll be turned off on the next server start.");
+    public string ConfiguredModsSummary
+    {
+        get
+        {
+            var count = $"{_config.Mods.Count(mod => mod.Enabled)} / {_config.Mods.Count}";
+            return _config.ModsEnabled ? count : string.Format(Strings.Main_ModsManagementOff, count);
+        }
+    }
+
+    public void ApplyModSettings()
+    {
+        OnPropertyChanged(nameof(ConfiguredModsSummary));
+        _logger.Info(_config.ModsEnabled
+            ? "Mod settings saved. Enabled mods apply on the next server start or restart."
+            : "Mods disabled. They'll be turned off on the next server start.");
+    }
 
     /// <summary>Reconnect the Discord bot after its settings changed in the Discord dialog.</summary>
     public void ApplyDiscordSettings() => _controller.ApplyDiscordSettings();

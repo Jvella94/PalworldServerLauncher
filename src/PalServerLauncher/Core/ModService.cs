@@ -73,8 +73,9 @@ public sealed class ModService
     /// that removed files leaves no stale ones behind, and any prior Force injection is cleanly replaced by the
     /// author's Info.json. Returns false if the source isn't there (the download didn't land).
     /// </summary>
-    public bool CopyDownloadedMod(string workshopId, string sourceDir)
+    public bool CopyDownloadedMod(ModEntry mod, string sourceDir)
     {
+        var workshopId = mod.WorkshopId;
         if (!Directory.Exists(sourceDir))
         {
             _logger.Info($"Downloaded mod {workshopId} wasn't found at {sourceDir}.");
@@ -84,6 +85,7 @@ public sealed class ModService
         if (Directory.Exists(destDir))
             Directory.Delete(destDir, recursive: true);
         CopyDirectory(sourceDir, destDir);
+        mod.TimeInstalled = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         _logger.Info($"Installed mod {workshopId} into Mods\\Workshop.");
         return true;
     }
@@ -935,6 +937,12 @@ public sealed class ModService
     }
 
     public void UpdateExistingModDirectory(ModEntry entry, string downloadedDirectory)
+    {
+        ReplaceExistingModDirectory(entry, downloadedDirectory);
+        entry.TimeInstalled = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    }
+
+    private void ReplaceExistingModDirectory(ModEntry entry, string downloadedDirectory)
     {
         if (!string.IsNullOrWhiteSpace(entry.BundleId))
             throw new InvalidDataException("Bundled mods cannot be updated automatically.");

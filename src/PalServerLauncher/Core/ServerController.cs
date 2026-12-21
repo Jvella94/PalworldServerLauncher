@@ -1893,8 +1893,11 @@ public sealed class ServerController : IDisposable
         // Mirror a clean copy from SteamCMD's cache (replaces any prior Force injection with the author's file).
         // Only record the sync signature if the copy actually landed, so a missing source is retried next start
         // instead of being pinned as up-to-date.
-        if (ModService.CopyDownloadedMod(mod.WorkshopId, _steamCmd.WorkshopContentDir(mod.WorkshopId)))
+        if (ModService.CopyDownloadedMod(mod, _steamCmd.WorkshopContentDir(mod.WorkshopId)))
+        {
             state.Items[mod.WorkshopId] = new ModSyncEntry { Manifest = liveManifest, Forced = false };
+            _config.SaveOrThrow();
+        }
     }
 
     internal bool RestoreOriginalModInfoCore(string workshopId)

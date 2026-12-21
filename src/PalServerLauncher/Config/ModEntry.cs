@@ -54,7 +54,7 @@ public sealed class ModEntry
     /// <summary>Steam's last-updated timestamp for the Workshop item, for an "update available" hint.</summary>
     public long TimeUpdated { get; set; }
 
-    /// <summary>UTC Unix timestamp recorded when this mod was first installed or imported.</summary>
+    /// <summary>UTC Unix timestamp recorded when this mod was last installed, updated, or imported.</summary>
     public long TimeInstalled { get; set; }
 
     /// <summary>Nexus primary file ID last installed for an Nexus-sourced mod.</summary>

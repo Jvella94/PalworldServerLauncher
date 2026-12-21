@@ -56,6 +56,12 @@ internal static class ModsPageTestAssertions
         var openLoose = frameworkButtons.Single(button =>
             Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_OpenLoosePaksFolderButton));
         Assert.Same(updateFrameworks.Parent, openLoose.Parent);
+        Assert.Same(updateFrameworks.Parent, frameworkButtons.Single(button =>
+            Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_OpenUe4ssFolderButton)).Parent);
+        Assert.Same(updateFrameworks.Parent, frameworkButtons.Single(button =>
+            Equals(button.Content, "Open PalSchema folder")).Parent);
+        Assert.DoesNotContain(Descendants(editor).OfType<Button>(), button =>
+            Equals(button.Content, "Enable client sync") || Equals(button.Content, "Disable client sync"));
         var libraryHeaderGrid = Descendants(editor).OfType<Grid>()
             .Single(grid => grid.Children.OfType<TextBlock>()
                 .Any(text => Equals(text.Text, PalServerLauncher.Localization.Strings.Mods_ColName)));
@@ -78,6 +84,7 @@ internal static class ModsPageTestAssertions
         Assert.True(remoteCheck.TranslatePoint(new Point(), editor).Y
             < librarySearch.TranslatePoint(new Point(), editor).Y);
         AssertRemoteSourceIcons(logger);
+        AssertModLogAction(editor, logger);
         Assert.False(editor.HasUnsavedChanges);
 
         var enable = Descendants(editor).OfType<CheckBox>()
@@ -191,6 +198,44 @@ internal static class ModsPageTestAssertions
         AssertLoosePakShowsLatestModification(logger);
         AssertLoosePakSelectionIsAppliedOnSave(logger);
         AssertNexusKeyModalEditsPendingSettings(logger);
+    }
+
+    private static void AssertModLogAction(ModsDialog editor, Logger logger)
+    {
+        logger.Server("First: test mod error");
+        var oldContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        var frame = new DispatcherFrame();
+        string? details = null;
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            var dialog = Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault();
+            if (dialog is not null)
+            {
+                details = Descendants(dialog).OfType<TextBox>().Single().Text;
+                dialog.Close();
+                frame.Continue = false;
+            }
+            if (DateTime.UtcNow > deadline)
+                frame.Continue = false;
+        };
+        try
+        {
+            timer.Start();
+            Descendants(editor).OfType<Button>()
+                .First(button => Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_LogButton))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.PushFrame(frame);
+            Assert.NotNull(details);
+            Assert.Contains("First: test mod error", details);
+        }
+        finally
+        {
+            timer.Stop();
+            SynchronizationContext.SetSynchronizationContext(oldContext);
+        }
     }
 
     private static void AssertLoosePakSelectionIsAppliedOnSave(Logger logger)
@@ -362,7 +407,8 @@ internal static class ModsPageTestAssertions
             {
                 var label = Descendants(editor).OfType<TextBlock>()
                     .Single(text => text.Text.StartsWith("Example", StringComparison.Ordinal));
-                Assert.Contains(File.GetLastWriteTime(newFile).ToString("g"), label.Text);
+                Assert.Equal("Example", label.Text);
+                Assert.Contains(File.GetLastWriteTime(newFile).ToString("g"), label.ToolTip.ToString());
                 var row = (Grid)label.Parent;
                 var enabled = row.Children.OfType<CheckBox>().Single(check => Grid.GetColumn(check) == 0);
                 Assert.False(enabled.IsChecked);
@@ -371,7 +417,8 @@ internal static class ModsPageTestAssertions
                     Application.Current.Windows.OfType<ChoiceDialog>().Single().Close()));
                 Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Refresh directories"))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert.Contains(File.GetLastWriteTime(newFile).ToString("g"), label.Text);
+                Assert.Equal("Example", label.Text);
+                Assert.Contains(File.GetLastWriteTime(newFile).ToString("g"), label.ToolTip.ToString());
                 Assert.False(enabled.IsChecked);
             }
             finally { owner.Close(); }
@@ -545,6 +592,7 @@ internal static class ModsPageTestAssertions
             {
                 ModName = "Example", FolderName = "example", PackageName = "Example",
                 Source = "Nexus", ExternalId = "123", NexusFileId = 1, NexusVersion = "1.0",
+                TimeInstalled = 946684800,
             }],
         };
         var service = new ModService(root, logger);
@@ -632,12 +680,16 @@ internal static class ModsPageTestAssertions
                 else
                     Assert.True(failure);
                 Assert.Equal(1, config.Mods[0].NexusFileId);
+                Assert.Equal(946684800, config.Mods[0].TimeInstalled);
                 Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "mod.pak")));
             }
             else
             {
                 Assert.True(success, $"Prompts: {string.Join(" | ", prompts)}; saved: {saved}; paths: {string.Join(", ", handler.Paths)}");
                 Assert.True(saved);
+                Assert.True(config.Mods[0].TimeInstalled > 946684800);
+                Assert.Contains(Descendants(editor).OfType<TextBlock>(), text =>
+                    text.Text == DateTimeOffset.FromUnixTimeSeconds(config.Mods[0].TimeInstalled).ToLocalTime().ToString("yyyy-MM-dd"));
                 Assert.Equal(22, config.Mods[0].NexusFileId);
                 Assert.Equal("2.0", config.Mods[0].NexusVersion);
                 Assert.Equal("/v1/games/palworld/mods/123/files/22/download_link.json", handler.LinkPath);

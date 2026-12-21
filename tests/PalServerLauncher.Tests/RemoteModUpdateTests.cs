@@ -9,6 +9,25 @@ namespace PalServerLauncher.Tests;
 public class RemoteModUpdateTests
 {
     [Fact]
+    public void Workshop_copy_updates_installation_time_only_when_source_exists()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var source = Path.Combine(root, "download");
+            var entry = new ModEntry { WorkshopId = "123", TimeInstalled = 946684800 };
+            Assert.False(service.CopyDownloadedMod(entry, source));
+            Assert.Equal(946684800, entry.TimeInstalled);
+            Directory.CreateDirectory(source);
+            File.WriteAllText(Path.Combine(source, "mod.pak"), "new");
+            Assert.True(service.CopyDownloadedMod(entry, source));
+            Assert.True(entry.TimeInstalled > 946684800);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Updates_matching_workshop_folder_and_preserves_existing_config()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
@@ -20,7 +39,8 @@ public class RemoteModUpdateTests
             File.WriteAllText(Path.Combine(folder, "Info.json"), """{"PackageName":"Example"}""");
             File.WriteAllText(Path.Combine(folder, "settings.ini"), "user setting");
             File.WriteAllText(Path.Combine(folder, "mod.pak"), "old");
-            var entry = new ModEntry { Source = "Local", FolderName = "local-example", PackageName = "Example" };
+            var entry = new ModEntry { Source = "Local", FolderName = "local-example", PackageName = "Example",
+                TimeInstalled = 946684800 };
             var archive = Archive(("Wrapper/Info.json", """{"PackageName":"Example"}"""),
                 ("Wrapper/settings.ini", "default"), ("Wrapper/mod.pak", "new"));
 
@@ -30,6 +50,7 @@ public class RemoteModUpdateTests
             Assert.Equal("user setting", File.ReadAllText(Path.Combine(folder, "settings.ini")));
             Assert.Equal("local-example", entry.FolderName);
             Assert.Equal("Local", entry.Source);
+            Assert.True(entry.TimeInstalled > 946684800);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -47,11 +68,13 @@ public class RemoteModUpdateTests
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, "Info.json"), """{"PackageName":"Example"}""");
             File.WriteAllText(Path.Combine(folder, "mod.pak"), "old");
-            var entry = new ModEntry { Source = "Local", FolderName = "local-example", PackageName = "Example" };
+            var entry = new ModEntry { Source = "Local", FolderName = "local-example", PackageName = "Example",
+                TimeInstalled = 946684800 };
 
             Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry,
                 Archive(("Info.json", newInfo), ("mod.pak", "new")), "update.zip"));
             Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "mod.pak")));
+            Assert.Equal(946684800, entry.TimeInstalled);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
