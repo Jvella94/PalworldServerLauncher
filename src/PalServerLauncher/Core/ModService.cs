@@ -973,6 +973,30 @@ public sealed class ModService
                     _logger.Info($"Installed PalSchema Nexus mod {modId}.");
                     return palSchemaEntry;
                 }
+
+                var pakFiles = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
+                    .Where(file => LoosePakMods.IsPakFamily(file))
+                    .ToList();
+                if (pakFiles.Count > 0)
+                {
+                    Directory.CreateDirectory(LoosePaksDir);
+                    foreach (var file in pakFiles)
+                        File.Copy(file, Path.Combine(LoosePaksDir, Path.GetFileName(file)), overwrite: true);
+                    var baseName = LoosePakMods.Scan(pakFiles.Select(file => Path.GetFileName(file)!))
+                        .FirstOrDefault()?.BaseName
+                        ?? $"Nexus mod {modId}";
+                    _logger.Info($"Installed loose Pak-family Nexus mod {modId}.");
+                    return new ModEntry
+                    {
+                        ModName = baseName,
+                        FolderName = baseName,
+                        PackageName = baseName,
+                        Source = "Nexus",
+                        ExternalId = modId.ToString(),
+                        Enabled = true,
+                        TimeInstalled = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    };
+                }
             }
             var folderName = $"nexus-{modId}";
             var destination = Path.Combine(WorkshopDir, folderName);
