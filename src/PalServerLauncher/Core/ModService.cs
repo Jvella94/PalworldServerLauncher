@@ -1164,11 +1164,9 @@ public sealed class ModService
         var win64 = Path.Combine(root, "Pal", "Binaries", "Win64");
         Directory.CreateDirectory(win64);
 
-        var scriptName = mod.ModName;
-        var scriptSource = Ue4ssDeployed
-            ? Path.Combine(Ue4ssModsDir, scriptName)
-            : Path.Combine(CustomUe4ssModsDir, scriptName);
-        if (Directory.Exists(scriptSource))
+        var scriptName = "";
+        var scriptSource = ResolveUe4ssScriptSource(mod, out scriptName);
+        if (scriptSource.Length > 0)
         {
             var scriptTarget = Path.Combine(win64, "ue4ss", "Mods", scriptName);
             Directory.CreateDirectory(scriptTarget);
@@ -1242,6 +1240,26 @@ public sealed class ModService
             _logger.Info($"Synced PalSchema content for '{mod.ModName}' to local client.");
         }
     }
+    }
+
+    private string ResolveUe4ssScriptSource(ModEntry mod, out string scriptName)
+    {
+        scriptName = "";
+        foreach (var candidate in new[] { mod.PackageName, mod.FolderName, mod.ModName }
+                     .Where(name => !string.IsNullOrWhiteSpace(name))
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            foreach (var scriptRoot in new[] { Ue4ssModsDir, CustomUe4ssModsDir }
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                var source = Path.Combine(scriptRoot, candidate);
+                if (!Directory.Exists(source))
+                    continue;
+                scriptName = Path.GetFileName(source);
+                return source;
+            }
+        }
+        return "";
     }
 
     private void CopyFrameworkFile(string source, string destination)

@@ -8,6 +8,51 @@ namespace PalServerLauncher.Tests;
 public class FrameworkInstallTests
 {
     [Fact]
+    public void Syncs_ue4ss_script_mod_when_display_name_differs_from_folder_name()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-ue4ss-sync-{Guid.NewGuid():N}");
+        var client = Path.Combine(Path.GetTempPath(), $"pal-ue4ss-client-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var scriptDir = Path.Combine(service.CustomUe4ssModsDir, "Palished");
+            Directory.CreateDirectory(scriptDir);
+            var lua = Path.Combine(scriptDir, "Scripts", "palished.lua");
+            Directory.CreateDirectory(Path.GetDirectoryName(lua)!);
+            File.WriteAllText(lua, "print('Palished')");
+
+            var entry = new ModEntry
+            {
+                ModName = "Palished - Custom Minimap and QoL Fixes",
+                PackageName = "Palished",
+                FolderName = "Palished",
+                Source = "UE4SS",
+                Enabled = true,
+                SyncToLocalClient = true,
+            };
+
+            Assert.True(service.SyncToLocalClientPaks(new[] { entry }, client));
+            Assert.True(File.Exists(Path.Combine(
+                client,
+                "Pal",
+                "Binaries",
+                "Win64",
+                "ue4ss",
+                "Mods",
+                "Palished",
+                "Scripts",
+                "palished.lua")));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (Directory.Exists(client))
+                Directory.Delete(client, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Detects_and_installs_palschema_jsonc_mod_zip()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-palschema-mod-{Guid.NewGuid():N}");
