@@ -685,7 +685,7 @@ public partial class MainViewModel : ObservableObject
                 return;
             _config.NavigationSection = normalized;
             _config.Save();
-            _logger.Action($"Navigated to {normalized}.");
+            _logger.Trace($"Navigated to {normalized}.");
             OnPropertyChanged();
         }
     }

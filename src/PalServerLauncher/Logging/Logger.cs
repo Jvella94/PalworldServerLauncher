@@ -53,6 +53,12 @@ public sealed class Logger
         if (Verbose) Emit(LogLevel.Debug, message, message, LogChannel.General);
     }
 
+    /// <summary>Low-level diagnostics for navigation and routine internal state, written only in verbose mode.</summary>
+    public void Trace(string message)
+    {
+        if (Verbose) Emit(LogLevel.Trace, message, message, LogChannel.General);
+    }
+
     public void Error(string message, Exception? ex = null)
     {
         var fileText = ex is null ? message : $"{message}{Environment.NewLine}{ex}";
