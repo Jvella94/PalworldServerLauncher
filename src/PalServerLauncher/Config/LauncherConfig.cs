@@ -361,19 +361,21 @@ public sealed class LauncherConfig
     /// </summary>
     public void Save(string? path = null)
     {
+        try { SaveOrThrow(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Locked/in-use, skip this write; the next Save persists the current state.
+        }
+    }
+
+    public void SaveOrThrow(string? path = null)
+    {
         path ??= DefaultPath;
         lock (SaveLock)
         {
-            try
-            {
-                RemoveDefaultUe4ssMods(this);
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Locked/in-use, skip this write; the next Save persists the current state.
-            }
+            RemoveDefaultUe4ssMods(this);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
         }
     }
 

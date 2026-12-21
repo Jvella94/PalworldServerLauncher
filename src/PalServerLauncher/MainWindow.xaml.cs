@@ -702,7 +702,7 @@ public partial class MainWindow : Window
             {
                 _viewModel.ApplyModSettings();
                 CreateModsPage();
-            }, CreateModsPage);
+            }, CreateModsPage, _viewModel.UpdateLinkedWorkshopModAsync);
     }
 
     private void OnEditAnnouncements(object sender, RoutedEventArgs e)

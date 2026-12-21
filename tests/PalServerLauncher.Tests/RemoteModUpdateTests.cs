@@ -1,0 +1,226 @@
+using System.IO.Compression;
+using System.Text;
+using PalServerLauncher.Config;
+using PalServerLauncher.Core;
+using PalServerLauncher.Logging;
+
+namespace PalServerLauncher.Tests;
+
+public class RemoteModUpdateTests
+{
+    [Fact]
+    public void Updates_matching_workshop_folder_and_preserves_existing_config()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var folder = Path.Combine(service.WorkshopDir, "local-example");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Info.json"), """{"PackageName":"Example"}""");
+            File.WriteAllText(Path.Combine(folder, "settings.ini"), "user setting");
+            File.WriteAllText(Path.Combine(folder, "mod.pak"), "old");
+            var entry = new ModEntry { Source = "Local", FolderName = "local-example", PackageName = "Example" };
+            var archive = Archive(("Wrapper/Info.json", """{"PackageName":"Example"}"""),
+                ("Wrapper/settings.ini", "default"), ("Wrapper/mod.pak", "new"));
+
+            service.UpdateExistingModArchive(entry, archive, "update.zip");
+
+            Assert.Equal("new", File.ReadAllText(Path.Combine(folder, "mod.pak")));
+            Assert.Equal("user setting", File.ReadAllText(Path.Combine(folder, "settings.ini")));
+            Assert.Equal("local-example", entry.FolderName);
+            Assert.Equal("Local", entry.Source);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("""{"PackageName":"Other"}""")]
+    [InlineData("invalid")]
+    public void Rejects_unmatched_workshop_archive_without_changing_files(string newInfo)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var folder = Path.Combine(service.WorkshopDir, "local-example");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Info.json"), """{"PackageName":"Example"}""");
+            File.WriteAllText(Path.Combine(folder, "mod.pak"), "old");
+            var entry = new ModEntry { Source = "Local", FolderName = "local-example", PackageName = "Example" };
+
+            Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry,
+                Archive(("Info.json", newInfo), ("mod.pak", "new")), "update.zip"));
+            Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "mod.pak")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Rejects_multi_mod_archive_without_changing_files()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var folder = Path.Combine(service.WorkshopDir, "example");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Info.json"), """{"PackageName":"Example"}""");
+            var entry = new ModEntry { Source = "Local", FolderName = "example", PackageName = "Example" };
+            var archive = Archive(("a/Info.json", """{"PackageName":"Example"}"""),
+                ("b/Info.json", """{"PackageName":"Other"}"""));
+            Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry, archive, "update.zip"));
+            Assert.Equal("""{"PackageName":"Example"}""", File.ReadAllText(Path.Combine(folder, "Info.json")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Updates_disabled_loose_pak_without_enabling_it()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak.disabled");
+            File.WriteAllText(pak, "old");
+            var entry = new ModEntry { Source = "LoosePak", FolderName = "Example" };
+            service.UpdateExistingModArchive(entry, Archive(("Example.pak", "new")), "update.zip");
+            Assert.Equal("new", File.ReadAllText(pak));
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "Example.pak")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Rejects_a_loose_pak_for_another_mod()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak");
+            File.WriteAllText(pak, "old");
+            var entry = new ModEntry { Source = "LoosePak", FolderName = "Example" };
+            Assert.Throws<InvalidDataException>(() =>
+                service.UpdateExistingModArchive(entry, Archive(("Other.pak", "new")), "update.zip"));
+            Assert.Equal("old", File.ReadAllText(pak));
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "Other.pak")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Restores_existing_pak_if_a_new_companion_file_cannot_be_installed()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak");
+            File.WriteAllText(pak, "old");
+            Directory.CreateDirectory(Path.Combine(service.LoosePaksDir, "Example.utoc"));
+            var entry = new ModEntry { Source = "LoosePak", FolderName = "Example" };
+            var error = Record.Exception(() => service.UpdateExistingModArchive(entry,
+                Archive(("Example.pak", "new"), ("Example.utoc", "companion")), "update.zip"));
+            Assert.True(error is IOException or UnauthorizedAccessException);
+            Assert.Equal("old", File.ReadAllText(pak));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Updates_matching_ue4ss_script_folder_without_overwriting_settings()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var folder = Path.Combine(service.CustomUe4ssModsDir, "Example");
+            Directory.CreateDirectory(Path.Combine(folder, "Scripts"));
+            File.WriteAllText(Path.Combine(folder, "Scripts", "main.lua"), "old");
+            File.WriteAllText(Path.Combine(folder, "settings.ini"), "mine");
+            File.WriteAllText(Path.Combine(folder, "disabled.txt"), "");
+            var entry = new ModEntry { Source = "UE4SS", FolderName = "Example", PackageName = "Example" };
+            var archive = Archive(("ue4ss/Mods/Example/Scripts/main.lua", "new"),
+                ("ue4ss/Mods/Example/settings.ini", "default"),
+                ("ue4ss/Mods/Example/enabled.txt", ""));
+            service.UpdateExistingModArchive(entry, archive, "update.zip");
+            Assert.Equal("new", File.ReadAllText(Path.Combine(folder, "Scripts", "main.lua")));
+            Assert.Equal("mine", File.ReadAllText(Path.Combine(folder, "settings.ini")));
+            Assert.True(File.Exists(Path.Combine(folder, "disabled.txt")));
+            Assert.False(File.Exists(Path.Combine(folder, "enabled.txt")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Preserves_config_in_the_actual_workshop_folder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var folder = Path.Combine(service.WorkshopDir, "123");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Info.json"), """{"PackageName":"Example"}""");
+            File.WriteAllText(Path.Combine(folder, "settings.ini"), "mine");
+            var entry = new ModEntry { Source = "Steam", WorkshopId = "123", FolderName = "stale", PackageName = "Example" };
+            service.UpdateExistingModArchive(entry, Archive(("Info.json", """{"PackageName":"Example"}"""),
+                ("settings.ini", "default")), "update.zip");
+            Assert.Equal("mine", File.ReadAllText(Path.Combine(folder, "settings.ini")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Does_not_claim_to_update_schema_content_when_all_downloaded_files_are_preserved_configs()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var folder = Path.Combine(service.PalSchemaContentDir, "Example", "blueprints");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "rules.jsonc"), "old");
+            var entry = new ModEntry { Source = "PalSchema", FolderName = "Example" };
+            Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry,
+                Archive(("Example/blueprints/rules.jsonc", "new")), "update.zip"));
+            Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "rules.jsonc")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Does_not_silently_update_only_one_part_of_a_pak_schema_bundle()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak");
+            File.WriteAllText(pak, "old");
+            var entry = new ModEntry { Source = "LoosePak", FolderName = "Example" };
+            var archive = Archive(("Example.pak", "new"), ("Example/blueprints/rules.jsonc", "{}"));
+            Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry, archive, "update.zip"));
+            Assert.Equal("old", File.ReadAllText(pak));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    private static byte[] Archive(params (string Path, string Content)[] files)
+    {
+        using var buffer = new MemoryStream();
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (path, content) in files)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(path).Open(), Encoding.UTF8);
+                writer.Write(content);
+            }
+        return buffer.ToArray();
+    }
+}

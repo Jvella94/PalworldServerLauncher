@@ -333,6 +333,8 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>Run the same authenticated Workshop download/sync pipeline used at startup.</summary>
     public Task UpdateWorkshopModsAsync() => _controller.UpdateWorkshopModsAsync();
+    public Task UpdateLinkedWorkshopModAsync(ModEntry entry, string workshopId) =>
+        _controller.UpdateLinkedWorkshopModAsync(entry, workshopId);
 
     /// <summary>Called after the Mods page saves. Mods deploy on the next start/restart, so this just notes it.</summary>
     public void ApplyModSettings() => _logger.Info(_config.ModsEnabled

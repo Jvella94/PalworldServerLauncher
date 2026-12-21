@@ -2733,4 +2733,100 @@ Importar dessa forma?</value>
   <data name="Mods_UpdateNoneChecked" xml:space="preserve"><value>Nenhum mod pôde ser verificado.</value></data>
   <data name="Mods_UpdateNoneDetected" xml:space="preserve"><value>Nenhuma atualização foi encontrada para os mods verificados.</value></data>
   <data name="Mods_UpdateUnavailableList" xml:space="preserve"><value>Não foi possível verificar:</value></data>
+  <data name="Mods_RemoteSourceButton" xml:space="preserve">
+    <value>Source</value>
+  </data>
+  <data name="Mods_RemoteUpdateButton" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="Mods_RemoteSourceTitle" xml:space="preserve">
+    <value>Remote mod source</value>
+  </data>
+  <data name="Mods_RemoteSourcePrompt" xml:space="preserve">
+    <value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value>
+  </data>
+  <data name="Mods_RemoteSourceInvalid" xml:space="preserve">
+    <value>Enter a supported HTTPS source URL, or leave it empty.</value>
+  </data>
+  <data name="Mods_RemoteSourceTip" xml:space="preserve">
+    <value>Add or edit the remote source for this mod.</value>
+  </data>
+  <data name="Mods_RemoteUpdateTip" xml:space="preserve">
+    <value>Download and install an update for this mod from its remote source.</value>
+  </data>
+  <data name="Mods_RemoteSaveFirst" xml:space="preserve">
+    <value>Save your mod settings before updating, so the selected source and installed version remain in sync.</value>
+  </data>
+  <data name="Mods_RemoteMissing" xml:space="preserve">
+    <value>Add a valid remote source to this mod first.</value>
+  </data>
+  <data name="Mods_RemoteSelectTitle" xml:space="preserve">
+    <value>Select a mod file</value>
+  </data>
+  <data name="Mods_RemoteSelectPrompt" xml:space="preserve">
+    <value>Select the file to download and install.</value>
+  </data>
+  <data name="Mods_RemoteNoFiles" xml:space="preserve">
+    <value>No supported files were found for this release.</value>
+  </data>
+  <data name="Mods_RemoteUpdateFailed" xml:space="preserve">
+    <value>Mod update failed</value>
+  </data>
+  <data name="Mods_RemoteUpdateSuccess" xml:space="preserve">
+    <value>The mod was updated. Restart the server to apply the files.</value>
+  </data>
+  <data name="Mods_RemoteUpdating" xml:space="preserve">
+    <value>Updating mod...</value>
+  </data>
+  <data name="Mods_RemoteChanged" xml:space="preserve">
+    <value>remote source</value>
+  </data>
+  <data name="Mods_RemoteColumn" xml:space="preserve">
+    <value>Remote</value>
+  </data>
+  <data name="Mods_RemoteDownload" xml:space="preserve">
+    <value>Download</value>
+  </data>
+  <data name="Mods_RemoteDirectManual" xml:space="preserve">
+    <value>Direct download; update checks are unavailable.</value>
+  </data>
+  <data name="Mods_RemoteUnversioned" xml:space="preserve">
+    <value>installed version unknown</value>
+  </data>
+  <data name="Mods_RemoteUnsupportedSteam" xml:space="preserve">
+    <value>The Workshop item is not a Palworld mod or its details could not be retrieved.</value>
+  </data>
+  <data name="Mods_RemoteAlreadyTracked" xml:space="preserve">
+    <value>This Nexus mod is already tracked. Use its Update button instead.</value>
+  </data>
+  <data name="Mods_RemoteCheckUnavailable" xml:space="preserve">
+    <value>{0}: update information is unavailable.</value>
+  </data>
+  <data name="Mods_RemoteUpdatesFound" xml:space="preserve">
+    <value>Updates detected:</value>
+  </data>
+  <data name="Mods_RemoteUpdateConfirm" xml:space="preserve">
+    <value>Download and update {0}? Existing mod configuration files are preserved. Updates that cannot be matched safely are rejected.</value>
+  </data>
+  <data name="Mods_RemoteSaveFailed" xml:space="preserve">
+    <value>The mod files were updated, but the installed version could not be saved. Check the launcher settings file and save again.</value>
+  </data>
+  <data name="Mods_RemoteBusy" xml:space="preserve">
+    <value>Another mod update is already in progress.</value>
+  </data>
+  <data name="Mods_RemoteCancelled" xml:space="preserve">
+    <value>Mod update cancelled.</value>
+  </data>
+  <data name="Mods_RemoteEmptyFile" xml:space="preserve">
+    <value>The remote download was empty.</value>
+  </data>
+  <data name="Mods_RemoteSteamUnavailable" xml:space="preserve">
+    <value>Steam Workshop updating is unavailable.</value>
+  </data>
+  <data name="Mods_RemoteCheckTip" xml:space="preserve">
+    <value>Check linked Steam Workshop, Nexus, and GitHub sources for updates without downloading mods.</value>
+  </data>
+  <data name="Mods_NexusInstallTip" xml:space="preserve">
+    <value>Download and install a Nexus Mods Palworld mod by ID or URL. Choose a file when the release has multiple variants.</value>
+  </data>
 </root>

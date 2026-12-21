@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -37,6 +38,7 @@ public sealed class ModsDialog : UserControl
     private readonly Func<string, string, Task<bool>> _connectSteam;
     private readonly Func<string, Task<bool>> _checkLogin;
     private readonly Func<Task> _updateWorkshopMods;
+    private readonly Func<ModEntry, string, Task>? _updateLinkedWorkshopMod;
     private readonly Window _owner;
     private readonly Action _saved;
     private readonly Action _cancelled;
@@ -73,6 +75,9 @@ public sealed class ModsDialog : UserControl
     private readonly TextBlock _operationStatus;
     private readonly List<ModRow> _rows = new();
     private readonly ModConfigService _modConfigService;
+    private bool _remoteUpdateInProgress;
+    internal Func<string, NexusModsClient> NexusClientFactory { get; set; } = key => new NexusModsClient(key);
+    internal Action? SaveRemoteUpdate { get; set; }
 
     private sealed class ModRow
     {
@@ -82,7 +87,7 @@ public sealed class ModsDialog : UserControl
         public required FrameworkElement Panel;
     }
 
-    public ModsDialog(Window owner, LauncherConfig config, Logger logger, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Func<Task> updateWorkshopMods, Action saved, Action cancelled)
+    public ModsDialog(Window owner, LauncherConfig config, Logger logger, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Func<Task> updateWorkshopMods, Action saved, Action cancelled, Func<ModEntry, string, Task>? updateLinkedWorkshopMod = null)
     {
         _owner = owner;
         _saved = saved;
@@ -97,6 +102,7 @@ public sealed class ModsDialog : UserControl
         _connectSteam = connectSteam;
         _checkLogin = checkLogin;
         _updateWorkshopMods = updateWorkshopMods;
+        _updateLinkedWorkshopMod = updateLinkedWorkshopMod;
 
         var stack = new StackPanel { Margin = new Thickness(0, 0, 8, 16) };
         stack.Children.Add(new TextBlock
@@ -238,7 +244,7 @@ public sealed class ModsDialog : UserControl
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Import profile", OnImportProfile),
             "Load a previously exported mod profile. This changes the tracked list after confirmation."));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Check updates", () => _ = OnCheckUpdates()),
-            "Check Steam Workshop and Nexus for available updates without downloading mods."));
+            Strings.Mods_RemoteCheckTip));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Refresh directories", OnRefreshDirectories),
             "Discover newly added Workshop, loose Pak, UE4SS, and PalSchema mods from server directories."));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Sync local client", OnSyncLocalClient),
@@ -268,7 +274,7 @@ public sealed class ModsDialog : UserControl
         _nexusModId = Field("");
         _nexusModId.ToolTip = "Nexus Mods numeric mod id or full mod URL.";
         var nexusInstall = ButtonWithTooltip(MakeButton("Install Nexus mod", () => _ = OnInstallNexusMod()),
-            "Download and install the primary file for a Nexus Mods Palworld mod id or URL.");
+            Strings.Mods_NexusInstallTip);
         Grid.SetColumn(_nexusModId, 0);
         Grid.SetColumn(nexusInstall, 1);
         nexusRow.Children.Add(_nexusModId);
@@ -280,7 +286,7 @@ public sealed class ModsDialog : UserControl
         nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Nexus API setup", () => OpenUrl("https://www.nexusmods.com/users/myaccount?tab=api")),
             "Open Nexus Mods account API settings."));
         nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Check Nexus updates", () => _ = OnCheckUpdates()),
-            "Check tracked Workshop and Nexus mods for available updates."));
+            Strings.Mods_RemoteCheckTip));
         nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Install ZIP", OnInstallModZip),
             "Install a regular mod from a local ZIP archive."));
         SpaceButtons(nexusButtons);
@@ -776,19 +782,27 @@ public sealed class ModsDialog : UserControl
             return;
         }
 
-        var messages = new List<string>();
-        using var client = new NexusModsClient(_nexusApiKey.Text.Trim());
-        await CheckFrameworkUpdate(client, "UE4SS", LauncherConfig.Ue4ssNexusModId,
-            _config.Ue4ssNexusFileId, _config.Ue4ssNexusVersion,
-            _modService.DetectUe4ss() != Ue4ssInstall.None, messages);
-        await CheckFrameworkUpdate(client, "PalSchema", LauncherConfig.PalSchemaNexusModId,
-            _config.PalSchemaNexusFileId, _config.PalSchemaNexusVersion,
-            _modService.PalSchemaInstalled, messages);
-        _config.Save();
-        RefreshFrameworkStatus();
-        ChoiceDialog.Show(_owner, "Framework update check",
-            messages.Count > 0 ? string.Join("\n", messages) : "No framework updates were detected.",
-            Strings.Common_OK);
+        try
+        {
+            var messages = new List<string>();
+            using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+            await CheckFrameworkUpdate(client, "UE4SS", LauncherConfig.Ue4ssNexusModId,
+                _config.Ue4ssNexusFileId, _config.Ue4ssNexusVersion,
+                _modService.DetectUe4ss() != Ue4ssInstall.None, messages);
+            await CheckFrameworkUpdate(client, "PalSchema", LauncherConfig.PalSchemaNexusModId,
+                _config.PalSchemaNexusFileId, _config.PalSchemaNexusVersion,
+                _modService.PalSchemaInstalled, messages);
+            _config.Save();
+            RefreshFrameworkStatus();
+            ChoiceDialog.Show(_owner, "Framework update check",
+                messages.Count > 0 ? string.Join("\n", messages) : "No framework updates were detected.",
+                Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
+            or UnauthorizedAccessException or JsonException or InvalidOperationException or TaskCanceledException)
+        {
+            ChoiceDialog.Show(_owner, "Framework update check failed", ex.Message, Strings.Common_OK);
+        }
     }
 
     private static async Task CheckFrameworkUpdate(
@@ -801,7 +815,7 @@ public sealed class ModsDialog : UserControl
         ICollection<string> messages)
     {
         var files = await client.GetFilesAsync(modId);
-        var latest = NexusModsClient.SelectInstallFile(files);
+        var latest = NexusModsClient.SelectReleaseFiles(files).FirstOrDefault();
         if (latest is null)
         {
             messages.Add($"{name}: Nexus returned no primary file.");
@@ -814,7 +828,7 @@ public sealed class ModsDialog : UserControl
                 ? $"{name}: manual install detected; latest Nexus file is {latestLabel}; exact installed Nexus version could not be identified."
                 : $"{name}: latest Nexus file is {latestLabel}; installed Nexus version is unknown.");
         }
-        else if (installedFileId != latest.FileId)
+        else if (NexusModsClient.IsReleaseUpdateAvailable(installedFileId, installedVersion, files))
         {
             var installedLabel = installedVersion.Length > 0 ? installedVersion : $"file {installedFileId}";
             var latestLabel = latest.Version.Length > 0 ? latest.Version : $"file {latest.FileId}";
@@ -830,88 +844,96 @@ public sealed class ModsDialog : UserControl
     private async Task OnCheckUpdates()
     {
         _logger.Action("Mod update check requested.");
-        var workshopMods = _rows
-            .Where(row => !string.IsNullOrWhiteSpace(row.Entry.WorkshopId))
-            .ToList();
         var available = new List<string>();
         var unavailable = new List<string>();
         var checkedCount = 0;
-        using (var client = new SteamWorkshopClient())
+        foreach (var row in _rows)
         {
-            foreach (var row in workshopMods)
+            var entry = row.Entry;
+            var name = ModLabel(entry);
+            if (!RemoteModSource.TryParse(RemoteModSource.GetUrl(entry), out var source))
             {
-                var details = await client.GetDetailsAsync(row.Entry.WorkshopId);
-                if (details is null)
+                unavailable.Add(string.Format(Strings.Mods_UpdateNoRemote, name));
+                continue;
+            }
+            try
+            {
+                switch (source.Kind)
                 {
-                    unavailable.Add(string.Format(Strings.Mods_UpdateSteamUnavailable, ModLabel(row.Entry)));
-                    continue;
+                    case RemoteModSourceKind.Direct:
+                        unavailable.Add($"{name}: {Strings.Mods_RemoteDirectManual}");
+                        break;
+                    case RemoteModSourceKind.Steam:
+                    {
+                        using var steam = new SteamWorkshopClient();
+                        var id = RemoteModSource.GetWorkshopId(source.Url)!;
+                        var details = await steam.GetDetailsAsync(id);
+                        if (details is null || details.ConsumerAppId != SteamWorkshopClient.PalworldAppId)
+                        {
+                            unavailable.Add(string.Format(Strings.Mods_UpdateSteamUnavailable, name));
+                            break;
+                        }
+                        checkedCount++;
+                        var installed = entry.RemoteUpdated > 0 ? entry.RemoteUpdated
+                            : entry.WorkshopId == id ? entry.TimeUpdated : 0;
+                        if (installed == 0)
+                            available.Add($"{name} (Steam: {Strings.Mods_RemoteUnversioned})");
+                        else if (details.TimeUpdated > installed)
+                            available.Add($"{name} (Steam)");
+                        break;
+                    }
+                    case RemoteModSourceKind.Nexus:
+                    {
+                        if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
+                        {
+                            unavailable.Add(string.Format(Strings.Mods_UpdateNexusKeyRequired, name));
+                            break;
+                        }
+                        NexusModsClient.TryParseModId(source.Url.AbsoluteUri, out var modId);
+                        using var nexus = NexusClientFactory(_nexusApiKey.Text.Trim());
+                        var files = await nexus.GetFilesAsync(modId);
+                        var release = NexusModsClient.SelectReleaseFiles(files);
+                        if (release.Count == 0)
+                        {
+                            unavailable.Add(string.Format(Strings.Mods_UpdateNexusUnavailable, name));
+                            break;
+                        }
+                        checkedCount++;
+                        if (entry.NexusFileId == 0)
+                            available.Add($"{name} (Nexus: {Strings.Mods_RemoteUnversioned})");
+                        else if (NexusModsClient.IsReleaseUpdateAvailable(entry.NexusFileId, entry.NexusVersion, files))
+                            available.Add($"{name} (Nexus: {entry.NexusVersion} -> {release[0].Version})");
+                        break;
+                    }
+                    case RemoteModSourceKind.GitHub:
+                    {
+                        using var github = new GitHubModClient();
+                        var release = await github.GetLatestReleaseAsync(source.Url);
+                        if (release.Files.Count == 0)
+                        {
+                            unavailable.Add(string.Format(Strings.Mods_RemoteCheckUnavailable, name));
+                            break;
+                        }
+                        checkedCount++;
+                        if (string.IsNullOrWhiteSpace(entry.RemoteVersion))
+                            available.Add($"{name} (GitHub: {Strings.Mods_RemoteUnversioned})");
+                        else if (!entry.RemoteVersion.Equals(release.Version, StringComparison.OrdinalIgnoreCase))
+                            available.Add($"{name} (GitHub: {entry.RemoteVersion} -> {release.Version})");
+                        break;
+                    }
                 }
-                checkedCount++;
-                if (row.Entry.TimeUpdated > 0 && details.TimeUpdated > row.Entry.TimeUpdated)
-                    available.Add(row.Entry.ModName.Length > 0 ? row.Entry.ModName : row.Entry.WorkshopId);
-                row.Entry.TimeUpdated = details.TimeUpdated;
-                if (row.Entry.ModName.Length == 0)
-                    row.Entry.ModName = details.Title;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or JsonException or TaskCanceledException)
+            {
+                unavailable.Add($"{string.Format(Strings.Mods_RemoteCheckUnavailable, name)} {ex.Message}");
             }
         }
-
-        var nexusMods = _rows
-            .Where(row => row.Entry.Source.Equals("Nexus", StringComparison.OrdinalIgnoreCase)
-                && NexusModsClient.TryParseModId(row.Entry.ExternalId, out _))
-            .ToList();
-        if (nexusMods.Count > 0)
-        {
-            if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
-            {
-                unavailable.AddRange(nexusMods.Select(row => string.Format(Strings.Mods_UpdateNexusKeyRequired, ModLabel(row.Entry))));
-            }
-            else
-            {
-                using var nexus = new NexusModsClient(_nexusApiKey.Text.Trim());
-                foreach (var row in nexusMods)
-                {
-                    if (!NexusModsClient.TryParseModId(row.Entry.ExternalId, out var modId))
-                        continue;
-                    var files = await nexus.GetFilesAsync(modId);
-                    var latest = NexusModsClient.SelectInstallFile(files);
-                    if (latest is null)
-                    {
-                        unavailable.Add(string.Format(Strings.Mods_UpdateNexusUnavailable, ModLabel(row.Entry)));
-                        continue;
-                    }
-                    checkedCount++;
-                    if (row.Entry.NexusFileId == 0)
-                    {
-                        var name = row.Entry.ModName.Length > 0 ? row.Entry.ModName : row.Entry.ExternalId;
-                        var latestLabel = latest.Version.Length > 0 ? latest.Version : $"file {latest.FileId}";
-                        available.Add($"{name} (Nexus; installed file unknown, latest {latestLabel})");
-                    }
-                    else if (NexusModsClient.IsUpdateAvailable(row.Entry.NexusFileId, latest.FileId))
-                    {
-                        var name = row.Entry.ModName.Length > 0 ? row.Entry.ModName : row.Entry.ExternalId;
-                        var installedLabel = row.Entry.NexusVersion.Length > 0
-                            ? row.Entry.NexusVersion
-                            : $"file {row.Entry.NexusFileId}";
-                        var latestLabel = latest.Version.Length > 0 ? latest.Version : $"file {latest.FileId}";
-                        available.Add($"{name} (Nexus: {installedLabel} -> {latestLabel})");
-                    }
-                    else
-                    {
-                        row.Entry.NexusVersion = latest.Version.Length > 0 ? latest.Version : row.Entry.NexusVersion;
-                        row.Entry.NexusUploadTimestamp = latest.UploadedTimestamp;
-                    }
-                }
-            }
-        }
-
-        foreach (var row in _rows.Except(workshopMods).Except(nexusMods))
-            unavailable.Add(string.Format(Strings.Mods_UpdateNoRemote, ModLabel(row.Entry)));
 
         var message = checkedCount == 0
             ? Strings.Mods_UpdateNoneChecked
             : available.Count == 0
             ? Strings.Mods_UpdateNoneDetected
-            : $"Updates detected:\n- {string.Join("\n- ", available)}";
+            : $"{Strings.Mods_RemoteUpdatesFound}\n- {string.Join("\n- ", available)}";
         if (unavailable.Count > 0)
             message += $"\n\n{Strings.Mods_UpdateUnavailableList}\n- {string.Join("\n- ", unavailable)}";
         ChoiceDialog.Show(_owner, "Mod update check", message, Strings.Common_OK);
@@ -1042,15 +1064,17 @@ public sealed class ModsDialog : UserControl
 
         try
         {
-            using var client = new NexusModsClient(_nexusApiKey.Text.Trim());
-            var files = await client.GetFilesAsync(modId);
-            var file = NexusModsClient.SelectInstallFile(files);
-            if (file is null)
+            using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+            var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
+            if (files.Count == 0)
             {
                 ChoiceDialog.Show(_owner, "No UE4SS file found",
                     $"Nexus returned no downloadable files for mod {modId}.", Strings.Common_OK);
                 return;
             }
+            var file = SelectNexusFile(files);
+            if (file is null)
+                return;
             var link = await client.DownloadFileAsync(modId, file.FileId);
             var archive = link is null ? null : await client.DownloadUrlAsync(link);
             if (archive is null)
@@ -1084,7 +1108,8 @@ public sealed class ModsDialog : UserControl
                     File.Delete(temp);
             }
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
+            or UnauthorizedAccessException or JsonException or InvalidOperationException or TaskCanceledException)
         {
             ChoiceDialog.Show(_owner, "UE4SS install failed", ex.Message, Strings.Common_OK);
         }
@@ -1104,20 +1129,29 @@ public sealed class ModsDialog : UserControl
                 "Enter a Nexus Mods API key before installing mod files.", Strings.Common_OK);
             return;
         }
+        if (_rows.Any(row => RemoteModSource.TryParse(RemoteModSource.GetUrl(row.Entry), out var source)
+            && source.Kind == RemoteModSourceKind.Nexus
+            && NexusModsClient.TryParseModId(source.Url.AbsoluteUri, out var existingId) && existingId == modId))
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle, Strings.Mods_RemoteAlreadyTracked, Strings.Common_OK);
+            return;
+        }
 
         try
         {
-            using var client = new NexusModsClient(_nexusApiKey.Text.Trim());
+            using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
             var details = await client.GetModAsync(modId);
-            var files = await client.GetFilesAsync(modId);
-            var file = NexusModsClient.SelectInstallFile(files);
-            if (file is null)
+            var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
+            if (files.Count == 0)
             {
                 _operationStatus.Text = $"Nexus mod {modId}: no downloadable files returned.";
                 ChoiceDialog.Show(_owner, "No Nexus file found",
                     $"Nexus returned no downloadable files for mod {modId}.", Strings.Common_OK);
                 return;
             }
+            var file = SelectNexusFile(files);
+            if (file is null)
+                return;
             var link = await client.DownloadFileAsync(modId, file.FileId);
             if (link is null)
             {
@@ -1135,7 +1169,8 @@ public sealed class ModsDialog : UserControl
                     $"Could not download {file.Name}.\n\n{client.LastError}", Strings.Common_OK);
                 return;
             }
-            var entry = _modService.InstallNexusArchive(archive, file.Name, modId);
+            var entry = _modService.InstallNexusArchive(archive,
+                string.IsNullOrWhiteSpace(file.FileName) ? file.Name : file.FileName, modId);
             if (entry is null)
             {
                 ChoiceDialog.Show(_owner, "Unsupported Nexus file",
@@ -1153,10 +1188,20 @@ public sealed class ModsDialog : UserControl
                 $"{entry.ModName} was installed. Enable it and save to apply it.",
                 Strings.Common_OK);
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or TaskCanceledException)
         {
             ChoiceDialog.Show(_owner, "Nexus install failed", ex.Message, Strings.Common_OK);
         }
+    }
+
+    private NexusModFile? SelectNexusFile(IReadOnlyList<NexusModFile> files)
+    {
+        if (files.Count == 1)
+            return files[0];
+        var labels = files.Select(file =>
+            $"{file.Name}  |  {file.Version}  |  {(string.IsNullOrWhiteSpace(file.FileName) ? file.FileId.ToString() : file.FileName)}").ToArray();
+        var selected = RemoteFileDialog.Show(_owner, labels);
+        return selected is null ? null : files[selected.Value];
     }
 
     private void OnInstallPalSchemaZip()
@@ -1216,44 +1261,54 @@ public sealed class ModsDialog : UserControl
                 "Enter a Nexus Mods API key before installing PalSchema.", Strings.Common_OK);
             return;
         }
-        using var client = new NexusModsClient(_nexusApiKey.Text.Trim());
-        var files = await client.GetFilesAsync(modId);
-        var file = NexusModsClient.SelectInstallFile(files);
-        if (file is null)
-        {
-            ChoiceDialog.Show(_owner, "No PalSchema file found",
-                $"Nexus returned no downloadable files for mod {modId}.", Strings.Common_OK);
-            return;
-        }
-        var link = await client.DownloadFileAsync(modId, file.FileId);
-        var archive = link is null ? null : await client.DownloadUrlAsync(link);
-        if (archive is null)
-        {
-            ChoiceDialog.Show(_owner, "PalSchema download failed",
-                "Nexus did not return an accessible framework archive.", Strings.Common_OK);
-            return;
-        }
-        var temp = Path.Combine(Path.GetTempPath(), $"pal-schema-{Guid.NewGuid():N}.zip");
         try
         {
-            File.WriteAllBytes(temp, archive);
-            var ok = _modService.InstallPalSchemaFrameworkZip(temp);
-            if (ok)
+            using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+            var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
+            if (files.Count == 0)
             {
-                _config.PalSchemaNexusFileId = file.FileId;
-                _config.PalSchemaNexusVersion = file.Version;
-                _config.PalSchemaNexusUploadTimestamp = file.UploadedTimestamp;
-                _config.Save();
-                RefreshFrameworkStatus();
+                ChoiceDialog.Show(_owner, "No PalSchema file found",
+                    $"Nexus returned no downloadable files for mod {modId}.", Strings.Common_OK);
+                return;
             }
-            ChoiceDialog.Show(_owner, ok ? "PalSchema framework installed" : "PalSchema install failed",
-                ok ? "The PalSchema framework was downloaded and installed." : "The framework archive could not be installed.",
-                Strings.Common_OK);
+            var file = SelectNexusFile(files);
+            if (file is null)
+                return;
+            var link = await client.DownloadFileAsync(modId, file.FileId);
+            var archive = link is null ? null : await client.DownloadUrlAsync(link);
+            if (archive is null)
+            {
+                ChoiceDialog.Show(_owner, "PalSchema download failed",
+                    "Nexus did not return an accessible framework archive.", Strings.Common_OK);
+                return;
+            }
+            var temp = Path.Combine(Path.GetTempPath(), $"pal-schema-{Guid.NewGuid():N}.zip");
+            try
+            {
+                File.WriteAllBytes(temp, archive);
+                var ok = _modService.InstallPalSchemaFrameworkZip(temp);
+                if (ok)
+                {
+                    _config.PalSchemaNexusFileId = file.FileId;
+                    _config.PalSchemaNexusVersion = file.Version;
+                    _config.PalSchemaNexusUploadTimestamp = file.UploadedTimestamp;
+                    _config.Save();
+                    RefreshFrameworkStatus();
+                }
+                ChoiceDialog.Show(_owner, ok ? "PalSchema framework installed" : "PalSchema install failed",
+                    ok ? "The PalSchema framework was downloaded and installed." : "The framework archive could not be installed.",
+                    Strings.Common_OK);
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                    File.Delete(temp);
+            }
         }
-        finally
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException
+            or UnauthorizedAccessException or JsonException or InvalidOperationException or TaskCanceledException)
         {
-            if (File.Exists(temp))
-                File.Delete(temp);
+            ChoiceDialog.Show(_owner, "PalSchema install failed", ex.Message, Strings.Common_OK);
         }
     }
 
@@ -1376,6 +1431,15 @@ public sealed class ModsDialog : UserControl
             ? $"Edit {configFiles.Count} detected mod config file(s)."
             : "No common mod config files were detected.";
 
+        var remoteSource = MakeButton(Strings.Mods_RemoteSourceButton, () => EditRemoteSource(entry));
+        remoteSource.ToolTip = Strings.Mods_RemoteSourceTip;
+        remoteSource.MinWidth = 0;
+        remoteSource.Margin = new Thickness(2);
+        var remoteUpdate = MakeButton(Strings.Mods_RemoteUpdateButton, () => _ = UpdateRemoteModAsync(entry));
+        remoteUpdate.ToolTip = Strings.Mods_RemoteUpdateTip;
+        remoteUpdate.MinWidth = 0;
+        remoteUpdate.Margin = new Thickness(2);
+
         var remove = CloseButton(() => DeleteRow(entry), Strings.Mods_DeleteModTip, squareSize: 24);
         remove.Margin = new Thickness(6, 0, 0, 0);
 
@@ -1421,6 +1485,8 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });                       // local sync
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });                       // installed
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });                       // config
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });                       // source
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });                       // update
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });                       // remove
         Grid.SetColumn(enabled, 0);
         Grid.SetColumn(name, 1);
@@ -1429,7 +1495,9 @@ public sealed class ModsDialog : UserControl
         Grid.SetColumn(syncLocal, 4);
         Grid.SetColumn(installed, 5);
         Grid.SetColumn(editConfig, 6);
-        Grid.SetColumn(remove, 7);
+        Grid.SetColumn(remoteSource, 7);
+        Grid.SetColumn(remoteUpdate, 8);
+        Grid.SetColumn(remove, 9);
         grid.Children.Add(enabled);
         grid.Children.Add(name);
         grid.Children.Add(idCell);
@@ -1437,6 +1505,8 @@ public sealed class ModsDialog : UserControl
         grid.Children.Add(syncLocal);
         grid.Children.Add(installed);
         grid.Children.Add(editConfig);
+        grid.Children.Add(remoteSource);
+        grid.Children.Add(remoteUpdate);
         grid.Children.Add(remove);
 
         var border = new Border
@@ -1451,6 +1521,173 @@ public sealed class ModsDialog : UserControl
             SyncLocal = syncLocal,
             Panel = border,
         };
+    }
+
+    private void EditRemoteSource(ModEntry entry)
+    {
+        var value = RemoteSourceDialog.Show(_owner, entry.RemoteSourceUrl);
+        if (value is null || value.Equals(entry.RemoteSourceUrl, StringComparison.Ordinal))
+            return;
+        var oldUrl = RemoteModSource.GetUrl(entry);
+        entry.RemoteSourceUrl = value;
+        if (!oldUrl.Equals(RemoteModSource.GetUrl(entry), StringComparison.OrdinalIgnoreCase))
+        {
+            entry.RemoteVersion = "";
+            entry.RemoteFileName = "";
+            entry.RemoteUpdated = 0;
+            entry.NexusFileId = 0;
+            entry.NexusVersion = "";
+            entry.NexusUploadTimestamp = 0;
+        }
+        RefreshPendingStatus();
+    }
+
+    private async Task UpdateRemoteModAsync(ModEntry entry)
+    {
+        if (HasUnsavedChanges)
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle, Strings.Mods_RemoteSaveFirst, Strings.Common_OK);
+            return;
+        }
+        if (_remoteUpdateInProgress)
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle, Strings.Mods_RemoteBusy, Strings.Common_OK);
+            return;
+        }
+        if (!RemoteModSource.TryParse(RemoteModSource.GetUrl(entry), out var source))
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle, Strings.Mods_RemoteMissing, Strings.Common_OK);
+            return;
+        }
+        var original = _config.Mods.FirstOrDefault(mod => ReferenceIdsMatch(mod, entry));
+        if (original is null)
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle, Strings.Mods_RemoteSaveFirst, Strings.Common_OK);
+            return;
+        }
+        if (ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle,
+                string.Format(Strings.Mods_RemoteUpdateConfirm, ModLabel(entry)),
+                Strings.Mods_RemoteUpdateButton, Strings.Common_Cancel) != 0)
+            return;
+
+        _remoteUpdateInProgress = true;
+        IsEnabled = false;
+        _operationStatus.Text = Strings.Mods_RemoteUpdating;
+        var installed = false;
+        try
+        {
+            switch (source.Kind)
+            {
+                case RemoteModSourceKind.Nexus:
+                {
+                    if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
+                        throw new InvalidOperationException(string.Format(Strings.Mods_UpdateNexusKeyRequired, ModLabel(entry)));
+                    if (!NexusModsClient.TryParseModId(source.Url.AbsoluteUri, out var modId))
+                        throw new InvalidDataException(Strings.Mods_RemoteMissing);
+                    using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+                    var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
+                    if (files.Count == 0)
+                        throw new InvalidDataException($"{Strings.Mods_RemoteNoFiles} {client.LastError}");
+                    var file = SelectNexusFile(files);
+                    if (file is null)
+                        return;
+                    var link = await client.DownloadFileAsync(modId, file.FileId);
+                    if (link is null)
+                        throw new IOException(client.LastError);
+                    var archive = await client.DownloadUrlAsync(link);
+                    if (archive is null)
+                        throw new IOException(client.LastError);
+                    var fileName = string.IsNullOrWhiteSpace(file.FileName) ? file.Name : file.FileName;
+                    await Task.Run(() => _modService.UpdateExistingModArchive(entry, archive, fileName));
+                    installed = true;
+                    entry.NexusFileId = file.FileId;
+                    entry.NexusVersion = file.Version;
+                    entry.NexusUploadTimestamp = file.UploadedTimestamp;
+                    break;
+                }
+                case RemoteModSourceKind.GitHub:
+                {
+                    using var github = new GitHubModClient();
+                    var release = await github.GetLatestReleaseAsync(source.Url);
+                    if (release.Files.Count == 0)
+                        throw new InvalidDataException(Strings.Mods_RemoteNoFiles);
+                    var selected = release.Files.Count == 1 ? 0
+                        : RemoteFileDialog.Show(_owner, release.Files.Select(file => $"{file.Name}  |  {release.Version}").ToArray());
+                    if (selected is null)
+                        return;
+                    var file = release.Files[selected.Value];
+                    var archive = await DownloadRemoteFileAsync(file.Url);
+                    await Task.Run(() => _modService.UpdateExistingModArchive(entry, archive, file.Name));
+                    installed = true;
+                    entry.RemoteVersion = release.Version;
+                    entry.RemoteFileName = file.Name;
+                    break;
+                }
+                case RemoteModSourceKind.Direct:
+                {
+                    var fileName = Path.GetFileName(Uri.UnescapeDataString(source.Url.AbsolutePath));
+                    var archive = await DownloadRemoteFileAsync(source.Url);
+                    await Task.Run(() => _modService.UpdateExistingModArchive(entry, archive, fileName));
+                    installed = true;
+                    break;
+                }
+                case RemoteModSourceKind.Steam:
+                {
+                    if (_updateLinkedWorkshopMod is null)
+                        throw new InvalidOperationException(Strings.Mods_RemoteSteamUnavailable);
+                    var id = RemoteModSource.GetWorkshopId(source.Url)
+                        ?? throw new InvalidDataException(Strings.Mods_RemoteMissing);
+                    using var steam = new SteamWorkshopClient();
+                    var details = await steam.GetDetailsAsync(id);
+                    if (details is null || details.ConsumerAppId != SteamWorkshopClient.PalworldAppId)
+                        throw new InvalidDataException(Strings.Mods_RemoteUnsupportedSteam);
+                    await _updateLinkedWorkshopMod(entry, id);
+                    installed = true;
+                    entry.RemoteUpdated = details.TimeUpdated;
+                    if (entry.WorkshopId == id)
+                        entry.TimeUpdated = details.TimeUpdated;
+                    break;
+                }
+            }
+            original.NexusFileId = entry.NexusFileId;
+            original.NexusVersion = entry.NexusVersion;
+            original.NexusUploadTimestamp = entry.NexusUploadTimestamp;
+            original.RemoteVersion = entry.RemoteVersion;
+            original.RemoteFileName = entry.RemoteFileName;
+            original.RemoteUpdated = entry.RemoteUpdated;
+            original.TimeUpdated = entry.TimeUpdated;
+            if (SaveRemoteUpdate is null)
+                _config.SaveOrThrow();
+            else
+                SaveRemoteUpdate();
+            _operationStatus.Text = Strings.Mods_RemoteUpdateSuccess;
+            ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle, Strings.Mods_RemoteUpdateSuccess, Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException
+            or InvalidOperationException or JsonException or TaskCanceledException)
+        {
+            var message = installed ? $"{Strings.Mods_RemoteSaveFailed}\n\n{ex.Message}" : ex.Message;
+            _operationStatus.Text = Strings.Mods_RemoteUpdateFailed;
+            _logger.Info($"{Strings.Mods_RemoteUpdateFailed}: {ex.Message}");
+            ChoiceDialog.Show(_owner, Strings.Mods_RemoteUpdateFailed, message, Strings.Common_OK);
+        }
+        finally
+        {
+            _remoteUpdateInProgress = false;
+            IsEnabled = true;
+            if (_operationStatus.Text == Strings.Mods_RemoteUpdating)
+                _operationStatus.Text = Strings.Mods_RemoteCancelled;
+        }
+    }
+
+    private static async Task<byte[]> DownloadRemoteFileAsync(Uri url)
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("PalworldServerLauncher");
+        var bytes = await http.GetByteArrayAsync(url);
+        if (bytes.Length == 0)
+            throw new InvalidDataException(Strings.Mods_RemoteEmptyFile);
+        return bytes;
     }
 
     private void OpenModConfig(ModEntry entry)
@@ -1587,6 +1824,8 @@ public sealed class ModsDialog : UserControl
                 pending.Add($"{ModLabel(row.Entry)} enable state");
             if (original.SyncToLocalClient != (row.SyncLocal.IsChecked == true))
                 pending.Add($"{ModLabel(row.Entry)} client sync");
+            if (!string.Equals(original.RemoteSourceUrl, row.Entry.RemoteSourceUrl, StringComparison.Ordinal))
+                pending.Add($"{ModLabel(row.Entry)} {Strings.Mods_RemoteChanged}");
         }
         foreach (var original in _config.Mods)
         {
@@ -1887,6 +2126,8 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
         AddHeaderCell(grid, 0, Strings.Mods_ColOn);
         AddHeaderCell(grid, 1, Strings.Mods_ColName);
@@ -1912,6 +2153,7 @@ public sealed class ModsDialog : UserControl
         grid.Children.Add(syncHeader);
         AddHeaderCell(grid, 5, "Installed");
         AddHeaderCell(grid, 6, "Config");
+        AddHeaderCell(grid, 7, Strings.Mods_RemoteColumn);
         return grid;
     }
 

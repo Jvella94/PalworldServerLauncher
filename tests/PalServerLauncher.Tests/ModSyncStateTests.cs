@@ -6,6 +6,17 @@ namespace PalServerLauncher.Tests;
 public class ModSyncStateTests
 {
     [Fact]
+    public void Strict_state_save_reports_write_failure()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            Assert.ThrowsAny<IOException>(() => new ModSyncState().SaveOrThrow(Path.Combine(file, "mod-sync.json")));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
     public void NeedsSync_true_when_never_recorded()
     {
         Assert.True(ModSyncState.NeedsSync(recorded: null, liveManifest: "abc", forced: false, folderPresent: true));

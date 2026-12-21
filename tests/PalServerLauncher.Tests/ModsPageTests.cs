@@ -2,9 +2,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Logging;
+using PalServerLauncher.Rest;
 using PalServerLauncher.Views;
 
 namespace PalServerLauncher.Tests;
@@ -137,6 +142,300 @@ internal static class ModsPageTestAssertions
         cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.True(cancelled);
         AssertUnavailableUpdatesAreNamed(logger);
+        AssertRemoteLinkRemainsUnsavedUntilPageSave(logger);
+        AssertRemoteFileSelectionAndCancellation();
+        AssertNexusUpdateUsesSelectedFile(logger, cancel: false);
+        AssertNexusUpdateUsesSelectedFile(logger, cancel: true);
+        AssertNexusUpdateUsesSelectedFile(logger, cancel: false, mismatch: true);
+        AssertFrameworkNexusErrorsAreShown(logger);
+    }
+
+    private static void AssertFrameworkNexusErrorsAreShown(Logger logger)
+    {
+        var oldContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        using var http = new HttpClient(new MalformedNexusHandler());
+        var config = new LauncherConfig
+        {
+            ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            NexusApiKey = "test-key",
+        };
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, new ModService(config.ServerRoot, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { })
+        {
+            NexusClientFactory = key => new NexusModsClient(key, http, http),
+        };
+        owner.Content = editor;
+        owner.Show();
+        try
+        {
+            var frameworks = Descendants(editor).OfType<TabItem>().Single(tab => Equals(tab.Header, "Frameworks"));
+            var buttons = Descendants((DependencyObject)frameworks.Content).OfType<Button>().ToArray();
+            var actions = buttons.Where(button => Equals(button.Content, "Download and install"))
+                .Concat(buttons.Where(button => Equals(button.Content, "Check for updates"))).ToArray();
+            Assert.Equal(3, actions.Length);
+            foreach (var action in actions)
+            {
+                string? message = null;
+                var frame = new DispatcherFrame();
+                var deadline = DateTime.UtcNow.AddSeconds(2);
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+                timer.Tick += (_, _) =>
+                {
+                    if (Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault() is { } dialog)
+                    {
+                        message = Descendants(dialog).OfType<TextBlock>().First().Text;
+                        dialog.Close();
+                        frame.Continue = false;
+                    }
+                    if (DateTime.UtcNow > deadline)
+                        frame.Continue = false;
+                };
+                try
+                {
+                    timer.Start();
+                    action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Dispatcher.PushFrame(frame);
+                }
+                finally { timer.Stop(); }
+                Assert.False(string.IsNullOrWhiteSpace(message), $"No Nexus error was shown for {action.ToolTip}.");
+            }
+        }
+        finally
+        {
+            owner.Close();
+            SynchronizationContext.SetSynchronizationContext(oldContext);
+        }
+    }
+
+    private sealed class MalformedNexusHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{") });
+    }
+
+    private static void AssertNexusUpdateUsesSelectedFile(Logger logger, bool cancel, bool mismatch = false)
+    {
+        var oldContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        var root = Path.Combine(Path.GetTempPath(), $"pal-ui-nexus-{Guid.NewGuid():N}");
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            NexusApiKey = "test-key",
+            Mods = [new ModEntry
+            {
+                ModName = "Example", FolderName = "example", PackageName = "Example",
+                Source = "Nexus", ExternalId = "123", NexusFileId = 1, NexusVersion = "1.0",
+            }],
+        };
+        var service = new ModService(root, logger);
+        var folder = Path.Combine(service.WorkshopDir, "example");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "Info.json"), """{"PackageName":"Example"}""");
+        File.WriteAllText(Path.Combine(folder, "mod.pak"), "old");
+        var handler = new NexusUpdateHandler(mismatch);
+        using var http = new HttpClient(handler);
+        var owner = new Window { ShowInTaskbar = false };
+        var saved = false;
+        var editor = new ModsDialog(owner, config, logger, service,
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { })
+        {
+            NexusClientFactory = key => new NexusModsClient(key, http, http),
+            SaveRemoteUpdate = () => saved = true,
+        };
+        owner.Content = editor;
+        owner.Show();
+        var frame = new DispatcherFrame();
+        var confirmed = false;
+        var selected = false;
+        var success = false;
+        var failure = false;
+        var prompts = new List<string>();
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            var fileDialog = Application.Current.Windows.OfType<RemoteFileDialog>().FirstOrDefault();
+            if (fileDialog is not null && !selected)
+            {
+                selected = true;
+                if (cancel)
+                    fileDialog.Close();
+                else
+                {
+                    Descendants(fileDialog).OfType<ListBox>().Single().SelectedIndex = 1;
+                    Descendants(fileDialog).OfType<Button>().Single(button =>
+                        Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteDownload))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+            }
+            var choice = Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault();
+            if (choice is not null)
+            {
+                prompts.Add(Descendants(choice).OfType<TextBlock>().First().Text);
+                if (!confirmed)
+                {
+                    confirmed = true;
+                    Descendants(choice).OfType<Button>().Single(button =>
+                        Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                else
+                {
+                    success = Descendants(choice).OfType<TextBlock>().First().Text ==
+                        PalServerLauncher.Localization.Strings.Mods_RemoteUpdateSuccess;
+                    failure = choice.Title == PalServerLauncher.Localization.Strings.Mods_RemoteUpdateFailed;
+                    choice.Close();
+                    frame.Continue = false;
+                }
+            }
+            if (DateTime.UtcNow > deadline)
+                frame.Continue = false;
+            if (cancel && selected && editor.IsEnabled)
+                frame.Continue = false;
+        };
+        try
+        {
+            timer.Start();
+            Descendants(editor).OfType<Button>().Single(button =>
+                Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!success && !failure && !(cancel && selected && editor.IsEnabled) && DateTime.UtcNow <= deadline)
+                Dispatcher.PushFrame(frame);
+            Assert.True(confirmed);
+            Assert.True(selected, $"Prompts: {string.Join(" | ", prompts)}; paths: {string.Join(", ", handler.Paths)}; status: {string.Join(" | ", Descendants(editor).OfType<TextBlock>().Select(block => block.Text).Where(text => text.Contains("update", StringComparison.OrdinalIgnoreCase)))}; windows: {string.Join(", ", Application.Current.Windows.Cast<Window>().Select(window => window.Title))}");
+            if (cancel || mismatch)
+            {
+                Assert.False(saved);
+                if (cancel)
+                    Assert.Null(handler.LinkPath);
+                else
+                    Assert.True(failure);
+                Assert.Equal(1, config.Mods[0].NexusFileId);
+                Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "mod.pak")));
+            }
+            else
+            {
+                Assert.True(success, $"Prompts: {string.Join(" | ", prompts)}; saved: {saved}; paths: {string.Join(", ", handler.Paths)}");
+                Assert.True(saved);
+                Assert.Equal(22, config.Mods[0].NexusFileId);
+                Assert.Equal("2.0", config.Mods[0].NexusVersion);
+                Assert.Equal("/v1/games/palworld/mods/123/files/22/download_link.json", handler.LinkPath);
+                Assert.Equal("new", File.ReadAllText(Path.Combine(folder, "mod.pak")));
+            }
+        }
+        finally
+        {
+            timer.Stop();
+            owner.Close();
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            SynchronizationContext.SetSynchronizationContext(oldContext);
+        }
+    }
+
+    private sealed class NexusUpdateHandler(bool mismatch) : HttpMessageHandler
+    {
+        public string? LinkPath;
+        public readonly List<string> Paths = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Paths.Add(path);
+            if (path.EndsWith("/files.json", StringComparison.Ordinal))
+                return Task.FromResult(Json("""
+                    {"files":[
+                      {"file_id":21,"name":"Main","file_name":"main.zip","version":"2.0","is_primary":true,"uploaded_timestamp":2,"category_name":"MAIN"},
+                      {"file_id":22,"name":"Alternative","file_name":"alternate.zip","version":"2.0","is_primary":false,"uploaded_timestamp":2,"category_name":"OPTIONAL"}
+                    ]}
+                    """));
+            if (path.EndsWith("/download_link.json", StringComparison.Ordinal))
+            {
+                LinkPath = path;
+                return Task.FromResult(Json("""[{"URI":"https://download.example.test/alternate.zip"}]"""));
+            }
+            using var buffer = new MemoryStream();
+            using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using (var writer = new StreamWriter(zip.CreateEntry("Info.json").Open(), Encoding.UTF8))
+                    writer.Write(mismatch ? """{"PackageName":"Other"}""" : """{"PackageName":"Example"}""");
+                using (var writer = new StreamWriter(zip.CreateEntry("mod.pak").Open(), Encoding.UTF8))
+                    writer.Write("new");
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new ByteArrayContent(buffer.ToArray()) });
+        }
+
+        private static HttpResponseMessage Json(string content) => new(HttpStatusCode.OK)
+            { Content = new StringContent(content) };
+    }
+
+    private static void AssertRemoteFileSelectionAndCancellation()
+    {
+        var owner = new Window { ShowInTaskbar = false };
+        owner.Show();
+        try
+        {
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<RemoteFileDialog>().Single();
+                Descendants(dialog).OfType<ListBox>().Single().SelectedIndex = 1;
+                Descendants(dialog).OfType<Button>().Single(button =>
+                    Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteDownload))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }));
+            Assert.Equal(1, RemoteFileDialog.Show(owner, ["Main 2.0", "Alternative 2.0"]));
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+                Application.Current.Windows.OfType<RemoteFileDialog>().Single().Close()));
+            Assert.Null(RemoteFileDialog.Show(owner, ["Main 2.0", "Alternative 2.0"]));
+        }
+        finally { owner.Close(); }
+    }
+
+    private static void AssertRemoteLinkRemainsUnsavedUntilPageSave(Logger logger)
+    {
+        var config = new LauncherConfig
+        {
+            ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            Mods = [new ModEntry { ModName = "Local", FolderName = "Local", Source = "Local" }],
+        };
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, new ModService(config.ServerRoot, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        owner.Content = editor;
+        owner.Show();
+        try
+        {
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<RemoteSourceDialog>().Single();
+                Descendants(dialog).OfType<TextBox>().Single().Text = "https://example.com/mod.zip";
+                Descendants(dialog).OfType<Button>().Single(button =>
+                    Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }));
+            Descendants(editor).OfType<Button>().Single(button =>
+                Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteSourceButton))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(editor.HasUnsavedChanges);
+            Assert.Equal("", config.Mods[0].RemoteSourceUrl);
+            string? warning = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<ChoiceDialog>().Single();
+                warning = Descendants(dialog).OfType<TextBlock>().First().Text;
+                dialog.Close();
+            }));
+            Descendants(editor).OfType<Button>().Single(button =>
+                Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(PalServerLauncher.Localization.Strings.Mods_RemoteSaveFirst, warning);
+        }
+        finally { owner.Close(); }
     }
 
     private static void AssertUnavailableUpdatesAreNamed(Logger logger)
@@ -148,6 +447,7 @@ internal static class ModsPageTestAssertions
             [
                 new ModEntry { ModName = "LooseOnly", FolderName = "LooseOnly", Source = "LoosePak" },
                 new ModEntry { ModName = "UnlinkedNexus", FolderName = "UnlinkedNexus", Source = "Nexus", ExternalId = "0" },
+                new ModEntry { ModName = "DirectMod", FolderName = "DirectMod", Source = "Local", RemoteSourceUrl = "https://example.com/mod.zip" },
             ],
         };
         var owner = new Window { ShowInTaskbar = false };
@@ -170,6 +470,8 @@ internal static class ModsPageTestAssertions
             Assert.NotNull(message);
             Assert.Contains("LooseOnly", message);
             Assert.Contains("UnlinkedNexus", message);
+            Assert.Contains("DirectMod", message);
+            Assert.Contains(PalServerLauncher.Localization.Strings.Mods_RemoteDirectManual, message);
             Assert.Contains("no remote source available", message);
             Assert.DoesNotContain("API key required", message);
             Assert.Contains("No mods could be checked", message);

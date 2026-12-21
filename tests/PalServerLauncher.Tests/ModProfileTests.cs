@@ -104,4 +104,39 @@ public class ModProfileTests
         var mod = new ModEntry { SyncToLocalClient = true };
         Assert.True(mod.Clone().SyncToLocalClient);
     }
+
+    [Fact]
+    public void Remote_source_survives_profile_round_trip_without_changing_layout()
+    {
+        var mod = new ModEntry
+        {
+            Source = "LoosePak",
+            FolderName = "Example",
+            RemoteSourceUrl = "https://www.nexusmods.com/palworld/mods/123",
+            RemoteVersion = "v2",
+            RemoteFileName = "mod.zip",
+            RemoteUpdated = 42,
+        };
+
+        var json = ModProfileService.Export(true, [mod]);
+        Assert.True(ModProfileService.TryImport(json, out var profile, out var error), error);
+        var imported = Assert.Single(profile.Mods);
+        Assert.Equal("https://www.nexusmods.com/palworld/mods/123", imported.RemoteSourceUrl);
+        Assert.Equal("v2", imported.RemoteVersion);
+        Assert.Equal("mod.zip", imported.RemoteFileName);
+        Assert.Equal(42, imported.RemoteUpdated);
+        Assert.Equal("LoosePak", imported.EffectiveLayout);
+    }
+
+    [Fact]
+    public void Strict_config_save_reports_an_unwritable_location()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var config = new LauncherConfig();
+            Assert.ThrowsAny<IOException>(() => config.SaveOrThrow(Path.Combine(file, "launcher.json")));
+        }
+        finally { File.Delete(file); }
+    }
 }

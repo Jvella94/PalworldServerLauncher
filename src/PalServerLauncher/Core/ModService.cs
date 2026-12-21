@@ -909,6 +909,249 @@ public sealed class ModService
         }
     }
 
+    public void UpdateExistingModArchive(ModEntry entry, byte[] archive, string fileName)
+    {
+        var staging = Path.Combine(Path.GetTempPath(), $"pal-mod-update-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(staging);
+        try
+        {
+            if (LooksLikeZipArchive(archive))
+            {
+                using var stream = new MemoryStream(archive, writable: false);
+                using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+                zip.ExtractToDirectory(staging);
+            }
+            else if (LoosePakMods.IsPakFamily(Path.GetFileName(fileName)))
+                File.WriteAllBytes(Path.Combine(staging, Path.GetFileName(fileName)), archive);
+            else
+                throw new InvalidDataException($"The update '{fileName}' must be a ZIP archive or Pak-family file.");
+            UpdateExistingModDirectory(entry, staging);
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    public void UpdateExistingModDirectory(ModEntry entry, string downloadedDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.BundleId))
+            throw new InvalidDataException("Bundled mods cannot be updated automatically.");
+        var folder = !string.IsNullOrWhiteSpace(entry.WorkshopId) ? entry.WorkshopId : entry.FolderName;
+        if (string.IsNullOrWhiteSpace(folder) || Path.GetFileName(folder) != folder || folder is "." or "..")
+            throw new InvalidDataException("The existing mod folder cannot be identified safely.");
+        EnsureNoReparsePoints(downloadedDirectory);
+        var infos = Directory.EnumerateFiles(downloadedDirectory, "Info.json", SearchOption.AllDirectories).ToArray();
+        if (infos.Length > 0)
+        {
+            if (infos.Length != 1)
+                throw new InvalidDataException("The update must contain exactly one mod with Info.json.");
+            var destination = ResolveModSource(entry);
+            if (!Directory.Exists(destination))
+                throw new InvalidDataException("The existing mod folder could not be found.");
+            var newInfo = ModInfo.Parse(File.ReadAllText(infos[0]));
+            var oldInfo = ReadModInfo(destination);
+            if (newInfo is null || oldInfo is null
+                || !newInfo.PackageName.Equals(oldInfo.PackageName, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(entry.PackageName)
+                    && !entry.PackageName.Equals(oldInfo.PackageName, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException("The downloaded mod does not match the existing package.");
+            ReplaceModDirectory(Path.GetDirectoryName(infos[0])!, destination);
+            return;
+        }
+
+        var pakFiles = Directory.EnumerateFiles(downloadedDirectory, "*", SearchOption.AllDirectories)
+            .Where(LoosePakMods.IsPakFamily).ToArray();
+        var scripts = Directory.EnumerateDirectories(downloadedDirectory, "Scripts", SearchOption.AllDirectories).ToArray();
+        var schemaFiles = Directory.EnumerateFiles(downloadedDirectory, "*.jsonc", SearchOption.AllDirectories)
+            .Where(file => file.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Any(part => part.Equals("blueprints", StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (pakFiles.Length > 0 && (scripts.Length > 0 || schemaFiles.Length > 0))
+            throw new InvalidDataException("A bundle with multiple mod layouts cannot be updated automatically.");
+        if (pakFiles.Length > 0 && scripts.Length == 0)
+        {
+            UpdateLoosePak(entry, pakFiles);
+            return;
+        }
+        if (scripts.Length == 1 && pakFiles.Length == 0)
+        {
+            var source = Path.GetDirectoryName(scripts[0])!;
+            var candidates = new[] { Ue4ssModsDir, CustomUe4ssModsDir }
+                .Distinct(StringComparer.OrdinalIgnoreCase).Select(root => Path.Combine(root, folder))
+                .Where(Directory.Exists).ToArray();
+            if (candidates.Length != 1
+                || !Path.GetFileName(source).Equals(folder, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The downloaded script mod does not match one existing folder.");
+            ReplaceModDirectory(source, candidates[0]);
+            return;
+        }
+        if (pakFiles.Length == 0 && scripts.Length == 0
+            && entry.EffectiveLayout.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
+        {
+            var destination = Path.Combine(PalSchemaContentDir, folder);
+            var matches = Directory.EnumerateDirectories(downloadedDirectory, "*", SearchOption.AllDirectories)
+                .Where(path => Path.GetFileName(path).Equals(folder, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (Directory.Exists(destination) && matches.Length == 1)
+            {
+                EnsureNoReparsePoints(destination);
+                foreach (var file in Directory.EnumerateFiles(matches[0], "*", SearchOption.AllDirectories)
+                    .Where(ModConfigService.IsConfigCandidate))
+                {
+                    var existing = Path.Combine(destination, Path.GetRelativePath(matches[0], file));
+                    if (File.Exists(existing) && !FilesEqual(existing, file))
+                        throw new InvalidDataException("The update changes PalSchema configuration files; update it manually to preserve your settings.");
+                }
+                ReplaceModDirectory(matches[0], destination);
+                return;
+            }
+        }
+        throw new InvalidDataException("The downloaded archive could not be matched safely to this mod.");
+    }
+
+    private void ReplaceModDirectory(string source, string destination)
+    {
+        EnsureNoReparsePoints(source);
+        EnsureNoReparsePoints(destination);
+        var parent = Path.GetDirectoryName(destination)!;
+        var next = Path.Combine(parent, $".mod-update-{Guid.NewGuid():N}");
+        var backup = Path.Combine(parent, $".mod-backup-{Guid.NewGuid():N}");
+        try
+        {
+            CopyDirectory(source, next);
+            foreach (var config in Directory.EnumerateFiles(destination, "*", SearchOption.AllDirectories)
+                .Where(ModConfigService.IsConfigCandidate))
+            {
+                var relative = Path.GetRelativePath(destination, config);
+                var target = Path.Combine(next, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(config, target, overwrite: true);
+            }
+            if (Directory.Exists(Path.Combine(destination, "Scripts")))
+            {
+                foreach (var marker in new[] { "enabled.txt", "disabled.txt" })
+                {
+                    var target = Path.Combine(next, marker);
+                    if (File.Exists(target))
+                        File.Delete(target);
+                    var previous = Path.Combine(destination, marker);
+                    if (File.Exists(previous))
+                        File.Copy(previous, target);
+                }
+            }
+            Directory.Move(destination, backup);
+            try
+            {
+                Directory.Move(next, destination);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Directory.Move(backup, destination);
+                throw;
+            }
+            try { Directory.Delete(backup, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.Info($"The update succeeded, but its backup could not be removed at '{backup}': {ex.Message}");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(next))
+                Directory.Delete(next, recursive: true);
+        }
+    }
+
+    private void UpdateLoosePak(ModEntry entry, IReadOnlyList<string> files)
+    {
+        var incoming = LoosePakMods.Scan(files.Select(Path.GetFileName)!);
+        var installed = ScanLoosePaks().Where(mod =>
+            mod.BaseName.Equals(entry.FolderName, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(entry.PackageName)
+                && mod.BaseName.Equals(entry.PackageName, StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (incoming.Count != 1 || installed.Length != 1
+            || !incoming[0].BaseName.Equals(installed[0].BaseName, StringComparison.OrdinalIgnoreCase)
+            || files.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count)
+            throw new InvalidDataException("The downloaded Pak files do not match one existing mod.");
+
+        var updates = files.Select(file =>
+        {
+            var name = Path.GetFileName(file);
+            if (LoosePakMods.IsDisabled(name))
+                name = name[..^LoosePakMods.DisabledSuffix.Length];
+            if (!installed[0].Enabled)
+                name += LoosePakMods.DisabledSuffix;
+            return (Source: file, Name: name);
+        }).ToArray();
+        if (updates.Select(update => update.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != updates.Length)
+            throw new InvalidDataException("The update contains duplicate Pak files.");
+        var backup = Path.Combine(LoosePaksDir, $".mod-backup-{Guid.NewGuid():N}");
+        var next = Path.Combine(LoosePaksDir, $".mod-update-{Guid.NewGuid():N}");
+        var movedOld = new List<string>();
+        var movedNew = new List<string>();
+        try
+        {
+            Directory.CreateDirectory(backup);
+            Directory.CreateDirectory(next);
+            foreach (var update in updates)
+                File.Copy(update.Source, Path.Combine(next, update.Name), overwrite: false);
+            foreach (var oldName in installed[0].Files)
+            {
+                var oldPath = Path.Combine(LoosePaksDir, oldName);
+                if ((File.GetAttributes(oldPath) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Linked Pak files cannot be updated.");
+                File.Move(oldPath, Path.Combine(backup, oldName));
+                movedOld.Add(oldName);
+            }
+            foreach (var update in updates)
+            {
+                File.Move(Path.Combine(next, update.Name), Path.Combine(LoosePaksDir, update.Name));
+                movedNew.Add(update.Name);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            foreach (var name in movedNew)
+                File.Delete(Path.Combine(LoosePaksDir, name));
+            foreach (var name in movedOld)
+                File.Move(Path.Combine(backup, name), Path.Combine(LoosePaksDir, name));
+            throw;
+        }
+        finally
+        {
+            if (Directory.Exists(next))
+            {
+                try { Directory.Delete(next, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.Info($"Could not remove temporary mod update files at '{next}': {ex.Message}");
+                }
+            }
+            if (Directory.Exists(backup) && !Directory.EnumerateFileSystemEntries(backup).Any())
+                Directory.Delete(backup);
+        }
+        try { Directory.Delete(backup, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Info($"The update succeeded, but its backup could not be removed at '{backup}': {ex.Message}");
+        }
+    }
+
+    private static void EnsureNoReparsePoints(string path)
+    {
+        var pending = new Stack<string>();
+        pending.Push(path);
+        while (pending.TryPop(out var current))
+        {
+            var attributes = File.GetAttributes(current);
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Linked files or directories are not supported in mod updates.");
+            if ((attributes & FileAttributes.Directory) != 0)
+                foreach (var child in Directory.EnumerateFileSystemEntries(current))
+                    pending.Push(child);
+        }
+    }
+
     public ModEntry? InstallNexusArchive(byte[] archive, string fileName, long modId)
     {
         var staging = Path.Combine(_serverRoot, "nexus-mod-install");

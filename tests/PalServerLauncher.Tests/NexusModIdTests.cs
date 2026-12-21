@@ -1,4 +1,6 @@
 using PalServerLauncher.Rest;
+using System.Net;
+using System.Net.Http;
 
 namespace PalServerLauncher.Tests;
 
@@ -56,5 +58,109 @@ public class NexusModIdTests
     public void Compares_installed_and_latest_nexus_file_ids(long installed, long latest, bool expected)
     {
         Assert.Equal(expected, NexusModsClient.IsUpdateAvailable(installed, latest));
+    }
+
+    [Fact]
+    public void Latest_release_includes_all_variants_but_not_older_or_archived_files()
+    {
+        NexusModFile[] files =
+        [
+            new(50, "Main.zip", "2.0", true, 10, ["MAIN"]),
+            new(49, "Alternative.zip", "2.0", false, 9, ["OPTIONAL"]),
+            new(48, "Old.zip", "1.0", false, 8, ["OLD_VERSION"]),
+            new(47, "Archived.zip", "2.0", false, 7, ["ARCHIVED"]),
+        ];
+
+        Assert.Equal(new long[] { 50, 49 }, NexusModsClient.SelectReleaseFiles(files).Select(file => file.FileId));
+        Assert.False(NexusModsClient.IsReleaseUpdateAvailable(49, "2.0", files));
+        Assert.True(NexusModsClient.IsReleaseUpdateAvailable(48, "1.0", files));
+    }
+
+    [Fact]
+    public void Unknown_version_does_not_group_unrelated_files()
+    {
+        NexusModFile[] files =
+        [
+            new(5, "Main.zip", "", true, 10, ["MAIN"]),
+            new(4, "Other.zip", "", false, 9, ["OPTIONAL"]),
+        ];
+        Assert.Equal(5, Assert.Single(NexusModsClient.SelectReleaseFiles(files)).FileId);
+    }
+
+    [Fact]
+    public void Latest_release_uses_primary_version_even_when_its_display_name_has_no_extension()
+    {
+        NexusModFile[] files =
+        [
+            new(10, "Main file", "2.0", true, 10, ["MAIN"], "Main.zip"),
+            new(9, "Old.zip", "1.0", false, 9, ["OPTIONAL"], "Old.zip"),
+            new(8, "Optional", "2.0", false, 8, ["OPTIONAL"], "Optional.zip"),
+        ];
+        Assert.Equal(new long[] { 10, 8 }, NexusModsClient.SelectReleaseFiles(files).Select(file => file.FileId));
+    }
+
+    [Fact]
+    public async Task Reads_download_filename_separately_from_display_name()
+    {
+        using var http = new HttpClient(new FileHandler());
+        using var client = new NexusModsClient("test", http);
+        var files = await client.GetFilesAsync(123);
+        var file = Assert.Single(files);
+        Assert.Equal("Alternative", file.Name);
+        Assert.Equal("Example.pak", file.FileName);
+    }
+
+    [Fact]
+    public async Task Nexus_api_key_is_not_sent_to_download_host()
+    {
+        var handler = new KeyHandler();
+        using var http = new HttpClient(handler);
+        using var client = new NexusModsClient("secret", http, http);
+        await client.GetFilesAsync(123);
+        Assert.NotNull(await client.DownloadUrlAsync("https://downloads.example.com/mod.zip"));
+        Assert.Equal("secret", handler.ApiKey);
+        Assert.Null(handler.DownloadKey);
+    }
+
+    [Theory]
+    [InlineData("http://downloads.example.com/mod.zip")]
+    [InlineData("https://user:password@downloads.example.com/mod.zip")]
+    public async Task Rejects_insecure_nexus_download_links(string url)
+    {
+        using var http = new HttpClient(new KeyHandler());
+        using var client = new NexusModsClient("secret", http, http);
+        Assert.Null(await client.DownloadUrlAsync(url));
+        Assert.NotEmpty(client.LastError);
+    }
+
+    private sealed class KeyHandler : HttpMessageHandler
+    {
+        public string? ApiKey;
+        public string? DownloadKey;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var value = request.Headers.TryGetValues("apikey", out var values) ? values.Single() : null;
+            if (request.RequestUri!.Host == "api.nexusmods.com")
+            {
+                ApiKey = value;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StringContent("""{"files":[]}""") });
+            }
+            DownloadKey = value;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new ByteArrayContent([1, 2, 3]) });
+        }
+    }
+
+    private sealed class FileHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {"files":[{"file_id":12,"name":"Alternative","file_name":"Example.pak","version":"2",
+                    "category_name":"OPTIONAL","is_primary":false,"uploaded_timestamp":123}]}
+                    """),
+            });
     }
 }

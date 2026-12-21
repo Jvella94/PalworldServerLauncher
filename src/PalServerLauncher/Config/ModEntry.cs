@@ -97,6 +97,12 @@ public sealed class ModEntry
     /// <summary>Source-specific external identifier, such mod id or Nexus file id.</summary>
     public string ExternalId { get; set; } = "";
 
+    /// <summary>Optional remote source linked to this installed mod.</summary>
+    public string RemoteSourceUrl { get; set; } = "";
+    public string RemoteVersion { get; set; } = "";
+    public string RemoteFileName { get; set; } = "";
+    public long RemoteUpdated { get; set; }
+
     /// <summary>Include this mod when synchronizing selected mods to a local Palworld client.</summary>
     public bool SyncToLocalClient { get; set; } = false;
 
@@ -121,6 +127,10 @@ public sealed class ModEntry
         Source = Source,
         InstallLayout = InstallLayout,
         ExternalId = ExternalId,
+        RemoteSourceUrl = RemoteSourceUrl,
+        RemoteVersion = RemoteVersion,
+        RemoteFileName = RemoteFileName,
+        RemoteUpdated = RemoteUpdated,
         SyncToLocalClient = SyncToLocalClient,
     };
 }

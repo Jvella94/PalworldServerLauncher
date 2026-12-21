@@ -39,12 +39,15 @@ public sealed class ModSyncState
 
     public void Save(string path)
     {
-        try { File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions)); }
+        try { SaveOrThrow(path); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best-effort, same posture as LauncherConfig.Save. Losing it costs one redundant copy next start.
         }
     }
+
+    public void SaveOrThrow(string path) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(this, JsonOptions));
 
     /// <summary>Does this mod need a fresh copy from SteamCMD's cache into <c>Mods\Workshop</c>? True when its
     /// server folder is missing, we've never synced it, its cache content changed (<paramref name="liveManifest"/>

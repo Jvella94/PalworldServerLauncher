@@ -60,9 +60,49 @@ public sealed class ServerController : IDisposable
     public Task UpdateWorkshopModsAsync(CancellationToken ct = default) =>
         UpdateWorkshopModsCoreAsync(ct);
 
+    public async Task UpdateLinkedWorkshopModAsync(ModEntry entry, string workshopId, CancellationToken ct = default)
+    {
+        if (!ulong.TryParse(workshopId, out var id) || id == 0)
+            throw new InvalidDataException("Invalid Steam Workshop item ID.");
+        if (string.IsNullOrWhiteSpace(_config.SteamUsername))
+            throw new InvalidOperationException("Connect a Steam account and save the mod settings first.");
+        var progress = new Progress<string>(_logger.SteamCmd);
+        await _steamGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await _steamCmd.EnsureSteamCmdAsync(progress, ct).ConfigureAwait(false);
+            var result = await _steamCmd.DownloadWorkshopItemAsync(_config.SteamUsername, workshopId, progress, ct)
+                .ConfigureAwait(false);
+            if (result != SteamCmd.WorkshopDownloadResult.Ok)
+                throw new IOException(result == SteamCmd.WorkshopDownloadResult.AuthFailed
+                    ? "Steam sign-in expired. Reconnect your account and try again."
+                    : "Steam Workshop could not download this item. See the launcher log.");
+            var downloaded = _steamCmd.WorkshopContentDir(workshopId);
+            if (!Directory.Exists(downloaded))
+                throw new IOException("Steam did not produce a Workshop content folder.");
+            ModService.UpdateExistingModDirectory(entry, downloaded);
+            if (entry.WorkshopId == workshopId && RemoteModSource.UsesWorkshopSync(entry))
+            {
+                var statePath = ModSyncState.PathFor(_config.ServerRoot);
+                var state = ModSyncState.Load(statePath);
+                var manifest = _steamCmd.ReadWorkshopItemState(workshopId)?.Manifest ?? "";
+                state.Items[workshopId] = new ModSyncEntry { Manifest = manifest, Forced = false };
+                try { state.SaveOrThrow(statePath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new IOException("The mod was updated, but its Steam sync state could not be saved.", ex);
+                }
+            }
+        }
+        finally
+        {
+            _steamGate.Release();
+        }
+    }
+
     private async Task UpdateWorkshopModsCoreAsync(CancellationToken ct)
     {
-        foreach (var mod in _config.Mods.Where(mod => mod.Enabled && !string.IsNullOrWhiteSpace(mod.WorkshopId)))
+        foreach (var mod in _config.Mods.Where(mod => mod.Enabled && RemoteModSource.UsesWorkshopSync(mod)))
             ModService.CreateModRollback(mod.WorkshopId);
         await SyncModsAsync(ct, forceWorkshopSync: true).ConfigureAwait(false);
     }
@@ -1722,7 +1762,7 @@ public sealed class ServerController : IDisposable
             }
 
             var enabled = _config.Mods.Where(m => m.Enabled).ToList();
-            var toDownload = enabled.Where(m => !string.IsNullOrWhiteSpace(m.WorkshopId)).ToList();
+            var toDownload = enabled.Where(RemoteModSource.UsesWorkshopSync).ToList();
 
             var shouldSyncWorkshop = forceWorkshopSync || _config.SyncWorkshopModsOnLaunch;
             if (shouldSyncWorkshop)

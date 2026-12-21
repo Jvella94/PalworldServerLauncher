@@ -66,7 +66,8 @@ Workshop list. The launcher no longer forces server support: previously forced W
 original metadata restored from the SteamCMD cache on the next sync. If the original is unavailable, the
 mod remains inactive until it can be restored.
 
-The Mods panel checks Steam Workshop and Nexus primary-file updates and lists mods it cannot check by name.
+The Mods panel checks tracked Steam Workshop, Nexus, and GitHub release sources and lists mods it cannot
+check by name. Direct download URLs can be updated manually, but cannot be checked for a new version.
 UE4SS and PalSchema also show whether
 their framework files are detected and provide a dedicated **Check for updates** button.
 
@@ -101,6 +102,31 @@ https://www.nexusmods.com/palworld/mods/3786
 URLs may include Nexus query parameters or end with a trailing slash. Configure a Nexus API key before
 installing Nexus mods or downloading the PalSchema framework. Nexus downloads retain their Nexus source and
 mod ID regardless of whether they contain loose Paks, UE4SS scripts, or PalSchema content.
+
+When a Nexus release has multiple files with the same version, choose the desired file in the selection
+window. Cancelling leaves the installed mod unchanged. Nexus may require a qualifying account for direct
+API downloads; download errors are shown in the launcher.
+
+## Linking an existing mod to a remote source
+
+1. In **Installed Mod Library**, choose **Source** on the mod's row.
+2. Enter a Palworld Nexus mod-page URL, Steam Workshop item URL, GitHub repository/releases URL, or direct
+   HTTPS URL to a ZIP or `.pak`/`.utoc`/`.ucas` file. Leave the field blank to use the original source, if any.
+   ZIP downloads can use extensionless URLs; individual Pak-family downloads need their file extension in the URL.
+3. Save the Mods page. Use **Check updates** to check versioned sources, or the row's **Update** button
+   to download and install an update. For GitHub, the latest non-prerelease release and its supported assets
+   are used. Direct URLs are manually re-downloaded and cannot report whether a new version exists.
+4. Choose the file when multiple Nexus release variants or GitHub assets are available. Restart the server
+   after a successful update.
+
+The launcher verifies the update against the existing mod before replacing files and preserves recognized
+config files. It refuses bundled, ambiguous, or mismatched installations rather than changing unrelated mods.
+PalSchema updates that change existing configuration files are also rejected; merge those files manually.
+Workshop links need a saved Steam account; changing the remote source of a Workshop-installed mod disables
+automatic Workshop downloads for its original item until that source is restored.
+
+Source URLs are stored in launcher settings and included in exported mod profiles. Do not put credentials,
+API keys, or secret tokens in them.
 
 ## Local ZIP mods
 

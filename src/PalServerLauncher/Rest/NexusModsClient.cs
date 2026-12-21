@@ -6,12 +6,14 @@ using System.Text.Json;
 namespace PalServerLauncher.Rest;
 
 public sealed record NexusModDetails(long ModId, string Name, string Summary, string PictureUrl);
-public sealed record NexusModFile(long FileId, string Name, string Version, bool IsPrimary, long UploadedTimestamp, IReadOnlyList<string> CategoryNames);
+public sealed record NexusModFile(long FileId, string Name, string Version, bool IsPrimary, long UploadedTimestamp, IReadOnlyList<string> CategoryNames, string FileName = "");
 
 public sealed class NexusModsClient : IDisposable
 {
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
+    private readonly HttpClient _downloadHttp;
+    private readonly bool _ownsDownloadHttp;
     private readonly string _apiKey;
     public string LastError { get; private set; } = "";
 
@@ -71,22 +73,58 @@ public sealed class NexusModsClient : IDisposable
     public static bool IsUpdateAvailable(long installedFileId, long latestFileId) =>
         installedFileId > 0 && latestFileId > 0 && installedFileId != latestFileId;
 
-    public NexusModsClient(string apiKey, HttpClient? http = null)
+    public static IReadOnlyList<NexusModFile> SelectReleaseFiles(IReadOnlyList<NexusModFile> files)
+    {
+        var active = files.Where(file => !file.CategoryNames.Any(category =>
+            category.Equals("OLD_VERSION", StringComparison.OrdinalIgnoreCase)
+            || category.Equals("ARCHIVED", StringComparison.OrdinalIgnoreCase)
+            || category.Equals("DELETED", StringComparison.OrdinalIgnoreCase))).ToArray();
+        var primary = active.FirstOrDefault(file => file.IsPrimary) ?? SelectInstallFile(active);
+        if (primary is null)
+            return Array.Empty<NexusModFile>();
+        if (string.IsNullOrWhiteSpace(primary.Version))
+            return [primary];
+        return active.Where(file => file.Version.Equals(primary.Version, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(file => file.FileId == primary.FileId).ThenByDescending(file => file.UploadedTimestamp)
+            .ToArray();
+    }
+
+    public static bool IsReleaseUpdateAvailable(long installedFileId, string installedVersion, IReadOnlyList<NexusModFile> files)
+    {
+        if (installedFileId <= 0)
+            return false;
+        var release = SelectReleaseFiles(files);
+        if (release.Count == 0 || release.Any(file => file.FileId == installedFileId))
+            return false;
+        return string.IsNullOrWhiteSpace(installedVersion)
+            || string.IsNullOrWhiteSpace(release[0].Version)
+            || !installedVersion.Equals(release[0].Version, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public NexusModsClient(string apiKey, HttpClient? http = null, HttpClient? downloadHttp = null)
     {
         _apiKey = apiKey?.Trim() ?? "";
-        _http = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        _http = http ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(5) };
         _ownsHttp = http is null;
+        _downloadHttp = downloadHttp ?? new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        _ownsDownloadHttp = downloadHttp is null;
         if (!_http.DefaultRequestHeaders.UserAgent.Any())
             _http.DefaultRequestHeaders.UserAgent.ParseAdd("PalworldServerLauncher");
         _http.DefaultRequestHeaders.Accept.Clear();
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+    }
+
+    private async Task<HttpResponseMessage> GetApiAsync(string url, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (!string.IsNullOrWhiteSpace(_apiKey))
-            _http.DefaultRequestHeaders.Add("apikey", _apiKey);
+            request.Headers.Add("apikey", _apiKey);
+        return await _http.SendAsync(request, ct).ConfigureAwait(false);
     }
 
     public async Task<NexusModDetails?> GetModAsync(long modId, CancellationToken ct = default)
     {
-        using var response = await _http.GetAsync(
+        using var response = await GetApiAsync(
             $"https://api.nexusmods.com/v1/games/palworld/mods/{modId}.json", ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
             return null;
@@ -101,7 +139,7 @@ public sealed class NexusModsClient : IDisposable
 
     public async Task<IReadOnlyList<NexusModFile>> GetFilesAsync(long modId, CancellationToken ct = default)
     {
-        using var response = await _http.GetAsync(
+        using var response = await GetApiAsync(
             $"https://api.nexusmods.com/v1/games/palworld/mods/{modId}/files.json", ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
@@ -119,6 +157,7 @@ public sealed class NexusModsClient : IDisposable
             if (id == 0)
                 continue;
             var name = file.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+            var fileName = file.TryGetProperty("file_name", out var fn) ? fn.GetString() ?? "" : "";
             var version = file.TryGetProperty("version", out var v) ? v.GetString() ?? "" : "";
             var uploadedTimestamp = file.TryGetProperty("uploaded_timestamp", out var uploaded)
                 && uploaded.TryGetInt64(out var timestamp) ? timestamp : 0;
@@ -126,14 +165,14 @@ public sealed class NexusModsClient : IDisposable
             var categories = new List<string>();
             if (file.TryGetProperty("category_name", out var category) && category.ValueKind == JsonValueKind.String)
                 categories.Add(category.GetString() ?? "");
-            result.Add(new NexusModFile(id, name, version, primary, uploadedTimestamp, categories));
+            result.Add(new NexusModFile(id, name, version, primary, uploadedTimestamp, categories, fileName));
         }
         return result.OrderByDescending(file => file.IsPrimary).ThenByDescending(file => file.FileId).ToList();
     }
 
     public async Task<string?> DownloadFileAsync(long modId, long fileId, CancellationToken ct = default)
     {
-        using var response = await _http.GetAsync(
+        using var response = await GetApiAsync(
             $"https://api.nexusmods.com/v1/games/palworld/mods/{modId}/files/{fileId}/download_link.json",
             ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
@@ -165,9 +204,15 @@ public sealed class NexusModsClient : IDisposable
 
     public async Task<byte[]?> DownloadUrlAsync(string url, CancellationToken ct = default)
     {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            LastError = "Nexus returned an invalid or insecure download URL.";
+            return null;
+        }
         try
         {
-            using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
+            using var response = await _downloadHttp.GetAsync(uri, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 LastError = $"Nexus file download returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).";
@@ -192,5 +237,7 @@ public sealed class NexusModsClient : IDisposable
     {
         if (_ownsHttp)
             _http.Dispose();
+        if (_ownsDownloadHttp)
+            _downloadHttp.Dispose();
     }
 }
