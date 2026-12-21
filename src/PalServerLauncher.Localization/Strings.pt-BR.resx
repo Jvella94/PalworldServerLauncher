@@ -2739,6 +2739,9 @@ Importar dessa forma?</value>
   <data name="Mods_RemoteUpdateButton" xml:space="preserve">
     <value>Update</value>
   </data>
+  <data name="Mods_CheckRemoteUpdatesButton" xml:space="preserve">
+    <value>Verificar atualizações remotas</value>
+  </data>
   <data name="Mods_RemoteSourceTitle" xml:space="preserve">
     <value>Remote mod source</value>
   </data>

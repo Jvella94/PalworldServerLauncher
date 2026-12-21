@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -40,6 +41,28 @@ internal static class ModsPageTestAssertions
         var workshopButtons = Descendants((DependencyObject)workshop.Content).OfType<Button>().ToList();
         Assert.Contains(workshopButtons, button => Equals(button.Content, "Update all"));
         Assert.Contains(workshopButtons, button => Equals(button.Content, "Rollback"));
+        var libraryHeaderGrid = Descendants(editor).OfType<Grid>()
+            .Single(grid => grid.Children.OfType<TextBlock>()
+                .Any(text => Equals(text.Text, PalServerLauncher.Localization.Strings.Mods_ColName)));
+        Assert.Contains(libraryHeaderGrid.Children.OfType<TextBlock>(),
+            text => Equals(text.Text, PalServerLauncher.Localization.Strings.Mods_RemoteSourceButton));
+        Assert.Contains(libraryHeaderGrid.Children.OfType<TextBlock>(),
+            text => Equals(text.Text, PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton));
+        var remoteCheck = Descendants(editor).OfType<Button>()
+            .SingleOrDefault(button => Equals(button.Content, "Check remote updates"));
+        Assert.NotNull(remoteCheck);
+        var libraryHeader = Descendants(editor).OfType<TextBlock>()
+            .Single(text => Equals(text.Text, "Installed Mod Library"));
+        var librarySearch = Descendants(editor).OfType<TextBox>()
+            .Single(box => Equals(box.ToolTip, "Search mod name, package, source, or id."));
+        editor.Measure(new Size(950, 550));
+        editor.Arrange(new Rect(0, 0, 950, 550));
+        editor.UpdateLayout();
+        Assert.True(libraryHeader.TranslatePoint(new Point(), editor).Y
+            < remoteCheck!.TranslatePoint(new Point(), editor).Y);
+        Assert.True(remoteCheck.TranslatePoint(new Point(), editor).Y
+            < librarySearch.TranslatePoint(new Point(), editor).Y);
+        AssertRemoteSourceIcons(logger);
         Assert.False(editor.HasUnsavedChanges);
 
         var enable = Descendants(editor).OfType<CheckBox>()
@@ -302,7 +325,7 @@ internal static class ModsPageTestAssertions
         {
             timer.Start();
             Descendants(editor).OfType<Button>().Single(button =>
-                Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton))
+                AutomationProperties.GetName(button) == PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton)
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (!success && !failure && !(cancel && selected && editor.IsEnabled) && DateTime.UtcNow <= deadline)
                 Dispatcher.PushFrame(frame);
@@ -419,7 +442,7 @@ internal static class ModsPageTestAssertions
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }));
             Descendants(editor).OfType<Button>().Single(button =>
-                Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteSourceButton))
+                AutomationProperties.GetName(button) == PalServerLauncher.Localization.Strings.Mods_RemoteSourceButton)
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.True(editor.HasUnsavedChanges);
             Assert.Equal("", config.Mods[0].RemoteSourceUrl);
@@ -431,11 +454,48 @@ internal static class ModsPageTestAssertions
                 dialog.Close();
             }));
             Descendants(editor).OfType<Button>().Single(button =>
-                Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton))
+                AutomationProperties.GetName(button) == PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton)
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(PalServerLauncher.Localization.Strings.Mods_RemoteSaveFirst, warning);
         }
         finally { owner.Close(); }
+    }
+
+    private static void AssertRemoteSourceIcons(Logger logger)
+    {
+        var config = new LauncherConfig
+        {
+            ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            Mods =
+            [
+                new ModEntry { ModName = "Derived", WorkshopId = "123" },
+                new ModEntry { ModName = "Missing", Source = "Local" },
+                new ModEntry { ModName = "Invalid", Source = "Local", RemoteSourceUrl = "http://example.com/mod.zip" },
+            ],
+        };
+        var editor = new ModsDialog(new Window(), config, logger, new ModService(config.ServerRoot, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        var sourceButtons = Descendants(editor).OfType<Button>()
+            .Where(button => AutomationProperties.GetName(button)
+                == PalServerLauncher.Localization.Strings.Mods_RemoteSourceButton)
+            .ToArray();
+        var updateButtons = Descendants(editor).OfType<Button>()
+            .Where(button => AutomationProperties.GetName(button)
+                == PalServerLauncher.Localization.Strings.Mods_RemoteUpdateButton)
+            .ToArray();
+
+        Assert.Equal(3, sourceButtons.Length);
+        Assert.Equal(1, sourceButtons.Count(button => Equals(button.Content, "\uE71B")));
+        Assert.Equal(2, sourceButtons.Count(button => Equals(button.Content, "\uE897")));
+        Assert.All(sourceButtons, button =>
+            Assert.Equal(PalServerLauncher.Localization.Strings.Mods_RemoteSourceTip, button.ToolTip));
+        Assert.Equal(3, updateButtons.Length);
+        Assert.All(updateButtons, button =>
+        {
+            Assert.Equal("\uE72C", button.Content);
+            Assert.Equal(PalServerLauncher.Localization.Strings.Mods_RemoteUpdateTip, button.ToolTip);
+        });
     }
 
     private static void AssertUnavailableUpdatesAreNamed(Logger logger)
@@ -465,7 +525,7 @@ internal static class ModsPageTestAssertions
                 message = Descendants(dialog).OfType<TextBlock>().First().Text;
                 dialog.Close();
             }));
-            Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Check updates"))
+            Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Check remote updates"))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.NotNull(message);
             Assert.Contains("LooseOnly", message);

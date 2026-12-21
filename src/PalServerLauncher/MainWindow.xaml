@@ -217,31 +217,12 @@
                     </Style>
                 </Button.Style>
             </Button>
-            <Button x:Name="MoreActionsButton" Content="{x:Static loc:Strings.Main_MoreActions}"
-                    Click="OnOpenMoreActions" ToolTip="{x:Static loc:Strings.Main_MoreActions}">
-                <Button.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem Header="{x:Static loc:Strings.Main_ImportServer}" Click="OnImportServer"
-                                  IsEnabled="{Binding CanImport}"
-                                  Visibility="{Binding ImportVisible, Converter={StaticResource BoolToVis}}"/>
-                        <MenuItem Header="{x:Static loc:Strings.Main_CheckForUpdate}" Click="OnCheckForUpdate"
-                                  IsEnabled="{Binding CanCheckForUpdate}"
-                                  ToolTip="{x:Static loc:Strings.Main_CheckForUpdateTip}"/>
-                        <MenuItem Header="{x:Static loc:Strings.Main_ValidateFiles}" Command="{Binding ValidateFilesCommand}"
-                                  ToolTip="{x:Static loc:Strings.Main_ValidateFilesTip}"/>
-                        <Separator/>
-                        <MenuItem Header="{x:Static loc:Strings.Main_ServerSettings}" Click="OnOpenServerSettings"
-                                  IsEnabled="{Binding CanOpenServerSettings}"
-                                  ToolTip="{x:Static loc:Strings.Main_ServerSettingsTip}"/>
-                        <MenuItem Header="{x:Static loc:Strings.Main_Mods}" Click="OnOpenMods"
-                                  ToolTip="{x:Static loc:Strings.Main_ModsTip}"/>
-                        <MenuItem Header="{x:Static loc:Strings.Main_DiscordBot}" Click="OnOpenDiscord"
-                                  ToolTip="{x:Static loc:Strings.Main_DiscordBotTip}"/>
-                        <MenuItem Header="{x:Static loc:Strings.LauncherSettings_Title}" Click="OnOpenLauncherSettings"
-                                  ToolTip="{x:Static loc:Strings.LauncherSettings_Tooltip}"/>
-                    </ContextMenu>
-                </Button.ContextMenu>
-            </Button>
+            <Button x:Name="CheckForUpdateButton" Content="{x:Static loc:Strings.Main_CheckForUpdate}"
+                    Click="OnCheckForUpdate" IsEnabled="{Binding CanCheckForUpdate}"
+                    ToolTip="{x:Static loc:Strings.Main_CheckForUpdateTip}"/>
+            <Button x:Name="FileIntegrityButton" Content="{x:Static loc:Strings.Main_ValidateFiles}"
+                    Command="{Binding ValidateFilesCommand}"
+                    ToolTip="{x:Static loc:Strings.Main_ValidateFilesTip}"/>
         </WrapPanel>
 
         <!-- Row 1: status + update (left), public IP + port check (right) -->
@@ -317,9 +298,22 @@
         <ScrollViewer x:Name="SettingsPage" Grid.Row="3" Visibility="Collapsed" Margin="0,0,0,12"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-        <UniformGrid x:Name="SettingsCards" Columns="1">
+                <Button x:Name="LauncherSettingsButton" Content="{x:Static loc:Strings.LauncherSettings_Title}"
+                        Click="OnOpenLauncherSettings" HorizontalAlignment="Left" Margin="0,0,0,8"
+                        ToolTip="{x:Static loc:Strings.LauncherSettings_Tooltip}"/>
+        <Grid x:Name="SettingsCards">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="0"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-            <Border Style="{StaticResource Box}">
+            <Border x:Name="RestartSettingsCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource Box}"
+                    Margin="0,0,8,8">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Main_RestartsHeader}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -349,7 +343,8 @@
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource Box}">
+            <Border x:Name="BackupSettingsCard" Grid.Row="1" Grid.Column="0" Style="{StaticResource Box}"
+                    Margin="0,0,0,8">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Main_BackupsHeader}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -388,7 +383,7 @@
                 </StackPanel>
             </Border>
 
-            <Border Style="{StaticResource Box}" Margin="0">
+            <Border x:Name="MiscSettingsCard" Grid.Row="2" Grid.Column="0" Style="{StaticResource Box}" Margin="0">
                 <StackPanel>
                     <TextBlock Text="{x:Static loc:Strings.Main_MiscHeader}" Style="{StaticResource SectionHeader}" Margin="0,0,0,8"/>
                     <!-- Version pin (item 2a): freezes the build and grays the update options below. -->
@@ -397,13 +392,15 @@
                                   IsEnabled="{Binding CanTogglePin}" ToolTip="{x:Static loc:Strings.Main_PinVersionTip}"/>
                         <TextBlock Text="{Binding PinnedBuildDisplay}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                     </StackPanel>
-                    <CheckBox Content="{x:Static loc:Strings.Main_AutomaticUpdates}" IsChecked="{Binding AutomaticUpdatesOn}"
-                              IsEnabled="{Binding IsNotPinned}" Margin="0,0,0,6"
-                              ToolTip="{x:Static loc:Strings.Main_AutomaticUpdatesTip}"/>
-                    <CheckBox Content="{x:Static loc:Strings.Main_UpdateOnStart}" IsChecked="{Binding UpdateOnStart}" Margin="16,0,0,6"
-                              IsEnabled="{Binding IsNotPinned}" ToolTip="{x:Static loc:Strings.Main_UpdateOnStartTip}"/>
-                    <CheckBox Content="{x:Static loc:Strings.Main_AutoUpdate}" IsChecked="{Binding AutoUpdateEnabled}" Margin="16,0,0,6"
-                              IsEnabled="{Binding IsNotPinned}" ToolTip="{x:Static loc:Strings.Main_AutoUpdateTip}"/>
+                    <WrapPanel Margin="0,0,0,0">
+                        <CheckBox Content="{x:Static loc:Strings.Main_AutomaticUpdates}" IsChecked="{Binding AutomaticUpdatesOn}"
+                                  IsEnabled="{Binding IsNotPinned}" Margin="0,0,12,6"
+                                  ToolTip="{x:Static loc:Strings.Main_AutomaticUpdatesTip}"/>
+                        <CheckBox Content="{x:Static loc:Strings.Main_UpdateOnStart}" IsChecked="{Binding UpdateOnStart}" Margin="0,0,12,6"
+                                  IsEnabled="{Binding IsNotPinned}" ToolTip="{x:Static loc:Strings.Main_UpdateOnStartTip}"/>
+                        <CheckBox Content="{x:Static loc:Strings.Main_AutoUpdate}" IsChecked="{Binding AutoUpdateEnabled}" Margin="0,0,0,6"
+                                  IsEnabled="{Binding IsNotPinned}" ToolTip="{x:Static loc:Strings.Main_AutoUpdateTip}"/>
+                    </WrapPanel>
                     <StackPanel Orientation="Horizontal" Margin="16,0,0,6" IsEnabled="{Binding AutoUpdateEnabled}" Style="{StaticResource DimWhenDisabled}">
                         <TextBlock Text="{x:Static loc:Strings.Main_CheckUpdateEvery}" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                         <TextBox Text="{Binding UpdateCheckMinutes}" Style="{StaticResource NumericField}" Width="{x:Static local:Metrics.NumericFieldWidth}" MaxLength="4" VerticalAlignment="Center"
@@ -432,7 +429,7 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-        </UniformGrid>
+        </Grid>
             </StackPanel>
         </ScrollViewer>
 

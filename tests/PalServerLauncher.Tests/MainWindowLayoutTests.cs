@@ -94,8 +94,10 @@ public class MainWindowLayoutTests
                 ((Button)window.FindName("NavSettings")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(settings.Visibility == Visibility.Visible, "Settings navigation does not show settings.");
                 Check(logs.Visibility == Visibility.Collapsed, "Settings navigation also shows full logs.");
-                var settingsCards = (UniformGrid)window.FindName("SettingsCards")!;
-                Check(settingsCards.Columns == 1, "Settings sections should be arranged in rows.");
+                var settingsCards = (Panel)window.FindName("SettingsCards")!;
+                Check(Descendants(settings).OfType<Button>()
+                    .Any(button => Equals(button.Content, Strings.LauncherSettings_Title)),
+                    "Launcher Settings is no longer accessible from the Settings page.");
                 Check(!Descendants(settings).OfType<Button>()
                     .Any(button => Equals(button.Content, Strings.Main_ServerCommands)),
                     "Settings still contains the server commands button.");
@@ -164,16 +166,18 @@ public class MainWindowLayoutTests
                     "Overview repeats server state in the status bar.");
                 Check(window.FindName("PrimaryActionButton") is Button,
                     "The primary server action is not available on Overview.");
-                var moreActions = window.FindName("MoreActionsButton") as Button;
-                Check(moreActions?.ContextMenu?.Items.OfType<MenuItem>()
-                    .Any(item => Equals(item.Header, Strings.Main_CheckForUpdate)) == true,
-                    "Maintenance actions are not available in the secondary actions menu.");
-                if (moreActions?.ContextMenu is { } menu)
-                {
-                    moreActions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Check(menu.IsOpen, "The secondary actions menu does not open from its button.");
-                    menu.IsOpen = false;
-                }
+                var checkForUpdate = window.FindName("CheckForUpdateButton") as Button;
+                Check(checkForUpdate is not null && Equals(checkForUpdate.Content, Strings.Main_CheckForUpdate)
+                    && Equals(checkForUpdate.ToolTip, Strings.Main_CheckForUpdateTip)
+                    && checkForUpdate.IsEnabled == viewModel.CanCheckForUpdate,
+                    "Overview does not expose the enabled Check Updates action.");
+                var fileIntegrity = window.FindName("FileIntegrityButton") as Button;
+                Check(fileIntegrity is not null && Equals(fileIntegrity.Content, Strings.Main_ValidateFiles)
+                    && BindingOperations.GetBinding(fileIntegrity, Button.CommandProperty)?.Path?.Path
+                        == nameof(MainViewModel.ValidateFilesCommand),
+                    "Overview does not expose File Integrity using the existing validation command.");
+                Check(window.FindName("MoreActionsButton") is null,
+                    "Overview still contains the More Actions button.");
                 Check(window.FindName("ForceShutdownButton") is Button forceShutdown
                     && Equals(forceShutdown.Background, Theme.Danger),
                     "Force shutdown is not visibly distinguished as a dangerous action.");
@@ -187,6 +191,30 @@ public class MainWindowLayoutTests
                     $"Overview card width is {wideOverviewCardWidth} at wide size.");
                 var serverSummaryCards = window.FindName("ServerSummaryCards") as UniformGrid;
                 Check(serverSummaryCards?.Columns == 2, "Server controls and world save do not sit side by side at wide sizes.");
+
+                ((Button)window.FindName("NavSettings")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var settingsViewport = (ScrollViewer)window.FindName("SettingsPage")!;
+                settingsViewport.Measure(new Size(900, 600));
+                settingsViewport.Arrange(new Rect(0, 0, 900, 600));
+                settingsViewport.UpdateLayout();
+                var restartCard = window.FindName("RestartSettingsCard") as Border;
+                var backupCard = window.FindName("BackupSettingsCard") as Border;
+                var miscCard = window.FindName("MiscSettingsCard") as Border;
+                if (restartCard is not null && backupCard is not null && miscCard is not null)
+                {
+                    var wideRestart = restartCard.TranslatePoint(new Point(), settingsCards);
+                    var wideBackup = backupCard.TranslatePoint(new Point(), settingsCards);
+                    Check(Math.Abs(wideRestart.Y - wideBackup.Y) < 20 && wideBackup.X > wideRestart.X + 200,
+                        $"At wide sizes, Restart and Backup cards are not side by side: Restart={wideRestart}, Backup={wideBackup}.");
+                    Check(miscCard.TranslatePoint(new Point(), settingsCards).Y > wideRestart.Y
+                        && miscCard.ActualWidth >= settingsCards.ActualWidth - 1,
+                        "At wide sizes, the Misc card does not span the row below Restart and Backup.");
+                }
+                else
+                {
+                    Check(false, "Settings layout cards do not expose the expected named sections.");
+                }
+                ((Button)window.FindName("NavOverview")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
                 var overviewPage = (FrameworkElement)window.FindName("OverviewPage")!;
                 var overviewMetrics = window.FindName("OverviewMetrics") as UniformGrid;
@@ -235,25 +263,28 @@ public class MainWindowLayoutTests
                 ((Button)window.FindName("NavSettings")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 window.UpdateLayout();
                 mainContent.UpdateLayout();
-                var settingsViewport = window.FindName("SettingsPage") as ScrollViewer;
-                Check(settingsViewport is not null, "Settings page has no scrollable viewport.");
-                if (settingsViewport is not null)
+                settingsViewport.Measure(new Size(580, 450));
+                settingsViewport.Arrange(new Rect(0, 0, 580, 450));
+                settingsViewport.UpdateLayout();
+                if (restartCard is not null && backupCard is not null && miscCard is not null)
                 {
-                    settingsViewport.Measure(new Size(580, 450));
-                    settingsViewport.Arrange(new Rect(0, 0, 580, 450));
-                    settingsViewport.UpdateLayout();
-                    var cards = Descendants(settingsViewport).OfType<Panel>()
-                        .Single(panel => panel.Children.OfType<Border>().Count() == 3);
-                    var settingsCardWidth = cards.Children.OfType<Border>().Min(border => border.ActualWidth);
-                    Check(settingsCardWidth >= 250,
-                        $"Settings card width is {settingsCardWidth}; MainContent={mainContent.ActualWidth}, columns={((UniformGrid)cards).Columns}, panel={cards.ActualWidth}/{cards.Visibility}, viewport={settingsViewport.ActualWidth}/{settingsViewport.ActualHeight}.");
-                    settingsViewport.Height = 120;
-                    settingsViewport.Measure(new Size(580, 120));
-                    settingsViewport.Arrange(new Rect(0, 0, 580, 120));
-                    settingsViewport.UpdateLayout();
-                    Check(settingsViewport.ScrollableHeight > 0,
-                        $"Settings cannot scroll: extent={settingsViewport.ExtentHeight}, viewport={settingsViewport.ViewportHeight}, scroll={settingsViewport.ScrollableHeight}.");
+                    var narrowRestart = restartCard.TranslatePoint(new Point(), settingsCards);
+                    var narrowBackup = backupCard.TranslatePoint(new Point(), settingsCards);
+                    var narrowMisc = miscCard.TranslatePoint(new Point(), settingsCards);
+                    Check(narrowBackup.Y > narrowRestart.Y && narrowMisc.Y > narrowBackup.Y,
+                        $"At narrow sizes, Settings cards do not stack: Restart={narrowRestart}, Backup={narrowBackup}, Misc={narrowMisc}.");
                 }
+                var cards = Descendants(settingsViewport).OfType<Panel>()
+                    .Single(panel => panel.Children.OfType<Border>().Count() == 3);
+                var settingsCardWidth = cards.Children.OfType<Border>().Min(border => border.ActualWidth);
+                Check(settingsCardWidth >= 250,
+                    $"Settings card width is {settingsCardWidth}; MainContent={mainContent.ActualWidth}, panel={cards.ActualWidth}/{cards.Visibility}, viewport={settingsViewport.ActualWidth}/{settingsViewport.ActualHeight}.");
+                settingsViewport.Height = 120;
+                settingsViewport.Measure(new Size(580, 120));
+                settingsViewport.Arrange(new Rect(0, 0, 580, 120));
+                settingsViewport.UpdateLayout();
+                Check(settingsViewport.ScrollableHeight > 0,
+                    $"Settings cannot scroll: extent={settingsViewport.ExtentHeight}, viewport={settingsViewport.ViewportHeight}, scroll={settingsViewport.ScrollableHeight}.");
 
                 ((Button)window.FindName("NavLogs")!).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var generalList = (ListBox)window.FindName("GeneralList")!;

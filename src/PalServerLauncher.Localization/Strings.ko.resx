@@ -2739,6 +2739,9 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Mods_RemoteUpdateButton" xml:space="preserve">
     <value>Update</value>
   </data>
+  <data name="Mods_CheckRemoteUpdatesButton" xml:space="preserve">
+    <value>원격 업데이트 확인</value>
+  </data>
   <data name="Mods_RemoteSourceTitle" xml:space="preserve">
     <value>Remote mod source</value>
   </data>
