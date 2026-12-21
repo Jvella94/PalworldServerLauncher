@@ -8,17 +8,14 @@
 - Localization class library: `src/PalServerLauncher.Localization/`.
 - Tests: `tests/PalServerLauncher.Tests/`.
 
-## Layout
+## Efficient Lookup
 
-- `App.xaml.cs`: startup flags, command-line branches, single-instance handling, app shutdown, and first-window setup.
-- `MainWindow.xaml.cs` and `Views/`: WPF windows, dialogs, navigation, and control behavior.
-- `ViewModels/MainViewModel.cs`: UI state, commands, and coordination with `ServerController`.
-- `Core/ServerController.cs` and `Core/`: server lifecycle, SteamCMD, updates, backups, restarts, health, Discord, mods, and IPC.
-- `Config/`: persisted launcher settings, game-setting metadata, validation, and INI access.
-- `Rest/` and `Rcon/`: external REST and RCON clients.
-- `Logging/`: rotating logs and UI log channels.
-- `State/`: server lifecycle state.
-- `Localization/Strings.resx`: invariant English UI and catalog text.
+- Start with the [codebase map](docs/codebase-map.md) for runtime flow, source ownership, data paths, and change
+  routes. Verify implementation details in the linked source before changing behavior.
+- Use the focused user guide for product workflows: [FAQ](docs/FAQ.md), [mods](docs/mods.md),
+  [Discord](docs/discord-bot-setup.md), or [advanced usage](docs/advanced-usage.md).
+- Use [building from source](docs/building.md) for local build/test commands. Keep this file focused on
+  contributor conventions; put architecture pointers in the codebase map rather than duplicating them here.
 
 ## Build and Test
 

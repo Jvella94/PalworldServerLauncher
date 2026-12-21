@@ -1,10 +1,35 @@
 using System.Linq;
 using PalServerLauncher.Core;
+using PalServerLauncher.Logging;
 
 namespace PalServerLauncher.Tests;
 
 public class LoosePakModsTests
 {
+    [Fact]
+    public void Toggle_does_not_overwrite_existing_disabled_companion()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var active = Path.Combine(service.LoosePaksDir, "Example.pak");
+            var disabled = active + ".disabled";
+            File.WriteAllText(active, "active");
+            File.WriteAllText(disabled, "disabled");
+            var mod = Assert.Single(service.ScanLoosePaks());
+            Assert.Throws<IOException>(() => service.SetLoosePakEnabled(mod, false));
+            Assert.Equal("active", File.ReadAllText(active));
+            Assert.Equal("disabled", File.ReadAllText(disabled));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void Groups_an_iostore_trio_into_one_enabled_mod()
     {

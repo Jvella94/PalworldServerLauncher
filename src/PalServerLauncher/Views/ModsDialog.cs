@@ -31,7 +31,6 @@ public sealed class ModsDialog : UserControl
     private static readonly Brush GreenFg = Theme.Success;
     private static readonly Brush AmberFg = Theme.Warning;
     private static readonly Brush RedFg = Theme.Error;
-    private static readonly Brush InsetBg = Theme.Inset;
 
     private readonly LauncherConfig _config;
     private readonly Logger _logger;
@@ -65,9 +64,8 @@ public sealed class ModsDialog : UserControl
     // wherever the dialog itself can change what's on disk, which is adding a mod and scanning the folder.
     private Ue4ssInstall _ue4ss;
     private bool _customUe4ssLoads;
-    private readonly StackPanel _loosePakPanel;
     private readonly TextBox _customModsDirectory;
-    private readonly TextBox _nexusApiKey;
+    private string _nexusApiKey;
     private readonly TextBox _nexusModId;
     private readonly TextBox _librarySearch;
     private readonly ComboBox _sourceFilter;
@@ -79,12 +77,14 @@ public sealed class ModsDialog : UserControl
     private bool _remoteUpdateInProgress;
     internal Func<string, NexusModsClient> NexusClientFactory { get; set; } = key => new NexusModsClient(key);
     internal Action? SaveRemoteUpdate { get; set; }
+    internal Action? SaveSettings { get; set; }
 
     private sealed class ModRow
     {
         public required ModEntry Entry;
         public required CheckBox Enabled;
         public required CheckBox SyncLocal;
+        public required TextBlock Name;
         public required FrameworkElement Panel;
     }
 
@@ -94,6 +94,7 @@ public sealed class ModsDialog : UserControl
         _saved = saved;
         _cancelled = cancelled;
         _config = config;
+        _nexusApiKey = config.NexusApiKey.Trim();
         _logger = logger;
         _modService = modService;
         _modConfigService = new ModConfigService(modService);
@@ -169,6 +170,18 @@ public sealed class ModsDialog : UserControl
         };
         stack.Children.Add(syncGrid);
 
+        stack.Children.Add(Header("Custom mods directory"));
+        stack.Children.Add(new TextBlock
+        {
+            Text = "Optional source directory override for generic/dropped-in mods. Leave blank to use the server's normal Mods folder.",
+            Foreground = Muted,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 4),
+        });
+        _customModsDirectory = Field(config.CustomModsDirectory);
+        _customModsDirectory.TextChanged += (_, _) => RefreshPendingStatus();
+        stack.Children.Add(_customModsDirectory);
+
         stack.Children.Add(Separator());
         stack.Children.Add(Header("Mod sources"));
         var sourceTabs = new TabControl
@@ -221,23 +234,19 @@ public sealed class ModsDialog : UserControl
         var openButton = MakeButton(Strings.Mods_OpenModsFolderButton, () => _modService.OpenModsFolder());
         scanButton.ToolTip = "Scan Mods\\Workshop for dropped-in mods with a readable Info.json.";
         openButton.ToolTip = "Open the server's Workshop mods folder in Explorer.";
-        var folderButtons = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        folderButtons.Children.Add(scanButton);
-        folderButtons.Children.Add(openButton);
         addRow.Children.Add(_addInput);
         addRow.Children.Add(_addButton);
         workshopPanel.Children.Add(new TextBlock { Text = Strings.Mods_AddByIdLabel, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0) });
         workshopPanel.Children.Add(addRow);
-        SpaceButtons(folderButtons);
-        workshopPanel.Children.Add(folderButtons);
         var workshopActions = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        workshopActions.Children.Add(scanButton);
+        workshopActions.Children.Add(openButton);
         workshopActions.Children.Add(ButtonWithTooltip(MakeButton("Update all", () => _ = OnUpdateAll()),
             "Download enabled Workshop mods now, create rollback snapshots, and resync the server."));
         workshopActions.Children.Add(ButtonWithTooltip(MakeButton("Rollback", OnRollbackMods),
             "Restore the latest pre-update snapshot for tracked Workshop mods."));
         SpaceButtons(workshopActions);
         workshopPanel.Children.Add(workshopActions);
-        sourceTabs.Items.Add(new TabItem { Header = "Steam Workshop", Content = workshopPanel });
 
         var profileButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Export profile", OnExportProfile),
@@ -261,14 +270,11 @@ public sealed class ModsDialog : UserControl
         });
         nexusPanel.Children.Add(new TextBlock
         {
-            Text = "Optional API key. The launcher uses it only for Nexus catalog requests.",
+            Text = Strings.Mods_NexusKeyDescription,
             Foreground = Muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 4),
         });
-        _nexusApiKey = Field(config.NexusApiKey);
-        _nexusApiKey.TextChanged += (_, _) => RefreshPendingStatus();
-        nexusPanel.Children.Add(_nexusApiKey);
         var nexusRow = new Grid { Margin = new Thickness(0, 6, 0, 0) };
         nexusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         nexusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -284,29 +290,47 @@ public sealed class ModsDialog : UserControl
         var nexusButtons = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Browse Nexus", () => OpenUrl("https://www.nexusmods.com/palworld")),
             "Open the Palworld Nexus Mods catalog in your browser."));
-        nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Nexus API setup", () => OpenUrl("https://www.nexusmods.com/users/myaccount?tab=api")),
-            "Open Nexus Mods account API settings."));
-        nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Check Nexus updates", () => _ = OnCheckUpdates()),
-            Strings.Mods_RemoteCheckTip));
+        nexusButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_NexusKeyButton, OnEditNexusKey),
+            Strings.Mods_NexusKeyTip));
+        nexusButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_ValidateNexusKey, () => _ = OnValidateNexusKey()),
+            Strings.Mods_ValidateNexusKeyTip));
         nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Install ZIP", OnInstallModZip),
             "Install a regular mod from a local ZIP archive."));
         SpaceButtons(nexusButtons);
         nexusPanel.Children.Add(nexusButtons);
 
-        nexusPanel.Children.Add(Header("Custom mods directory"));
-        nexusPanel.Children.Add(new TextBlock
+        var nexusTab = new TabItem { Header = "Nexus / ZIP", Content = nexusPanel };
+        sourceTabs.Items.Add(nexusTab);
+        nexusTab.Loaded += (_, _) =>
         {
-            Text = "Optional source directory override for generic/dropped-in mods. Leave blank to use the server's normal Mods folder.",
-            Foreground = Muted,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-        _customModsDirectory = Field(config.CustomModsDirectory);
-        _customModsDirectory.TextChanged += (_, _) => RefreshPendingStatus();
-        nexusPanel.Children.Add(_customModsDirectory);
-        sourceTabs.Items.Add(new TabItem { Header = "Nexus / ZIP", Content = nexusPanel });
+            if (ReferenceEquals(sourceTabs.SelectedItem, nexusTab))
+                Dispatcher.BeginInvoke(FocusNexusInput);
+        };
+        nexusTab.GotFocus += (_, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, nexusTab))
+                _nexusModId.Focus();
+        };
+        sourceTabs.SelectionChanged += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, sourceTabs) && ReferenceEquals(sourceTabs.SelectedItem, nexusTab) && IsLoaded)
+                Dispatcher.BeginInvoke(FocusNexusInput);
+        };
+        void FocusNexusInput()
+        {
+            if (ReferenceEquals(sourceTabs.SelectedItem, nexusTab) && nexusTab.IsVisible)
+                _nexusModId.Focus();
+        }
 
         var frameworksPanel = new StackPanel { Margin = new Thickness(10) };
+        var frameworkActions = new WrapPanel();
+        var frameworkUpdates = ButtonWithTooltip(MakeButton("Check for updates", () => _ = OnCheckFrameworkUpdates()),
+            "Check Nexus for newer UE4SS and PalSchema primary files.");
+        frameworkActions.Children.Add(frameworkUpdates);
+        frameworkActions.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_OpenLoosePaksFolderButton, () => _modService.OpenLoosePaksFolder()),
+            "Open the loose .pak/.utoc/.ucas mod folder."));
+        SpaceButtons(frameworkActions);
+        frameworksPanel.Children.Add(frameworkActions);
         frameworksPanel.Children.Add(Header("UE4SS"));
         frameworksPanel.Children.Add(new TextBlock
         {
@@ -354,42 +378,11 @@ public sealed class ModsDialog : UserControl
             "Open the PalSchema content folder in Explorer."));
         palSchemaButtons.Children.Add(ButtonWithTooltip(MakeButton("Remove", OnRemovePalSchema),
             "Remove the PalSchema framework DLLs and content folders."));
-        palSchemaButtons.Children.Add(ButtonWithTooltip(MakeButton("Check for updates", () => _ = OnCheckFrameworkUpdates()),
-            "Check Nexus for newer UE4SS and PalSchema primary files."));
         SpaceButtons(palSchemaButtons);
         frameworksPanel.Children.Add(palSchemaButtons);
         sourceTabs.Items.Add(new TabItem { Header = "Frameworks", Content = frameworksPanel });
 
-        var loosePanel = new StackPanel { Margin = new Thickness(10) };
-        loosePanel.Children.Add(new TextBlock
-        {
-            Text = Strings.Mods_LoosePakDescription,
-            Foreground = Muted,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 2),
-        });
-        _loosePakPanel = new StackPanel();
-        loosePanel.Children.Add(new Border
-        {
-            Child = _loosePakPanel,
-            Background = InsetBg,
-            BorderBrush = FieldBorder,
-            BorderThickness = new Thickness(1),
-            CornerRadius = Metrics.Radius,
-            Padding = new Thickness(10, 6, 10, 6),
-            Margin = new Thickness(0, 6, 0, 0),
-        });
-        var looseButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var openLoose = MakeButton(Strings.Mods_OpenLoosePaksFolderButton, () => _modService.OpenLoosePaksFolder());
-        openLoose.ToolTip = "Open the loose .pak/.utoc/.ucas mod folder.";
-        looseButtons.Children.Add(openLoose);
-        looseButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_RescanButton, RebuildLoosePakList),
-            "Rescan the loose Pak-folder for enabled and disabled .pak mod sets."));
-        looseButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_OpenUe4ssFolderButton, OnOpenUe4ss),
-            "Open the active UE4SS Mods folder, or report when UE4SS is not installed."));
-        SpaceButtons(looseButtons);
-        loosePanel.Children.Add(looseButtons);
-        sourceTabs.Items.Add(new TabItem { Header = "Loose Paks", Content = loosePanel });
+        sourceTabs.Items.Add(new TabItem { Header = "Steam Workshop", Content = workshopPanel });
         stack.Children.Add(sourceTabs);
 
         _operationStatus = new TextBlock
@@ -404,7 +397,7 @@ public sealed class ModsDialog : UserControl
         _noAccountWarning = Warning(Strings.Mods_NoAccountWarning);
         stack.Children.Add(_noAccountWarning);
 
-        _customUe4ssWarning = Warning(Strings.Mods_CustomUe4ssWarning);
+        _customUe4ssWarning = Warning(Strings.Mods_CustomUe4ssLocationWarning);
         stack.Children.Add(_customUe4ssWarning);
 
         stack.Children.Add(Separator());
@@ -480,9 +473,13 @@ public sealed class ModsDialog : UserControl
         footer.Children.Add(buttons);
 
         foreach (var entry in config.Mods)
-            _rows.Add(BuildRow(entry.Clone()));
+        {
+            var editable = entry.Clone();
+            if (FindLoosePak(editable) is { } pak)
+                editable.Enabled = pak.Enabled;
+            _rows.Add(BuildRow(editable));
+        }
         RebuildModList();
-        RebuildLoosePakList();
         ShowSteamState(string.IsNullOrWhiteSpace(config.SteamUsername) ? SteamUi.NotSignedIn : SteamUi.Checking);
         RefreshWarning();
         Loaded += OnFirstLoaded;
@@ -689,8 +686,9 @@ public sealed class ModsDialog : UserControl
             added++;
         }
 
+        foreach (var row in _rows)
+            UpdateModName(row.Name, row.Entry);
         RebuildModList();
-        RebuildLoosePakList();
         RefreshUe4ssState();
         RefreshFrameworkStatus();
         RefreshWarning();
@@ -773,10 +771,42 @@ public sealed class ModsDialog : UserControl
         }
     }
 
+    private void OnEditNexusKey()
+    {
+        var value = NexusKeyDialog.Show(_owner, _nexusApiKey);
+        if (value is null)
+            return;
+        _nexusApiKey = value;
+        RefreshPendingStatus();
+    }
+
+    private async Task OnValidateNexusKey()
+    {
+        if (string.IsNullOrWhiteSpace(_nexusApiKey))
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_NexusKeyTitle, Strings.Mods_NexusKeyRequired, Strings.Common_OK);
+            return;
+        }
+
+        try
+        {
+            using var client = NexusClientFactory(_nexusApiKey);
+            var valid = await client.ValidateApiKeyAsync();
+            ChoiceDialog.Show(_owner, Strings.Mods_ValidateNexusKey,
+                valid ? Strings.Mods_NexusKeyValid : string.Format(Strings.Mods_NexusKeyInvalid, client.LastError),
+                Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_ValidateNexusKey,
+                string.Format(Strings.Mods_NexusKeyInvalid, ex.Message), Strings.Common_OK);
+        }
+    }
+
     private async Task OnCheckFrameworkUpdates()
     {
         _logger.Action("UE4SS and PalSchema framework update check requested.");
-        if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
+        if (string.IsNullOrWhiteSpace(_nexusApiKey))
         {
             ChoiceDialog.Show(_owner, "Nexus API key required",
                 "Enter a Nexus Mods API key to check UE4SS and PalSchema updates.", Strings.Common_OK);
@@ -786,7 +816,7 @@ public sealed class ModsDialog : UserControl
         try
         {
             var messages = new List<string>();
-            using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+            using var client = NexusClientFactory(_nexusApiKey);
             await CheckFrameworkUpdate(client, "UE4SS", LauncherConfig.Ue4ssNexusModId,
                 _config.Ue4ssNexusFileId, _config.Ue4ssNexusVersion,
                 _modService.DetectUe4ss() != Ue4ssInstall.None, messages);
@@ -885,13 +915,13 @@ public sealed class ModsDialog : UserControl
                     }
                     case RemoteModSourceKind.Nexus:
                     {
-                        if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
+                        if (string.IsNullOrWhiteSpace(_nexusApiKey))
                         {
                             unavailable.Add(string.Format(Strings.Mods_UpdateNexusKeyRequired, name));
                             break;
                         }
                         NexusModsClient.TryParseModId(source.Url.AbsoluteUri, out var modId);
-                        using var nexus = NexusClientFactory(_nexusApiKey.Text.Trim());
+                        using var nexus = NexusClientFactory(_nexusApiKey);
                         var files = await nexus.GetFilesAsync(modId);
                         var release = NexusModsClient.SelectReleaseFiles(files);
                         if (release.Count == 0)
@@ -1056,7 +1086,7 @@ public sealed class ModsDialog : UserControl
     private async Task OnInstallUe4ssFramework()
     {
         var modId = LauncherConfig.Ue4ssNexusModId;
-        if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
+        if (string.IsNullOrWhiteSpace(_nexusApiKey))
         {
             ChoiceDialog.Show(_owner, "Nexus API key required",
                 "Enter a Nexus Mods API key before downloading UE4SS.", Strings.Common_OK);
@@ -1065,7 +1095,7 @@ public sealed class ModsDialog : UserControl
 
         try
         {
-            using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+            using var client = NexusClientFactory(_nexusApiKey);
             var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
             if (files.Count == 0)
             {
@@ -1124,7 +1154,7 @@ public sealed class ModsDialog : UserControl
                 "Enter a numeric Nexus mod id or a full Nexus Mods mod URL.", Strings.Common_OK);
             return;
         }
-        if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
+        if (string.IsNullOrWhiteSpace(_nexusApiKey))
         {
             ChoiceDialog.Show(_owner, "Nexus API key required",
                 "Enter a Nexus Mods API key before installing mod files.", Strings.Common_OK);
@@ -1140,7 +1170,7 @@ public sealed class ModsDialog : UserControl
 
         try
         {
-            using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+            using var client = NexusClientFactory(_nexusApiKey);
             var details = await client.GetModAsync(modId);
             var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
             if (files.Count == 0)
@@ -1256,7 +1286,7 @@ public sealed class ModsDialog : UserControl
     private async Task OnInstallPalSchemaFramework()
     {
         var modId = LauncherConfig.PalSchemaNexusModId;
-        if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
+        if (string.IsNullOrWhiteSpace(_nexusApiKey))
         {
             ChoiceDialog.Show(_owner, "Nexus API key required",
                 "Enter a Nexus Mods API key before installing PalSchema.", Strings.Common_OK);
@@ -1264,7 +1294,7 @@ public sealed class ModsDialog : UserControl
         }
         try
         {
-            using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+            using var client = NexusClientFactory(_nexusApiKey);
             var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
             if (files.Count == 0)
             {
@@ -1360,16 +1390,40 @@ public sealed class ModsDialog : UserControl
 
         WarnOnUe4ssConflict();
 
+        foreach (var row in _rows)
+        {
+            var original = _config.Mods.FirstOrDefault(mod => ReferenceIdsMatch(mod, row.Entry));
+            if (original is not null && original.Enabled == row.Entry.Enabled)
+                continue;
+            try
+            {
+                var pak = FindLoosePak(row.Entry);
+                if (pak is null)
+                    continue;
+                _modService.SetLoosePakEnabled(pak, row.Entry.Enabled);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ChoiceDialog.Show(_owner, Strings.Mods_ChangeModFailedTitle,
+                    string.Format(row.Entry.Enabled ? Strings.Mods_EnablePakFailed : Strings.Mods_DisablePakFailed,
+                        ModLabel(row.Entry), ex.Message), Strings.Common_OK);
+                return;
+            }
+        }
+
         _config.ModsEnabled = modsOn;
         _config.SteamUsername = username;
         _config.SyncWorkshopModsOnLaunch = _syncWorkshopOnLaunch.IsChecked == true;
         _config.SyncModsToLocalClient = _syncModsToLocalClient.IsChecked == true;
         _config.LocalClientModsDirectory = _localClientModsDirectory.Text.Trim();
         _config.CustomModsDirectory = _customModsDirectory.Text.Trim();
-        _config.NexusApiKey = _nexusApiKey.Text.Trim();
+        _config.NexusApiKey = _nexusApiKey;
         _modService.SetCustomModsDirectory(_config.CustomModsDirectory);
         _config.Mods = _rows.Select(r => r.Entry).ToList();
-        _config.Save();
+        if (SaveSettings is null)
+            _config.Save();
+        else
+            SaveSettings();
         _logger.Info($"Mod settings saved. Mods={modsOn}, trackedMods={_rows.Count}, localSync={_config.SyncModsToLocalClient}, NexusKeyConfigured={!string.IsNullOrWhiteSpace(_config.NexusApiKey)}.");
         _saved();
     }
@@ -1384,8 +1438,9 @@ public sealed class ModsDialog : UserControl
         enabled.Unchecked += (_, _) => RefreshDependencyStatus();
         enabled.Unchecked += (_, _) => RefreshPendingStatus();
 
-        var name = new TextBlock { Text = entry.ModName, Foreground = Fg, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(6, 0, 6, 0), TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = entry.ModName };
+        var name = new TextBlock { Foreground = Fg, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 6, 0) };
+        UpdateModName(name, entry);
         var pkgTip = entry.PackageName.Length > 0 ? string.Format(Strings.Mods_PackageTip, entry.PackageName) : Strings.Mods_PackageUnresolvedTip;
         FrameworkElement idCell;
         if (entry.WorkshopId.Length > 0)
@@ -1432,9 +1487,15 @@ public sealed class ModsDialog : UserControl
             ? $"Edit {configFiles.Count} detected mod config file(s)."
             : "No common mod config files were detected.";
 
-        var remoteSource = MakeButton(
-            RemoteModSource.TryParse(RemoteModSource.GetUrl(entry), out _) ? "\uE71B" : "\uE897",
-            () => EditRemoteSource(entry));
+        var remoteSource = new Button
+        {
+            Content = RemoteModSource.TryParse(RemoteModSource.GetUrl(entry), out _) ? "\uE71B" : "\uE897",
+        };
+        remoteSource.Click += (_, _) =>
+        {
+            EditRemoteSource(entry);
+            remoteSource.Content = RemoteModSource.TryParse(RemoteModSource.GetUrl(entry), out _) ? "\uE71B" : "\uE897";
+        };
         remoteSource.FontFamily = new FontFamily("Segoe MDL2 Assets");
         remoteSource.FontSize = Metrics.FontIcon;
         remoteSource.Width = 36;
@@ -1532,16 +1593,18 @@ public sealed class ModsDialog : UserControl
             Entry = entry,
             Enabled = enabled,
             SyncLocal = syncLocal,
+            Name = name,
             Panel = border,
         };
     }
 
     private void EditRemoteSource(ModEntry entry)
     {
-        var value = RemoteSourceDialog.Show(_owner, entry.RemoteSourceUrl);
-        if (value is null || value.Equals(entry.RemoteSourceUrl, StringComparison.Ordinal))
-            return;
         var oldUrl = RemoteModSource.GetUrl(entry);
+        var value = RemoteSourceDialog.Show(_owner, oldUrl);
+        if (value is null || value.Equals(oldUrl, StringComparison.Ordinal)
+            || value.Equals(entry.RemoteSourceUrl, StringComparison.Ordinal))
+            return;
         entry.RemoteSourceUrl = value;
         if (!oldUrl.Equals(RemoteModSource.GetUrl(entry), StringComparison.OrdinalIgnoreCase))
         {
@@ -1552,7 +1615,36 @@ public sealed class ModsDialog : UserControl
             entry.NexusVersion = "";
             entry.NexusUploadTimestamp = 0;
         }
+
         RefreshPendingStatus();
+    }
+
+    private LoosePakMods.LoosePakMod? FindLoosePak(ModEntry entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.WorkshopId))
+            return null;
+        var name = string.IsNullOrWhiteSpace(entry.FolderName) ? entry.PackageName : entry.FolderName;
+        return _modService.ScanLoosePaks().FirstOrDefault(pak =>
+            pak.BaseName.Equals(name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void UpdateModName(TextBlock text, ModEntry entry)
+    {
+        var displayName = entry.ModName;
+        var loosePak = FindLoosePak(entry);
+        if (loosePak is not null)
+        {
+            var latest = loosePak.Files.Select(file => Path.Combine(_modService.LoosePaksDir, file))
+                .Where(File.Exists)
+                .Select(file => (DateTime?)File.GetLastWriteTime(file))
+                .Max();
+            displayName = string.Format(Strings.Mods_LoosePakLastModified, displayName,
+                latest?.ToString("g") ?? Strings.Mods_LoosePakTimeUnavailable);
+        }
+        text.Text = displayName;
+        text.ToolTip = displayName;
+        text.TextTrimming = loosePak is null ? TextTrimming.CharacterEllipsis : TextTrimming.None;
+        text.TextWrapping = loosePak is null ? TextWrapping.NoWrap : TextWrapping.Wrap;
     }
 
     private async Task UpdateRemoteModAsync(ModEntry entry)
@@ -1593,11 +1685,11 @@ public sealed class ModsDialog : UserControl
             {
                 case RemoteModSourceKind.Nexus:
                 {
-                    if (string.IsNullOrWhiteSpace(_nexusApiKey.Text))
+                    if (string.IsNullOrWhiteSpace(_nexusApiKey))
                         throw new InvalidOperationException(string.Format(Strings.Mods_UpdateNexusKeyRequired, ModLabel(entry)));
                     if (!NexusModsClient.TryParseModId(source.Url.AbsoluteUri, out var modId))
                         throw new InvalidDataException(Strings.Mods_RemoteMissing);
-                    using var client = NexusClientFactory(_nexusApiKey.Text.Trim());
+                    using var client = NexusClientFactory(_nexusApiKey);
                     var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
                     if (files.Count == 0)
                         throw new InvalidDataException($"{Strings.Mods_RemoteNoFiles} {client.LastError}");
@@ -1822,7 +1914,7 @@ public sealed class ModsDialog : UserControl
             pending.Add("local client folder changed");
         if ((_customModsDirectory?.Text.Trim() ?? "") != _config.CustomModsDirectory)
             pending.Add("custom mods directory changed");
-        if ((_nexusApiKey?.Text.Trim() ?? "") != _config.NexusApiKey)
+        if (_nexusApiKey != _config.NexusApiKey)
             pending.Add("Nexus API key changed");
 
         foreach (var row in _rows)
@@ -1939,49 +2031,6 @@ public sealed class ModsDialog : UserControl
         : entry.FolderName.Length > 0 ? entry.FolderName
         : Strings.Mods_ThisModFallback;
 
-    /// <summary>Rescan the loose-paks folder and rebuild its toggle list.</summary>
-    private void RebuildLoosePakList()
-    {
-        _loosePakPanel.Children.Clear();
-        var mods = _modService.ScanLoosePaks();
-        if (mods.Count == 0)
-        {
-            _loosePakPanel.Children.Add(new TextBlock
-            {
-                Text = Strings.Mods_LoosePakEmpty,
-                Foreground = Muted, TextWrapping = TextWrapping.Wrap,
-            });
-            return;
-        }
-        foreach (var mod in mods)
-        {
-            var count = mod.Files.Count;
-            var check = new CheckBox
-            {
-                Content = string.Format(count == 1 ? Strings.Mods_LoosePakLabelSingular : Strings.Mods_LoosePakLabelPlural, mod.BaseName, count),
-                IsChecked = mod.Enabled, Foreground = Fg, Margin = new Thickness(0, 4, 0, 0),
-            };
-            // Click fires only on user interaction, not the programmatic IsChecked above, so there's no toggle loop.
-            check.Click += (_, _) => ToggleLoosePak(mod, check.IsChecked == true);
-            _loosePakPanel.Children.Add(check);
-        }
-    }
-
-    /// <summary>Enable/disable a loose pak by renaming its files, then rescan (the file names just changed).</summary>
-    private void ToggleLoosePak(LoosePakMods.LoosePakMod mod, bool enable)
-    {
-        try
-        {
-            _modService.SetLoosePakEnabled(mod, enable);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ChoiceDialog.Show(_owner, Strings.Mods_ChangeModFailedTitle,
-                string.Format(enable ? Strings.Mods_EnablePakFailed : Strings.Mods_DisablePakFailed, mod.BaseName, ex.Message), Strings.Common_OK);
-        }
-        Dispatcher.BeginInvoke(RebuildLoosePakList);
-    }
-
     private void RefreshUe4ssState()
     {
         _ue4ss = _modService.DetectUe4ss();
@@ -1994,13 +2043,14 @@ public sealed class ModsDialog : UserControl
         _ue4ssStatus.Text = _ue4ss switch
         {
             Ue4ssInstall.Workshop => "UE4SS: Installed via Steam Workshop",
+            Ue4ssInstall.Custom when _config.Ue4ssNexusFileId > 0 => Strings.Mods_Ue4ssInstalledViaNexus,
             Ue4ssInstall.Custom => "UE4SS: Installed manually",
             Ue4ssInstall.Both => "UE4SS: Conflict - two installations detected",
             _ => "UE4SS: Not installed",
         };
-        if (_config.Ue4ssNexusFileId > 0)
+        if (_ue4ss is Ue4ssInstall.Custom or Ue4ssInstall.Both && _config.Ue4ssNexusFileId > 0)
             _ue4ssStatus.Text += $"; Nexus {(_config.Ue4ssNexusVersion.Length > 0 ? _config.Ue4ssNexusVersion : "file " + _config.Ue4ssNexusFileId)}";
-        else if (_modService.DetectUe4ss() != Ue4ssInstall.None)
+        else if (_ue4ss == Ue4ssInstall.Custom)
             _ue4ssStatus.Text += "; manual install detected";
 
         _palSchemaStatus.Text = _modService.PalSchemaInstalled
@@ -2061,7 +2111,7 @@ public sealed class ModsDialog : UserControl
     private void WarnOnUe4ssConflict()
     {
         if (_ue4ss == Ue4ssInstall.Both)
-            ChoiceDialog.Show(_owner, Strings.Mods_Ue4ssConflictTitle, Strings.Mods_Ue4ssConflictBody, Strings.Common_OK);
+            ChoiceDialog.Show(_owner, Strings.Mods_Ue4ssConflictTitle, Strings.Mods_Ue4ssLocationConflictBody, Strings.Common_OK);
     }
 
     private void OnOpenUe4ss()

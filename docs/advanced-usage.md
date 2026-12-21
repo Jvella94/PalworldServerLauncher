@@ -34,7 +34,9 @@ You can double-click the launcher, or start it from a terminal with a couple of 
 - `--console`: mirror the launcher's logs into the terminal you started it from, handy for keeping an eye on
   a server from the command line.
 - `--start-server`: open the launcher and bring the server up on load, adopting one that's already running.
-  Good for a scheduled task or a hands-off start.
+  Good for a scheduled task or a hands-off start. It configures the REST API on first start unless
+  `--ignore-rest-api` is also passed.
+- `--ignore-rest-api`: with `--start-server`, skip the automatic first-start REST API setup.
 - `--install-server`: install SteamCMD and the server without opening the window, then exit.
 - `--stop-server`: save and shut the server down, then exit. No window. Add a number of seconds
   (`--stop-server 60`, up to 3600) to give players an in-game countdown first.
@@ -42,6 +44,7 @@ You can double-click the launcher, or start it from a terminal with a couple of 
 
 ```powershell
 PalworldServerLauncher.exe --console --debug
+PalworldServerLauncher.exe --start-server --ignore-rest-api
 PalworldServerLauncher.exe --stop-server 60
 ```
 

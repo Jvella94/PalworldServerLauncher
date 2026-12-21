@@ -2003,11 +2003,19 @@ public sealed class ModService
     /// next server start. Exceptions propagate so the caller can report a failed rename.</summary>
     public void SetLoosePakEnabled(LoosePakMods.LoosePakMod mod, bool enable)
     {
-        foreach (var (from, to) in LoosePakMods.TogglePlan(mod, enable))
+        var plan = LoosePakMods.TogglePlan(mod, enable);
+        foreach (var (from, to) in plan)
         {
             var fromPath = Path.Combine(LoosePaksDir, from);
-            if (File.Exists(fromPath))
-                File.Move(fromPath, Path.Combine(LoosePaksDir, to), overwrite: true);
+            var toPath = Path.Combine(LoosePaksDir, to);
+            if (!File.Exists(fromPath))
+                throw new FileNotFoundException("A loose Pak file disappeared before it could be changed.", fromPath);
+            if (File.Exists(toPath) || Directory.Exists(toPath))
+                throw new IOException($"Cannot rename '{from}' because '{to}' already exists.");
+        }
+        foreach (var (from, to) in plan)
+        {
+            File.Move(Path.Combine(LoosePaksDir, from), Path.Combine(LoosePaksDir, to));
         }
         _logger.Info($"{(enable ? "Enabled" : "Disabled")} loose pak mod '{mod.BaseName}', takes effect on the next server start.");
     }

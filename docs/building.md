@@ -2,6 +2,9 @@
 
 Back to the [README](../README.md).
 
+For source ownership, runtime flow, and focused test guidance, see the
+[codebase map](codebase-map.md).
+
 > [!TIP]
 > You don't need to do this as a regular user, grab a pre-built `.exe` from the
 > [releases page](https://github.com/SSyl/PalworldServerLauncher/releases/latest) instead. This is only for

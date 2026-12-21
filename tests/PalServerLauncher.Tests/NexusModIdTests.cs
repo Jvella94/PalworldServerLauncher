@@ -7,6 +7,48 @@ namespace PalServerLauncher.Tests;
 public class NexusModIdTests
 {
     [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.Unauthorized, false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, false)]
+    public async Task Validates_key_using_nexus_account_endpoint(HttpStatusCode status, bool expected)
+    {
+        var handler = new ValidationHandler(status);
+        using var http = new HttpClient(handler);
+        using var client = new NexusModsClient("test-key", http);
+
+        Assert.Equal(expected, await client.ValidateApiKeyAsync());
+        Assert.Equal("https://api.nexusmods.com/v1/users/validate.json", handler.Url);
+        Assert.Equal("test-key", handler.Key);
+        if (!expected)
+            Assert.NotEmpty(client.LastError);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("bad\r\nkey")]
+    public async Task Rejects_missing_or_malformed_key_without_sending_request(string key)
+    {
+        var handler = new ValidationHandler(HttpStatusCode.OK);
+        using var http = new HttpClient(handler);
+        using var client = new NexusModsClient(key, http);
+        Assert.False(await client.ValidateApiKeyAsync());
+        Assert.Null(handler.Url);
+        Assert.NotEmpty(client.LastError);
+    }
+
+    private sealed class ValidationHandler(HttpStatusCode status) : HttpMessageHandler
+    {
+        public string? Url;
+        public string? Key;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Url = request.RequestUri?.AbsoluteUri;
+            Key = request.Headers.TryGetValues("apikey", out var values) ? values.Single() : null;
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("{}") });
+        }
+    }
+
+    [Theory]
     [InlineData("3786", 3786)]
     [InlineData(" 3786 ", 3786)]
     [InlineData("https://www.nexusmods.com/palworld/mods/3786", 3786)]

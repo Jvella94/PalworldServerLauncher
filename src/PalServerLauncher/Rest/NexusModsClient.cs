@@ -122,6 +122,27 @@ public sealed class NexusModsClient : IDisposable
         return await _http.SendAsync(request, ct).ConfigureAwait(false);
     }
 
+    public async Task<bool> ValidateApiKeyAsync(CancellationToken ct = default)
+    {
+        LastError = "";
+        if (string.IsNullOrWhiteSpace(_apiKey))
+        {
+            LastError = "No Nexus API key was provided.";
+            return false;
+        }
+        if (_apiKey.Any(char.IsControl))
+        {
+            LastError = "The Nexus API key contains invalid control characters.";
+            return false;
+        }
+
+        using var response = await GetApiAsync("https://api.nexusmods.com/v1/users/validate.json", ct).ConfigureAwait(false);
+        if (response.IsSuccessStatusCode)
+            return true;
+        LastError = $"Nexus validation returned HTTP {(int)response.StatusCode} ({response.ReasonPhrase}).";
+        return false;
+    }
+
     public async Task<NexusModDetails?> GetModAsync(long modId, CancellationToken ct = default)
     {
         using var response = await GetApiAsync(

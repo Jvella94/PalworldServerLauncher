@@ -21,8 +21,11 @@ Traditional Chinese, and Korean. See [Languages](#languages).
 - [Getting started](#getting-started)
 - [Screenshots](#screenshots)
 - [FAQ and troubleshooting](#faq-and-troubleshooting)
+- [Modding](#modding)
 - [Advanced usage](#advanced-usage)
+- [Building from source](#building-from-source)
 - [Privacy and security](#privacy-and-security)
+- [For contributors](#for-contributors)
 
 ---
 
@@ -159,6 +162,14 @@ The launcher runs on your machine and has no telemetry or analytics. It makes ne
 
 Your settings, logs, backups, and tokens stay on your PC in the launcher's folder, and the Discord bot token
 is never written to the logs. Lock the control bot down to a private channel and an admin-only role.
+
+---
+
+## For contributors
+
+Use **[docs/codebase-map.md](docs/codebase-map.md)** to find source ownership, runtime flow, data paths, and
+focused build/test commands. Repository conventions are in **[AGENTS.md](AGENTS.md)**; end-user guides are
+linked above.
 
 ---
 

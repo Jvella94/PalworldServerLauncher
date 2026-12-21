@@ -2756,4 +2756,22 @@
   <data name="Mods_NexusInstallTip" xml:space="preserve">
     <value>Download and install a Nexus Mods Palworld mod by ID or URL. Choose a file when the release has multiple variants.</value>
   </data>
+  <data name="Mods_CustomUe4ssLocationWarning" xml:space="preserve">
+    <value>UE4SS is installed in Pal\Binaries\Win64\ue4ss. Workshop mods that run under UE4SS install into Mods\NativeMods\UE4SS\Mods, which this installation does not read, so they will not load. Pak-only mods still work. Install UE4SS from the Steam Workshop instead to use Workshop UE4SS mods.</value>
+  </data>
+  <data name="Mods_NexusKeyButton" xml:space="preserve"><value>Nexus API key</value></data>
+  <data name="Mods_Ue4ssInstalledViaNexus" xml:space="preserve"><value>UE4SS: Installed via Nexus</value></data>
+  <data name="Mods_LoosePakLastModified" xml:space="preserve"><value>{0} — Last modified: {1}</value></data>
+  <data name="Mods_LoosePakTimeUnavailable" xml:space="preserve"><value>unavailable</value></data>
+  <data name="Mods_NexusKeyTip" xml:space="preserve"><value>View or edit the Nexus API key.</value></data>
+  <data name="Mods_NexusKeyDescription" xml:space="preserve"><value>Use a Nexus API key to check and download Nexus mods.</value></data>
+  <data name="Mods_Ue4ssLocationConflictBody" xml:space="preserve"><value>UE4SS is installed twice: once in Mods\NativeMods\UE4SS and once in Pal\Binaries\Win64\ue4ss. The server crashes when it loads two copies. Remove one, or disable the copy in Pal\Binaries\Win64 by renaming dwmapi.dll to dwmapi.dll.bak.</value></data>
+  <data name="Mods_NexusKeyTitle" xml:space="preserve"><value>Nexus API key</value></data>
+  <data name="Mods_NexusKeyPrompt" xml:space="preserve"><value>Enter or clear your Nexus API key. Save the Mods page to keep this change.</value></data>
+  <data name="Mods_NexusAccountSettings" xml:space="preserve"><value>Nexus API settings</value></data>
+  <data name="Mods_ValidateNexusKey" xml:space="preserve"><value>Validate API Key</value></data>
+  <data name="Mods_ValidateNexusKeyTip" xml:space="preserve"><value>Check the current key with your Nexus account.</value></data>
+  <data name="Mods_NexusKeyRequired" xml:space="preserve"><value>Enter a Nexus API key first.</value></data>
+  <data name="Mods_NexusKeyValid" xml:space="preserve"><value>The Nexus API key is valid.</value></data>
+  <data name="Mods_NexusKeyInvalid" xml:space="preserve"><value>Could not validate the Nexus API key. {0}</value></data>
 </root>

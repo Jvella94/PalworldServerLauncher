@@ -20,6 +20,10 @@ public sealed record RemoteModSource(RemoteModSourceKind Kind, Uri Url)
         if (entry.Source.Equals("Nexus", StringComparison.OrdinalIgnoreCase)
             && NexusModsClient.TryParseModId(entry.ExternalId, out var modId))
             return $"https://www.nexusmods.com/palworld/mods/{modId}";
+        if (string.IsNullOrWhiteSpace(entry.WorkshopId)
+            && entry.FolderName.StartsWith("nexus-", StringComparison.OrdinalIgnoreCase)
+            && NexusModsClient.TryParseModId(entry.FolderName["nexus-".Length..], out modId))
+            return $"https://www.nexusmods.com/palworld/mods/{modId}";
         return string.IsNullOrWhiteSpace(entry.WorkshopId)
             ? ""
             : $"https://steamcommunity.com/sharedfiles/filedetails/?id={entry.WorkshopId}";

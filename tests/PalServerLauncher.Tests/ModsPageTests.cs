@@ -34,13 +34,28 @@ internal static class ModsPageTestAssertions
             () => Task.CompletedTask, () => { }, () => cancelled = true);
 
         var tabs = Descendants(editor).OfType<TabItem>().Select(tab => tab.Header?.ToString()).ToArray();
-        Assert.Contains("Steam Workshop", tabs);
-        Assert.Contains("Nexus / ZIP", tabs);
+        Assert.Equal(new[] { "Nexus / ZIP", "Frameworks", "Steam Workshop" }, tabs);
         var workshop = Descendants(editor).OfType<TabItem>()
             .Single(tab => Equals(tab.Header, "Steam Workshop"));
         var workshopButtons = Descendants((DependencyObject)workshop.Content).OfType<Button>().ToList();
         Assert.Contains(workshopButtons, button => Equals(button.Content, "Update all"));
         Assert.Contains(workshopButtons, button => Equals(button.Content, "Rollback"));
+        Assert.Same(workshopButtons.Single(button => Equals(button.Content, "Update all")).Parent,
+            workshopButtons.Single(button => Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_ScanFolderButton)).Parent);
+        var nexus = Descendants(editor).OfType<TabItem>().Single(tab => Equals(tab.Header, "Nexus / ZIP"));
+        Assert.Contains(Descendants((DependencyObject)nexus.Content).OfType<Button>(),
+            button => Equals(button.Content, "Validate API Key"));
+        Assert.DoesNotContain(Descendants((DependencyObject)nexus.Content).OfType<TextBlock>(),
+            text => text.Text == "Custom mods directory");
+        var frameworksTab = Descendants(editor).OfType<TabItem>().Single(tab => Equals(tab.Header, "Frameworks"));
+        var frameworkButtons = Descendants((DependencyObject)frameworksTab.Content).OfType<Button>().ToArray();
+        var updateFrameworks = frameworkButtons.Single(button => Equals(button.Content, "Check for updates"));
+        var removePalSchema = frameworkButtons.Last(button => Equals(button.Content, "Remove"));
+        Assert.NotSame(updateFrameworks.Parent, removePalSchema.Parent);
+        Assert.Same(updateFrameworks.Parent, ((StackPanel)frameworksTab.Content).Children[0]);
+        var openLoose = frameworkButtons.Single(button =>
+            Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_OpenLoosePaksFolderButton));
+        Assert.Same(updateFrameworks.Parent, openLoose.Parent);
         var libraryHeaderGrid = Descendants(editor).OfType<Grid>()
             .Single(grid => grid.Children.OfType<TextBlock>()
                 .Any(text => Equals(text.Text, PalServerLauncher.Localization.Strings.Mods_ColName)));
@@ -166,11 +181,289 @@ internal static class ModsPageTestAssertions
         Assert.True(cancelled);
         AssertUnavailableUpdatesAreNamed(logger);
         AssertRemoteLinkRemainsUnsavedUntilPageSave(logger);
+        AssertNexusSourceIsPrefilled(logger);
         AssertRemoteFileSelectionAndCancellation();
         AssertNexusUpdateUsesSelectedFile(logger, cancel: false);
         AssertNexusUpdateUsesSelectedFile(logger, cancel: true);
         AssertNexusUpdateUsesSelectedFile(logger, cancel: false, mismatch: true);
         AssertFrameworkNexusErrorsAreShown(logger);
+        AssertUe4ssSourceStatus(logger);
+        AssertLoosePakShowsLatestModification(logger);
+        AssertLoosePakSelectionIsAppliedOnSave(logger);
+        AssertNexusKeyModalEditsPendingSettings(logger);
+    }
+
+    private static void AssertLoosePakSelectionIsAppliedOnSave(Logger logger)
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            Mods = [new ModEntry { ModName = "Example", FolderName = "Example", Source = "Nexus", ExternalId = "123", Enabled = true }],
+        };
+        var service = new ModService(root, logger);
+        try
+        {
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak");
+            var companion = Path.Combine(service.LoosePaksDir, "Example.utoc");
+            var unrelated = Path.Combine(service.LoosePaksDir, "Other.pak");
+            File.WriteAllText(pak, "pak");
+            File.WriteAllText(companion, "utoc");
+            File.WriteAllText(unrelated, "other");
+
+            void ChangeSelection(bool value, bool save)
+            {
+                var owner = new Window { ShowInTaskbar = false };
+                var saved = false;
+                var cancelled = false;
+                var editor = new ModsDialog(owner, config, logger, service,
+                    (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+                    () => Task.CompletedTask, () => saved = true, () => cancelled = true)
+                {
+                    SaveSettings = () => { },
+                };
+                owner.Content = editor;
+                owner.Show();
+                try
+                {
+                    var name = Descendants(editor).OfType<TextBlock>()
+                        .Single(text => text.Text.StartsWith("Example", StringComparison.Ordinal));
+                    var row = (Grid)name.Parent;
+                    var enabled = row.Children.OfType<CheckBox>().Single(check => Grid.GetColumn(check) == 0);
+                    enabled.IsChecked = value;
+                    Assert.Equal(!value, File.Exists(pak));
+                    if (save)
+                        Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+                        {
+                            var dialog = Application.Current.Windows.OfType<ChoiceDialog>().Single();
+                            Descendants(dialog).OfType<Button>().Single(button =>
+                                Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
+                                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        }));
+                    Descendants(editor).OfType<Button>().Single(button =>
+                        Equals(button.Content, save ? PalServerLauncher.Localization.Strings.Common_Save
+                            : PalServerLauncher.Localization.Strings.Common_Cancel))
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.Equal(save, saved);
+                    Assert.Equal(!save, cancelled);
+                }
+                finally { owner.Close(); }
+            }
+
+            ChangeSelection(false, save: true);
+            Assert.False(config.Mods[0].Enabled);
+            Assert.False(File.Exists(pak));
+            Assert.True(File.Exists(pak + ".disabled"));
+            Assert.True(File.Exists(companion + ".disabled"));
+            Assert.True(File.Exists(unrelated));
+
+            ChangeSelection(true, save: false);
+            Assert.False(config.Mods[0].Enabled);
+            Assert.True(File.Exists(pak + ".disabled"));
+
+            ChangeSelection(true, save: true);
+            Assert.True(config.Mods[0].Enabled);
+            Assert.True(File.Exists(pak));
+            Assert.True(File.Exists(companion));
+            Assert.True(File.Exists(unrelated));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void AssertNexusKeyModalEditsPendingSettings(Logger logger)
+    {
+        var config = new LauncherConfig
+        {
+            ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            NexusApiKey = "old-test-key",
+        };
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, new ModService(config.ServerRoot, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        owner.Content = editor;
+        owner.Show();
+        try
+        {
+            var input = Descendants(editor).OfType<TextBox>()
+                .Single(box => Equals(box.ToolTip, "Nexus Mods numeric mod id or full mod URL."));
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.True(input.IsKeyboardFocused);
+            var tabs = Descendants(editor).OfType<TabControl>().Single();
+            tabs.SelectedIndex = 1;
+            tabs.SelectedIndex = 0;
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.True(input.IsKeyboardFocused);
+            Assert.DoesNotContain(Descendants(editor).OfType<TextBox>(), box => box.Text == "old-test-key");
+            var edit = Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Nexus API key"));
+            string? observed = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<NexusKeyDialog>().Single();
+                var input = Descendants(dialog).OfType<TextBox>().Single();
+                observed = input.Text;
+                input.Text = "new-test-key";
+                Descendants(dialog).OfType<Button>().Single(button => Equals(button.Content, "Save"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }));
+            edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("old-test-key", observed);
+            Assert.True(editor.HasUnsavedChanges);
+            Assert.Equal("old-test-key", config.NexusApiKey);
+
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<NexusKeyDialog>().Single();
+                var input = Descendants(dialog).OfType<TextBox>().Single();
+                observed = input.Text;
+                input.Text = "discarded-test-key";
+                Descendants(dialog).OfType<Button>().Single(button => Equals(button.Content, "Cancel"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }));
+            edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("new-test-key", observed);
+            Assert.Equal("old-test-key", config.NexusApiKey);
+            Assert.True(editor.HasUnsavedChanges);
+        }
+        finally { owner.Close(); }
+    }
+
+    private static void AssertLoosePakShowsLatestModification(Logger logger)
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            Mods = [new ModEntry { ModName = "Example", FolderName = "Example", Source = "LoosePak", Enabled = true }],
+        };
+        var service = new ModService(root, logger);
+        try
+        {
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var oldFile = Path.Combine(service.LoosePaksDir, "Example.pak.disabled");
+            var newFile = Path.Combine(service.LoosePaksDir, "Example.utoc.disabled");
+            File.WriteAllText(oldFile, "");
+            File.WriteAllText(newFile, "");
+            File.SetLastWriteTimeUtc(oldFile, new DateTime(2023, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            File.SetLastWriteTimeUtc(newFile, new DateTime(2024, 4, 5, 14, 30, 0, DateTimeKind.Utc));
+
+            var owner = new Window { ShowInTaskbar = false };
+            var editor = new ModsDialog(owner, config, logger, service,
+                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+                () => Task.CompletedTask, () => { }, () => { });
+            owner.Content = editor;
+            owner.Show();
+            try
+            {
+                var label = Descendants(editor).OfType<TextBlock>()
+                    .Single(text => text.Text.StartsWith("Example", StringComparison.Ordinal));
+                Assert.Contains(File.GetLastWriteTime(newFile).ToString("g"), label.Text);
+                var row = (Grid)label.Parent;
+                var enabled = row.Children.OfType<CheckBox>().Single(check => Grid.GetColumn(check) == 0);
+                Assert.False(enabled.IsChecked);
+                File.SetLastWriteTimeUtc(newFile, new DateTime(2025, 6, 7, 11, 0, 0, DateTimeKind.Utc));
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+                    Application.Current.Windows.OfType<ChoiceDialog>().Single().Close()));
+                Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Refresh directories"))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Contains(File.GetLastWriteTime(newFile).ToString("g"), label.Text);
+                Assert.False(enabled.IsChecked);
+            }
+            finally { owner.Close(); }
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void AssertNexusSourceIsPrefilled(Logger logger)
+    {
+        var config = new LauncherConfig
+        {
+            ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            Mods = [new ModEntry { ModName = "Example", FolderName = "Example", Source = "Nexus", ExternalId = "123", NexusFileId = 456 }],
+        };
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, new ModService(config.ServerRoot, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        owner.Content = editor;
+        owner.Show();
+        try
+        {
+            string? observed = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<RemoteSourceDialog>().Single();
+                observed = Descendants(dialog).OfType<TextBox>().Single().Text;
+                Descendants(dialog).OfType<Button>().Single(button =>
+                    Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }));
+            var sourceButton = Descendants(editor).OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == PalServerLauncher.Localization.Strings.Mods_RemoteSourceButton);
+            Assert.Equal("\uE71B", sourceButton.Content);
+            sourceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("\uE71B", sourceButton.Content);
+            Assert.Equal("https://www.nexusmods.com/palworld/mods/123", observed);
+            Assert.False(editor.HasUnsavedChanges);
+            Assert.Equal(456, config.Mods[0].NexusFileId);
+        }
+        finally { owner.Close(); }
+    }
+
+    private static void AssertUe4ssSourceStatus(Logger logger)
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var config = new LauncherConfig { ServerRoot = root, Ue4ssNexusFileId = 123, Ue4ssNexusVersion = "4.0" };
+        var service = new ModService(root, logger);
+        try
+        {
+            Directory.CreateDirectory(service.CustomUe4ssDir);
+            File.WriteAllText(service.CustomUe4ssLoaderPath, "");
+            var editor = new ModsDialog(new Window(), config, logger, service,
+                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+                () => Task.CompletedTask, () => { }, () => { });
+            var status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
+            Assert.Contains("Nexus", status.Text);
+            Assert.DoesNotContain("manually", status.Text, StringComparison.OrdinalIgnoreCase);
+
+            config.Ue4ssNexusFileId = 0;
+            editor = new ModsDialog(new Window(), config, logger, service,
+                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+                () => Task.CompletedTask, () => { }, () => { });
+            status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
+            Assert.Contains("manually", status.Text, StringComparison.OrdinalIgnoreCase);
+
+            config.Ue4ssNexusFileId = 123;
+            Directory.CreateDirectory(service.Ue4ssModsDir);
+            editor = new ModsDialog(new Window(), config, logger, service,
+                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+                () => Task.CompletedTask, () => { }, () => { });
+            status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
+            Assert.Contains("Conflict", status.Text);
+
+            Directory.Delete(service.CustomUe4ssDir, recursive: true);
+            Directory.Delete(service.Ue4ssModsDir, recursive: true);
+            editor = new ModsDialog(new Window(), config, logger, service,
+                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+                () => Task.CompletedTask, () => { }, () => { });
+            status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
+            Assert.Contains("Not installed", status.Text);
+            Assert.DoesNotContain("Nexus", status.Text);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
     }
 
     private static void AssertFrameworkNexusErrorsAreShown(Logger logger)
@@ -441,9 +734,11 @@ internal static class ModsPageTestAssertions
                     Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }));
-            Descendants(editor).OfType<Button>().Single(button =>
-                AutomationProperties.GetName(button) == PalServerLauncher.Localization.Strings.Mods_RemoteSourceButton)
-                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var sourceButton = Descendants(editor).OfType<Button>().Single(button =>
+                AutomationProperties.GetName(button) == PalServerLauncher.Localization.Strings.Mods_RemoteSourceButton);
+            Assert.Equal("\uE897", sourceButton.Content);
+            sourceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("\uE71B", sourceButton.Content);
             Assert.True(editor.HasUnsavedChanges);
             Assert.Equal("", config.Mods[0].RemoteSourceUrl);
             string? warning = null;

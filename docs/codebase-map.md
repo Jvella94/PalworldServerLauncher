@@ -1,46 +1,96 @@
 # Codebase Map
 
+Use this page to find the source of truth before tracing implementation. User workflows belong in the linked
+guides; if this map conflicts with code, follow the code and update the map.
+
 ## Start Here
 
-- [README.md](../README.md): end-user features and usage.
-- [docs/building.md](building.md): build and publish commands.
-- [AGENTS.md](../AGENTS.md): repository conventions for contributors and AI agents.
+- [README](../README.md): product overview, setup, privacy, and links to user guides.
+- [AGENTS.md](../AGENTS.md): contributor conventions and build/test expectations.
+- [Building from source](building.md): Windows/.NET setup and common commands.
+- [FAQ](FAQ.md), [mod guide](mods.md), [Discord setup](discord-bot-setup.md), and [advanced usage](advanced-usage.md):
+  end-user workflows.
+- [Roadmap](../Roadmap.md): candidate future work; not a complete feature inventory.
 
 ## Runtime Flow
 
-1. `App.xaml.cs` parses command-line flags, migrates legacy layout, initializes logging, loads config, and opens `MainWindow`.
-2. `MainWindow.xaml.cs` owns the WPF view, navigation, dialogs, and log presentation.
-3. `MainViewModel.cs` exposes UI state and commands and delegates server operations to `ServerController`.
-4. `ServerController.cs` coordinates process lifecycle and composes Core services for SteamCMD, health, restarts, backups, updates, Discord, mods, and IPC.
-5. `Core/ServerController.cs` callbacks update state and logs; `MainViewModel` marshals them back to the WPF dispatcher.
+1. [App.xaml.cs](../src/PalServerLauncher/App.xaml.cs) parses launcher flags, migrates legacy data, initializes
+   logging, and handles headless install/stop branches before opening the GUI. Normal startup loads
+   [LauncherConfig](../src/PalServerLauncher/Config/LauncherConfig.cs), applies UI culture, and creates the main
+   window.
+2. [MainWindow.xaml.cs](../src/PalServerLauncher/MainWindow.xaml.cs) builds the WPF presentation and dialogs.
+   [MainViewModel.cs](../src/PalServerLauncher/ViewModels/MainViewModel.cs) owns bindable UI state and commands,
+   creates [ServerController](../src/PalServerLauncher/Core/ServerController.cs), starts its schedulers/services,
+   and attaches to an already-running managed server when present.
+3. `ServerController` owns the managed process and coordinates startup/adoption, updates, health, backups,
+   scheduled restarts, mods, Discord, and launcher IPC. Domain services live beside it in `Core/`.
+4. Controller and logger events may arrive off the UI thread; `MainViewModel` marshals UI changes through the WPF
+   dispatcher. Dialog decisions stay in `Views`/`MainWindow`, not in Core.
 
-## Subsystems
+Headless `--install-server`, `--stop-server`, and `--kill-server` paths are handled in `App.xaml.cs`; stop
+argument parsing and validation are in [StopRequest.cs](../src/PalServerLauncher/Core/StopRequest.cs). The
+complete user-facing flag behavior is in [advanced usage](advanced-usage.md).
 
-| Area | Responsibility | Representative entry point |
+## Source Ownership
+
+| Area | Owns | Start with |
 | --- | --- | --- |
-| `Core/` | Server lifecycle and domain schedulers/services | `ServerController.cs`, `HealthMonitor.cs`, `BackupService.cs` |
-| `ViewModels/` | UI state, commands, and model-to-view coordination | `MainViewModel.cs` |
-| `Views/` | Code-created dialogs and WPF view helpers | `SettingsDialog.cs`, `ModsDialog.cs` |
-| `Config/` | Launcher JSON, INI parsing, setting catalog, validation | `LauncherConfig.cs`, `GameSettingsCatalog.cs` |
-| `Rest/` | Palworld REST, Nexus, Workshop, and public-IP clients | `PalworldRestClient.cs`, `NexusModsClient.cs` |
-| `Rcon/` | RCON packets, connection, and command history | `RconClient.cs`, `RconHistory.cs` |
-| `Logging/` | Rotating logs and UI log filtering/presentation | `Logger.cs`, `LogSearch.cs` |
-| `State/` | Managed server lifecycle enum | `ServerState.cs` |
-| `Localization/` | English and localized UI/catalog resources | `Strings.resx`, `LauncherLanguages.cs` |
-| `tests/PalServerLauncher.Tests/` | xUnit coverage for Core, Config, UI seams, and utilities | `CatalogTextTests.cs`, `ServerControllerTests.cs` |
+| App startup | Flags, single-instance behavior, culture, window creation, shutdown | `App.xaml.cs` |
+| WPF presentation | Main window, navigation, dialogs, view interaction | `MainWindow.xaml.cs`, `Views/` |
+| UI state/orchestration | Bindable state, commands, controller coordination | `ViewModels/MainViewModel.cs` |
+| Server domain | Process lifecycle, SteamCMD, health, updates, backups, schedules, mods, Discord, IPC | `Core/ServerController.cs`, related `Core/` services |
+| Launcher/game config | JSON settings, game INI, validation, settings catalog, mod metadata | `Config/LauncherConfig.cs`, `Config/` |
+| Network clients | Palworld REST, Workshop/Nexus/GitHub/Check-Host clients | `Rest/` |
+| RCON | Packets, connection, command history/transcript | `Rcon/` |
+| Logs | File/console sinks, UI channels, search and presentation | `Logging/` |
+| Lifecycle state | Managed-server state values | `State/ServerState.cs` |
+| UI/catalog text | Strongly typed resources and translated strings | `src/PalServerLauncher.Localization/Strings.resx` |
+| Automated tests | xUnit tests for services, config, UI seams, and utilities | `tests/PalServerLauncher.Tests/` |
 
-## Configuration and Data
+## Configuration and Runtime Data
 
-- `LauncherConfig.cs` serializes launcher settings to `launcher.json`.
-- `LauncherConfig.DataRoot` is `<exe>/PalworldServerLauncher/`.
-- Runtime data under it includes `logs/`, `backups/`, `server/`, `steamcmd/`, and `LauncherLogs/` according to the active layout.
-- `PalWorldSettings.ini` is handled through `GameSettingsService` and `PalworldServerSettings`.
-- `ServerState.cs` defines lifecycle states; REST/health/process events drive transitions in `ServerController`.
+- Default data root: `<launcher directory>\PalworldServerLauncher\` (`LauncherConfig.DataRoot`).
+- `launcher.json` stores launcher preferences. `ServerRoot` is configurable and defaults to the data root.
+- New server installs use `PalServer\`; existing legacy installs may remain in
+  `PalworldDedicatedServer\`. `LauncherConfig.ServerDir` resolves the existing folder.
+- `steamcmd\`, default `backups\`, and launcher session logs under `LauncherLogs\` are rooted at `ServerRoot`
+  or `DataRoot` as defined by their owning services. A custom backup path can override the default.
+- The game settings file is under the server install at
+  `Pal\Saved\Config\WindowsServer\PalWorldSettings.ini`; `GameSettingsService` and `Config/` own its read/write
+  behavior. It is not the same file as launcher preferences.
+- `LauncherConfig.MigrateLegacyLayout` moves recognized legacy data into the default data root at startup.
 
-## Common Change Paths
+## Common Change Routes
 
-- Add a server action: implement domain behavior in `Core/`, expose a command or callback through `ServerController` and `MainViewModel`, then add UI wiring and tests.
-- Change launcher settings: update `LauncherConfig` and the settings dialog, and add serialization or validation tests.
-- Change game settings: update `GameSettingsCatalog` and matching `Strings.resx` keys; catalog English must remain identical to English `Cat_*` resources.
-- Add REST or RCON behavior: place transport logic in `Rest/` or `Rcon/`, then integrate it through `ServerController`.
-- Add UI text: use `Strings.resx` resources through `CatalogText` or generated `Strings` properties rather than hard-coded text.
+- Add a server operation: implement domain behavior in `Core/`, expose it through `ServerController` and
+  `MainViewModel`, wire the UI in `MainWindow`/`Views`, then add focused tests.
+- Change launcher preferences: update `LauncherConfig`, the relevant settings UI, and serialization/validation
+  tests.
+- Change Palworld INI behavior: use `GameSettingsService` and `Config/`; preserve unknown keys and existing
+  file content where the current parser/writer supports it.
+- Add a game-setting catalog entry: update `GameSettingsCatalog` and matching English `Cat_*` text in the
+  localization project; catalog/resource parity is covered by localization tests.
+- Add REST/RCON behavior: put protocol/client work in `Rest/` or `Rcon/`, then integrate it through Core.
+- Add visible text: use `Strings.resx` resources through `CatalogText`/generated `Strings`, not hard-coded UI
+  text. Translated `.resx` files are separate resources.
+- Update user instructions: start from the matching guide linked above; keep implementation details here as
+  source pointers rather than duplicating long workflows.
+
+## Build, Test, and Maintenance Commands
+
+Run from the repository root in PowerShell:
+
+```powershell
+dotnet build
+dotnet test
+dotnet run --project src\PalServerLauncher
+dotnet publish src\PalServerLauncher -c Release
+pwsh -File scripts\localization.ps1 validate
+```
+
+For a focused xUnit run, pass a filter, for example:
+`dotnet test --filter "FullyQualifiedName~ServerControllerTests"`.
+
+`scripts/localization.ps1` manages and validates the ten resource files. `scripts/find-broken-pak.ps1` is a
+server-side diagnostic for isolating a loose pak that prevents startup; usage and prerequisites are in the
+[mod guide](mods.md#loose-pak-utoc-and-ucas-mods).

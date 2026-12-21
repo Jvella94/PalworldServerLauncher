@@ -20,7 +20,7 @@ Open **Mods** from the main window to use the mod tools described below.
 
 The **Mods** page contains the full mod editor:
 
-- **Mod sources** - Steam Workshop account and add controls, Nexus/ZIP installs, frameworks, and loose `.pak` files
+- **Mod sources** - Steam Workshop account and add controls, Nexus/ZIP installs, and frameworks
 - **Mod actions** - profile, directory refresh, update checks, and local-client sync controls; Workshop update and rollback are in the Steam Workshop tab
 - **Installed Mod Library** - tracked mods, enable states, load order, and local-client sync
 
@@ -99,8 +99,9 @@ The Nexus Mods fields accept either a numeric mod ID or a full Nexus mod-page UR
 https://www.nexusmods.com/palworld/mods/3786
 ```
 
-URLs may include Nexus query parameters or end with a trailing slash. Configure a Nexus API key before
-installing Nexus mods or downloading the PalSchema framework. Nexus downloads retain their Nexus source and
+URLs may include Nexus query parameters or end with a trailing slash. Use **Nexus API key** to view or edit
+your key, then save the Mods page to keep it. **Validate API Key** checks the current key with Nexus.
+Configure a key before installing Nexus mods or downloading frameworks. Nexus downloads retain their Nexus source and
 mod ID regardless of whether they contain loose Paks, UE4SS scripts, or PalSchema content.
 
 When a Nexus release has multiple files with the same version, choose the desired file in the selection
@@ -127,6 +128,8 @@ automatic Workshop downloads for its original item until that source is restored
 
 Source URLs are stored in launcher settings and included in exported mod profiles. Do not put credentials,
 API keys, or secret tokens in them.
+The source editor shows the automatically derived Nexus or Workshop URL when available. Loose files discovered
+without a recorded Nexus mod ID need a URL entered manually.
 
 ## Local ZIP mods
 
@@ -167,9 +170,10 @@ ExampleMod.utoc
 ExampleMod.ucas
 ```
 
-Use **Open loose Paks folder** in the Mods page to reach this location. The launcher groups pak-family files
-by base name and lets you enable or disable each mod. Disabled files are renamed with `.disabled` so the engine
-does not load them; no files are deleted.
+Use **Open loose Paks folder** in **Frameworks** to reach this location. Use **Refresh directories** to add
+untracked Pak groups to the Installed Mod Library. Enable or disable them there and select **Save**: disabled
+files are renamed with `.disabled` so the engine does not load them; no files are deleted. Each group shows
+the latest local modification time among its files; this is not necessarily the mod's release date.
 
 When a loose `.pak` mod prevents the server from finishing launch, use the included diagnostic script:
 
@@ -230,6 +234,9 @@ In the Mods page, use:
 - **Download from Nexus** to open Nexus mod [2237](https://www.nexusmods.com/palworld/mods/2237).
 - **Install ZIP** to install a downloaded UE4SS archive locally.
 - **Open UE4SS Mods Folder** to manage or verify the active script-mod folder.
+
+Nexus-installed UE4SS uses the same server directory as a manually installed copy. Its source is shown as Nexus,
+but the same Workshop compatibility and duplicate-install warnings still apply.
 
 ### Workshop UE4SS
 
