@@ -278,9 +278,6 @@ public sealed class LauncherConfig
     /// formatting stays on the OS setting. An unknown tag falls back to English.</summary>
     public string Language { get; set; } = "en";
 
-    /// <summary>Collapse the settings sections (Restarts / Backups / Misc) for a compact, log-focused window.</summary>
-    public bool CompactMode { get; set; } = false;
-
     /// <summary>Last navigation destination selected in the main window.</summary>
     public string NavigationSection { get; set; } = "Overview";
 

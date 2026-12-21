@@ -68,6 +68,9 @@ public sealed class NexusModsClient : IDisposable
             ?? files.FirstOrDefault();
     }
 
+    public static bool IsUpdateAvailable(long installedFileId, long latestFileId) =>
+        installedFileId > 0 && latestFileId > 0 && installedFileId != latestFileId;
+
     public NexusModsClient(string apiKey, HttpClient? http = null)
     {
         _apiKey = apiKey?.Trim() ?? "";

@@ -7,6 +7,7 @@ namespace PalServerLauncher.Logging;
 /// carry no severity of their own and are all <see cref="Info"/>, so they are colored by channel instead.</summary>
 public enum LogLevel
 {
+    Trace,
     Info,
     Debug,
     Error,
@@ -30,6 +31,7 @@ public sealed record LogEntry(DateTime Time, LogChannel Channel, LogLevel Level,
         {
             LogLevel.Error => "ERROR",
             LogLevel.Debug => "DEBUG",
+            LogLevel.Trace => "TRACE",
             _ => "INFO",
         },
     };

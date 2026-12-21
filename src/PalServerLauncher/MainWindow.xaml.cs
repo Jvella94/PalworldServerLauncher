@@ -815,12 +815,12 @@ public partial class MainWindow : Window
             ? "No retained samples"
             : $"{samples.Count} samples";
         MonitoringEvents.Text = _viewModel.MonitoringEventsText;
-        DrawMetric(FpsCanvas, samples.Select(s => s.Fps).ToArray());
-        DrawMetric(CpuCanvas, samples.Select(s => s.CpuPercent).ToArray());
-        DrawMetric(MemoryCanvas, samples.Select(s => s.MemoryBytes / (1024d * 1024d)).ToArray());
+        DrawMetric(FpsCanvas, samples.Select(s => s.Fps).ToArray(), MonitoringAxisKind.Fps);
+        DrawMetric(CpuCanvas, samples.Select(s => s.CpuPercent).ToArray(), MonitoringAxisKind.Cpu);
+        DrawMetric(MemoryCanvas, samples.Select(s => s.MemoryBytes / (1024d * 1024d)).ToArray(), MonitoringAxisKind.Memory);
     }
 
-    private static void DrawMetric(Canvas canvas, double[] values)
+    private static void DrawMetric(Canvas canvas, double[] values, MonitoringAxisKind axisKind)
     {
         canvas.Children.Clear();
         if (values.Length < 2)
@@ -836,15 +836,40 @@ public partial class MainWindow : Window
 
         var width = Math.Max(canvas.ActualWidth, 120);
         var height = Math.Max(canvas.ActualHeight, 100);
-        var max = values.Max();
-        if (max <= 0)
-            max = 1;
+        var max = MonitoringAxis.GetMaximum(axisKind, values);
+        const double axisWidth = 36;
+        var plotWidth = Math.Max(width - axisWidth, 1);
+        var plotHeight = Math.Max(height - 8, 1);
+        var labels = MonitoringAxis.GetLabels(max);
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var y = i * plotHeight / 4d;
+            canvas.Children.Add(new TextBlock
+            {
+                Text = labels[i],
+                Foreground = Theme.TextMuted,
+                FontSize = Metrics.FontCaption,
+                Width = axisWidth - 4,
+                TextAlignment = TextAlignment.Right,
+                Margin = new Thickness(0, y - 8, 0, 0),
+            });
+            canvas.Children.Add(new Line
+            {
+                X1 = axisWidth,
+                X2 = width,
+                Y1 = y,
+                Y2 = y,
+                Stroke = Theme.Divider,
+                StrokeThickness = 1,
+                Opacity = 0.55,
+            });
+        }
 
         var points = new PointCollection();
         for (var i = 0; i < values.Length; i++)
         {
-            var x = values.Length == 1 ? 0 : i * width / (values.Length - 1);
-            var y = height - (values[i] / max * (height - 8)) - 4;
+            var x = axisWidth + (values.Length == 1 ? 0 : i * plotWidth / (values.Length - 1));
+            var y = plotHeight - (values[i] / max * plotHeight);
             points.Add(new Point(x, y));
         }
 

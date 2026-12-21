@@ -79,6 +79,7 @@ public static class Theme
         {
             Logging.LogLevel.Error => Error,
             Logging.LogLevel.Debug => LogDim,
+            Logging.LogLevel.Trace => LogDim,
             _ => LogText,
         },
     };

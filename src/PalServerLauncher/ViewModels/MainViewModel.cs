@@ -563,24 +563,6 @@ public partial class MainViewModel : ObservableObject
         set { _config.UpdateOnStart = value; _config.Save(); _logger.Action($"Update-on-start {(value ? "enabled" : "disabled")}."); OnPropertyChanged(); OnPropertyChanged(nameof(AutomaticUpdatesOn)); }
     }
 
-    /// <summary>Compact view: hide the settings sections (Restarts / Backups / Misc) so the log area fills the
-    /// window. Persisted, so the choice sticks across launches.</summary>
-    public bool CompactMode
-    {
-        get => _config.CompactMode;
-        set
-        {
-            _config.CompactMode = value;
-            _config.Save();
-            _logger.Action($"Compact mode {(value ? "enabled" : "disabled")}.");
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(ShowConfigBoxes));
-        }
-    }
-
-    /// <summary>Inverse of <see cref="CompactMode"/>, drives the settings-boxes Visibility.</summary>
-    public bool ShowConfigBoxes => !_config.CompactMode;
-
     public bool ModsEnabled
     {
         get => _config.ModsEnabled;
@@ -685,7 +667,7 @@ public partial class MainViewModel : ObservableObject
                 return;
             _config.NavigationSection = normalized;
             _config.Save();
-            _logger.Action($"Navigated to {normalized}.");
+            _logger.Trace($"Navigated to {normalized}.");
             OnPropertyChanged();
         }
     }

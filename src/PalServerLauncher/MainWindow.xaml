@@ -317,14 +317,7 @@
         <ScrollViewer x:Name="SettingsPage" Grid.Row="3" Visibility="Collapsed" Margin="0,0,0,12"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
-            <DockPanel Margin="0,0,0,8">
-                <ToggleButton DockPanel.Dock="Left" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding CompactMode}"
-                              VerticalAlignment="Center" Margin="2,0,8,0" ToolTip="{x:Static loc:Strings.Main_CollapseTip}"/>
-                <TextBlock DockPanel.Dock="Left" Text="{x:Static loc:Strings.Main_CompactMode}" Style="{StaticResource Caption}"
-                           VerticalAlignment="Center" Margin="0,0,12,0"/>
-                <Border Height="1" Background="{x:Static local:Theme.Divider}" VerticalAlignment="Center"/>
-            </DockPanel>
-        <UniformGrid x:Name="SettingsCards" Columns="3" Visibility="{Binding ShowConfigBoxes, Converter={StaticResource BoolToVis}}">
+        <UniformGrid x:Name="SettingsCards" Columns="3">
 
             <Border Style="{StaticResource Box}">
                 <StackPanel>

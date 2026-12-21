@@ -53,6 +53,38 @@ public class FrameworkInstallTests
     }
 
     [Fact]
+    public void Nexus_zip_without_info_json_installs_raw_pak_family_as_loose_pak()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-loose-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"nexus-loose-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "Pal/Content/Paks/~mods/RawMod_P.pak", "pak");
+                CreateEntry(archive, "Pal/Content/Paks/~mods/RawMod_P.utoc", "utoc");
+                CreateEntry(archive, "Pal/Content/Paks/~mods/RawMod_P.ucas", "ucas");
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = service.InstallNexusArchive(File.ReadAllBytes(zip), "RawMod.zip", 4242);
+
+            Assert.NotNull(entry);
+            Assert.Equal("Nexus", entry!.Source);
+            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "RawMod_P.pak")));
+            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "RawMod_P.utoc")));
+            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "RawMod_P.ucas")));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (File.Exists(zip))
+                File.Delete(zip);
+        }
+    }
+
+    [Fact]
     public void Detects_and_installs_palschema_jsonc_mod_zip()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-palschema-mod-{Guid.NewGuid():N}");
