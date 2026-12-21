@@ -2672,6 +2672,9 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   <data name="Mods_RemoteUpdateButton" xml:space="preserve">
     <value>Update</value>
   </data>
+  <data name="Mods_CheckRemoteUpdatesButton" xml:space="preserve">
+    <value>リモートの更新を確認</value>
+  </data>
   <data name="Mods_RemoteSourceTitle" xml:space="preserve">
     <value>Remote mod source</value>
   </data>

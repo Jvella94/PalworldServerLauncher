@@ -2739,6 +2739,9 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
   <data name="Mods_RemoteUpdateButton" xml:space="preserve">
     <value>Update</value>
   </data>
+  <data name="Mods_CheckRemoteUpdatesButton" xml:space="preserve">
+    <value>Buscar actualizaciones remotas</value>
+  </data>
   <data name="Mods_RemoteSourceTitle" xml:space="preserve">
     <value>Remote mod source</value>
   </data>

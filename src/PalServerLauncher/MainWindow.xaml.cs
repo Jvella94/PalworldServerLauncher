@@ -172,15 +172,16 @@ public partial class MainWindow : Window
         OverviewCards.Columns = width >= 780 ? 3 : width >= 520 ? 2 : 1;
         OverviewMetrics.Columns = width >= 700 ? 4 : width >= 360 ? 2 : 1;
         ServerSummaryCards.Columns = width >= 620 ? 2 : 1;
-    }
 
-    private void OnOpenMoreActions(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { ContextMenu: { } menu } button)
-        {
-            menu.PlacementTarget = button;
-            menu.IsOpen = true;
-        }
+        var settingsWide = width >= 780;
+        SettingsCards.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+        SettingsCards.ColumnDefinitions[1].Width = settingsWide
+            ? new GridLength(1, GridUnitType.Star)
+            : new GridLength(0);
+        Grid.SetRow(BackupSettingsCard, settingsWide ? 0 : 1);
+        Grid.SetColumn(BackupSettingsCard, settingsWide ? 1 : 0);
+        Grid.SetRow(MiscSettingsCard, settingsWide ? 1 : 2);
+        Grid.SetColumnSpan(MiscSettingsCard, settingsWide ? 2 : 1);
     }
 
     private void SelectNavigation(string section)
@@ -686,12 +687,6 @@ public partial class MainWindow : Window
         // RESTAPIEnabled / AdminPassword are editable in there, and they gate the unresponsive-check controls.
         _viewModel.RefreshRestApiState();
         RefreshServerCommandsState();
-    }
-
-    private void OnOpenMods(object sender, RoutedEventArgs e)
-    {
-        _logger.Action("Mod management opened.");
-        SelectNavigation("Mods");
     }
 
     private void CreateModsPage()

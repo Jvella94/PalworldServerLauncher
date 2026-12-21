@@ -988,6 +988,7 @@ Full details in:
   <!-- ModsDialog -->
   <data name="Mods_RemoteSourceButton" xml:space="preserve"><value>Source</value></data>
   <data name="Mods_RemoteUpdateButton" xml:space="preserve"><value>Update</value></data>
+  <data name="Mods_CheckRemoteUpdatesButton" xml:space="preserve"><value>Check remote updates</value></data>
   <data name="Mods_RemoteSourceTitle" xml:space="preserve"><value>Remote mod source</value></data>
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve"><value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value></data>
   <data name="Mods_RemoteSourceInvalid" xml:space="preserve"><value>Enter a supported HTTPS source URL, or leave it empty.</value></data>

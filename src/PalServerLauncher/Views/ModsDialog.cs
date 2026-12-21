@@ -7,6 +7,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -243,7 +244,7 @@ public sealed class ModsDialog : UserControl
             "Save the tracked mod list, enable states, load order, and dependencies to a JSON file."));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Import profile", OnImportProfile),
             "Load a previously exported mod profile. This changes the tracked list after confirmation."));
-        profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Check updates", () => _ = OnCheckUpdates()),
+        profileButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_CheckRemoteUpdatesButton, () => _ = OnCheckUpdates()),
             Strings.Mods_RemoteCheckTip));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Refresh directories", OnRefreshDirectories),
             "Discover newly added Workshop, loose Pak, UE4SS, and PalSchema mods from server directories."));
@@ -390,7 +391,6 @@ public sealed class ModsDialog : UserControl
         loosePanel.Children.Add(looseButtons);
         sourceTabs.Items.Add(new TabItem { Header = "Loose Paks", Content = loosePanel });
         stack.Children.Add(sourceTabs);
-        stack.Children.Add(profileButtons);
 
         _operationStatus = new TextBlock
         {
@@ -409,6 +409,7 @@ public sealed class ModsDialog : UserControl
 
         stack.Children.Add(Separator());
         stack.Children.Add(Header("Installed Mod Library"));
+        stack.Children.Add(profileButtons);
         var libraryControls = new Grid { Margin = new Thickness(0, 4, 0, 4) };
         libraryControls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         libraryControls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) });
@@ -1431,11 +1432,23 @@ public sealed class ModsDialog : UserControl
             ? $"Edit {configFiles.Count} detected mod config file(s)."
             : "No common mod config files were detected.";
 
-        var remoteSource = MakeButton(Strings.Mods_RemoteSourceButton, () => EditRemoteSource(entry));
+        var remoteSource = MakeButton(
+            RemoteModSource.TryParse(RemoteModSource.GetUrl(entry), out _) ? "\uE71B" : "\uE897",
+            () => EditRemoteSource(entry));
+        remoteSource.FontFamily = new FontFamily("Segoe MDL2 Assets");
+        remoteSource.FontSize = Metrics.FontIcon;
+        remoteSource.Width = 36;
+        remoteSource.Padding = new Thickness(0);
+        AutomationProperties.SetName(remoteSource, Strings.Mods_RemoteSourceButton);
         remoteSource.ToolTip = Strings.Mods_RemoteSourceTip;
         remoteSource.MinWidth = 0;
         remoteSource.Margin = new Thickness(2);
-        var remoteUpdate = MakeButton(Strings.Mods_RemoteUpdateButton, () => _ = UpdateRemoteModAsync(entry));
+        var remoteUpdate = MakeButton("\uE72C", () => _ = UpdateRemoteModAsync(entry));
+        remoteUpdate.FontFamily = new FontFamily("Segoe MDL2 Assets");
+        remoteUpdate.FontSize = Metrics.FontIcon;
+        remoteUpdate.Width = 36;
+        remoteUpdate.Padding = new Thickness(0);
+        AutomationProperties.SetName(remoteUpdate, Strings.Mods_RemoteUpdateButton);
         remoteUpdate.ToolTip = Strings.Mods_RemoteUpdateTip;
         remoteUpdate.MinWidth = 0;
         remoteUpdate.Margin = new Thickness(2);
@@ -2153,7 +2166,8 @@ public sealed class ModsDialog : UserControl
         grid.Children.Add(syncHeader);
         AddHeaderCell(grid, 5, "Installed");
         AddHeaderCell(grid, 6, "Config");
-        AddHeaderCell(grid, 7, Strings.Mods_RemoteColumn);
+        AddHeaderCell(grid, 7, Strings.Mods_RemoteSourceButton);
+        AddHeaderCell(grid, 8, Strings.Mods_RemoteUpdateButton);
         return grid;
     }
 
