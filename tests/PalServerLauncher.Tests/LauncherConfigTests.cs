@@ -1,9 +1,18 @@
 using PalServerLauncher.Config;
+using PalServerLauncher.ViewModels;
 
 namespace PalServerLauncher.Tests;
 
 public class LauncherConfigTests
 {
+    [Fact]
+    public void Compact_mode_is_removed_from_config_and_view_model()
+    {
+        Assert.Null(typeof(LauncherConfig).GetProperty("CompactMode"));
+        Assert.Null(typeof(MainViewModel).GetProperty("CompactMode"));
+        Assert.Null(typeof(MainViewModel).GetProperty("ShowConfigBoxes"));
+    }
+
     [Fact]
     public void Load_missing_file_returns_defaults()
     {
