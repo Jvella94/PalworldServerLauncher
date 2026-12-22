@@ -9,7 +9,9 @@ using System.IO.Compression;
 using PalServerLauncher.Config;
 using PalServerLauncher.Logging;
 using System.Text.Json;
+using SharpCompress.Archives;
 using SharpCompress.Common;
+using SharpCompress.Readers;
 using SharpCompress.Readers.Rar;
 
 namespace PalServerLauncher.Core;
@@ -572,7 +574,7 @@ public sealed class ModService
 
     public void OpenPalSchemaFolder() => OpenFolder(PalSchemaContentDir);
 
-    /// <summary>Install a mod archive from a local ZIP or RAR. Supports packed .pak/.utoc/.ucas files and server
+    /// <summary>Install a mod archive from a local ZIP, RAR, or 7z. Supports packed .pak/.utoc/.ucas files and server
     /// mods with an <c>Info.json</c>. Imports are tracked separately from Workshop/Nexus downloads.</summary>
     public ModEntry? InstallLocalModZip(string zipPath)
     {
@@ -580,8 +582,10 @@ public sealed class ModService
             return null;
         var extension = Path.GetExtension(zipPath);
         var isRar = extension.Equals(".rar", StringComparison.OrdinalIgnoreCase);
-        if (!isRar && !extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
+        var isSevenZip = extension.Equals(".7z", StringComparison.OrdinalIgnoreCase);
+        if (!isRar && !isSevenZip && !extension.Equals(".zip", StringComparison.OrdinalIgnoreCase))
             return null;
+        var archiveSource = isRar ? "RAR" : isSevenZip ? "7Z" : "ZIP";
 
         var staging = Path.Combine(_serverRoot, "local-mod-install");
         if (Directory.Exists(staging))
@@ -594,6 +598,11 @@ public sealed class ModService
                 using var input = File.OpenRead(zipPath);
                 ExtractRar(input, staging, overwrite: true);
             }
+            else if (isSevenZip)
+            {
+                using var input = File.OpenRead(zipPath);
+                ExtractSevenZip(input, staging, overwrite: true);
+            }
             else
                 ZipFile.ExtractToDirectory(zipPath, staging, overwriteFiles: true);
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -605,8 +614,7 @@ public sealed class ModService
             var bundledMod = infoPath is null ? TryInstallBundledPakAndUe4ssMod(staging, pakFiles, "", now) : null;
             if (bundledMod is not null)
             {
-                if (isRar)
-                    bundledMod.Source = "RAR";
+                bundledMod.Source = archiveSource;
                 _logger.Info($"Installed bundled UE4SS/Pak mod '{bundledMod.ModName}'.");
                 return bundledMod;
             }
@@ -614,8 +622,7 @@ public sealed class ModService
                 ? TryInstallBundledPakAndPalSchemaMod(staging, pakFiles, "", now) : null;
             if (bundledPalSchemaMod is not null)
             {
-                if (isRar)
-                    bundledPalSchemaMod.Source = "RAR";
+                bundledPalSchemaMod.Source = archiveSource;
                 _logger.Info($"Installed bundled PalSchema/Pak mod '{bundledPalSchemaMod.ModName}'.");
                 return bundledPalSchemaMod;
             }
@@ -634,7 +641,7 @@ public sealed class ModService
                 {
                     ModName = baseName,
                     FolderName = baseName,
-                    Source = isRar ? "RAR" : "ZIP",
+                    Source = archiveSource,
                     Enabled = true,
                     TimeInstalled = now,
                 };
@@ -672,7 +679,7 @@ public sealed class ModService
                 PackageName = info?.PackageName ?? "",
                 Dependencies = info?.Dependencies.ToList() ?? new List<string>(),
                 FolderName = folderName,
-                Source = isRar ? "RAR" : "ZIP",
+                Source = archiveSource,
                 Enabled = true,
                 TimeInstalled = now,
             };
@@ -1099,10 +1106,16 @@ public sealed class ModService
                 using var stream = new MemoryStream(archive, writable: false);
                 ExtractRar(stream, staging, overwrite: false);
             }
+            else if (LooksLikeSevenZipArchive(archive)
+                     || Path.GetExtension(fileName).Equals(".7z", StringComparison.OrdinalIgnoreCase))
+            {
+                using var stream = new MemoryStream(archive, writable: false);
+                ExtractSevenZip(stream, staging, overwrite: false);
+            }
             else if (LoosePakMods.IsPakFamily(Path.GetFileName(fileName)))
                 File.WriteAllBytes(Path.Combine(staging, Path.GetFileName(fileName)), archive);
             else
-                throw new InvalidDataException($"The update '{fileName}' must be a ZIP or RAR archive or Pak-family file.");
+                throw new InvalidDataException($"The update '{fileName}' must be a ZIP, RAR, or 7z archive or Pak-family file.");
             UpdateExistingModDirectory(entry, staging);
         }
         finally
@@ -1347,10 +1360,15 @@ public sealed class ModService
             var zipPath = Path.Combine(staging, $"nexus-download-{Guid.NewGuid():N}.zip");
             var zipSignature = LooksLikeZipArchive(archive);
             var rarSignature = LooksLikeRarArchive(archive);
+            var sevenZipSignature = LooksLikeSevenZipArchive(archive);
             var isRar = rarSignature || (!zipSignature
+                && !sevenZipSignature
                 && Path.GetExtension(safeFileName).Equals(".rar", StringComparison.OrdinalIgnoreCase));
             var isZip = zipSignature || (!rarSignature
+                && !sevenZipSignature
                 && Path.GetExtension(safeFileName).Equals(".zip", StringComparison.OrdinalIgnoreCase));
+            var isSevenZip = sevenZipSignature || (!rarSignature && !zipSignature
+                && Path.GetExtension(safeFileName).Equals(".7z", StringComparison.OrdinalIgnoreCase));
             if (isRar)
             {
                 using var input = new MemoryStream(archive, writable: false);
@@ -1368,6 +1386,11 @@ public sealed class ModService
                     _logger.Info($"Nexus file '{fileName}' was detected as a ZIP but could not be opened.");
                     return null;
                 }
+            }
+            else if (isSevenZip)
+            {
+                using var input = new MemoryStream(archive, writable: false);
+                ExtractSevenZip(input, staging, overwrite: true);
             }
             else
             {
@@ -1811,41 +1834,91 @@ public sealed class ModService
         archive.AsSpan().StartsWith("Rar!\u001a\u0007\u0000"u8)
         || archive.AsSpan().StartsWith("Rar!\u001a\u0007\u0001\u0000"u8);
 
+    private static bool LooksLikeSevenZipArchive(byte[] archive) =>
+        archive is { Length: >= 6 }
+        && archive[0] == 0x37
+        && archive[1] == 0x7A
+        && archive[2] == 0xBC
+        && archive[3] == 0xAF
+        && archive[4] == 0x27
+        && archive[5] == 0x1C;
+
     private static void ExtractRar(Stream input, string staging, bool overwrite)
     {
         try
         {
             using var reader = RarReader.OpenReader(input);
-            var stagingRoot = Path.GetFullPath(staging).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            while (reader.MoveToNextEntry())
-            {
-                var entry = reader.Entry;
-                if (entry.IsEncrypted)
-                    throw new InvalidDataException("Password-protected RAR archives are not supported.");
-                if (entry.IsSplitAfter)
-                    throw new InvalidDataException("Multi-part RAR archives are not supported.");
-                if (!string.IsNullOrEmpty(entry.LinkTarget))
-                    throw new InvalidDataException("Links in RAR archives are not supported.");
-                var name = entry.Key?.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-                if (string.IsNullOrWhiteSpace(name) || Path.IsPathRooted(name) || name.Contains(':'))
-                    throw new InvalidDataException("The RAR archive contains an unsafe path.");
-                var destination = Path.GetFullPath(Path.Combine(stagingRoot, name));
-                if (!destination.StartsWith(stagingRoot, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("The RAR archive contains an unsafe path.");
-                if (entry.IsDirectory)
-                {
-                    Directory.CreateDirectory(destination);
-                    continue;
-                }
-                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                using var output = new FileStream(destination, overwrite ? FileMode.Create : FileMode.CreateNew);
-                reader.WriteEntryTo(output);
-            }
+            ExtractReaderEntries(reader, staging, overwrite, "RAR");
         }
         catch (Exception ex) when (ex is SharpCompressException or NotSupportedException or ArgumentException)
         {
             throw new InvalidDataException("The RAR archive could not be extracted.", ex);
         }
+    }
+
+    private static void ExtractSevenZip(Stream input, string staging, bool overwrite)
+    {
+        try
+        {
+            using var archive = ArchiveFactory.OpenArchive(input, new ReaderOptions());
+            var stagingRoot = Path.GetFullPath(staging).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            foreach (var entry in archive.Entries)
+            {
+                ExtractArchiveEntry(entry, stagingRoot, overwrite, "7z", output =>
+                {
+                    using var entryStream = entry.OpenEntryStream();
+                    entryStream.CopyTo(output);
+                });
+            }
+        }
+        catch (Exception ex) when (ex is SharpCompressException or NotSupportedException or ArgumentException)
+        {
+            if (ex.Message.Contains("encrypt", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Encrypted or password-protected 7z archives are not supported.", ex);
+            throw new InvalidDataException("The 7z archive could not be extracted.", ex);
+        }
+    }
+
+    private static void ExtractReaderEntries(IReader reader, string staging, bool overwrite, string archiveName)
+    {
+        var stagingRoot = Path.GetFullPath(staging).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        while (reader.MoveToNextEntry())
+            ExtractArchiveEntry(reader.Entry, stagingRoot, overwrite, archiveName, reader.WriteEntryTo);
+    }
+
+    private static void ExtractArchiveEntry(
+        IEntry entry,
+        string stagingRoot,
+        bool overwrite,
+        string archiveName,
+        Action<Stream> writeEntry)
+    {
+        if (entry.IsEncrypted)
+            throw new InvalidDataException(archiveName == "RAR"
+                ? "Password-protected RAR archives are not supported."
+                : "Encrypted or password-protected 7z archives are not supported.");
+        if (entry.IsSplitAfter)
+            throw new InvalidDataException(archiveName == "RAR"
+                ? "Multi-part RAR archives are not supported."
+                : "Multi-part 7z archives are not supported.");
+        if (!string.IsNullOrEmpty(entry.LinkTarget))
+            throw new InvalidDataException(archiveName == "RAR"
+                ? "Links in RAR archives are not supported."
+                : "Links in 7z archives are not supported.");
+        var name = entry.Key?.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+        if (string.IsNullOrWhiteSpace(name) || Path.IsPathRooted(name) || name.Contains(':'))
+            throw new InvalidDataException($"The {archiveName} archive contains an unsafe path.");
+        var destination = Path.GetFullPath(Path.Combine(stagingRoot, name));
+        if (!destination.StartsWith(stagingRoot, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"The {archiveName} archive contains an unsafe path.");
+        if (entry.IsDirectory)
+        {
+            Directory.CreateDirectory(destination);
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        using var output = new FileStream(destination, overwrite ? FileMode.Create : FileMode.CreateNew);
+        writeEntry(output);
     }
 
     private static bool FilesEqual(string left, string right)

@@ -416,7 +416,7 @@ public sealed class ModsDialog : UserControl
         _librarySearch.TextChanged += (_, _) => RebuildModList();
         Grid.SetColumn(_librarySearch, 0);
         _sourceFilter = new ComboBox { Margin = new Thickness(8, 0, 0, 0) };
-        foreach (var source in new[] { "All sources", "Steam", "Nexus", "ZIP", "RAR", "LoosePak", "UE4SS", "PalSchema", "Local" })
+        foreach (var source in new[] { "All sources", "Steam", "Nexus", "ZIP", "RAR", "7Z", "LoosePak", "UE4SS", "PalSchema", "Local" })
             _sourceFilter.Items.Add(source);
         _sourceFilter.SelectedIndex = 0;
         _sourceFilter.SelectionChanged += (_, _) => RebuildModList();

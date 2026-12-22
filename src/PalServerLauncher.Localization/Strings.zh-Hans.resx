@@ -1014,8 +1014,8 @@
   <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>无法删除模组文件。模组仍保留在列表中：{0}</value></data>
   <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / 压缩包</value></data>
   <data name="Mods_InstallArchive" xml:space="preserve"><value>安装压缩包</value></data>
-  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>从本地 ZIP 或 RAR 压缩包安装模组。</value></data>
-  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP 或 RAR 模组压缩包 (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>从本地 ZIP、RAR 或 7z 压缩包安装模组。</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP、RAR 或 7z 模组压缩包 (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z</value></data>
   <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>模组压缩包安装失败</value></data>
   <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>模组压缩包已安装</value></data>
   <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>所选压缩包无法识别为 Palworld 模组。</value></data>

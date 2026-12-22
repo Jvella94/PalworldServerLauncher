@@ -1059,8 +1059,8 @@ REST API на этом сервере пока не включён, поэтом
   <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>Не удалось удалить файлы мода. Мод остается в списке: {0}</value></data>
   <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / Архивы</value></data>
   <data name="Mods_InstallArchive" xml:space="preserve"><value>Установить архив</value></data>
-  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Установить мод из локального архива ZIP или RAR.</value></data>
-  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>Архивы модов ZIP или RAR (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Установить мод из локального архива ZIP, RAR или 7z.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>Архивы модов ZIP, RAR или 7z (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z</value></data>
   <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Не удалось установить архив мода</value></data>
   <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Архив мода установлен</value></data>
   <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>Выбранный архив не распознан как мод Palworld.</value></data>

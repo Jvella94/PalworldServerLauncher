@@ -33,6 +33,28 @@ public class RemoteModUpdateTests
     }
 
     [Fact]
+    public void Updates_a_disabled_loose_pak_from_a_seven_zip()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-7z-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak.disabled");
+            File.WriteAllText(pak, "old");
+            var entry = new ModEntry { Source = "LoosePak", FolderName = "Example" };
+            var archive = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "Example7z.7z"));
+
+            service.UpdateExistingModArchive(entry, archive, "update.7z");
+
+            Assert.Equal("new pak", File.ReadAllText(pak));
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc.disabled")));
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "Example.pak")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Workshop_copy_updates_installation_time_only_when_source_exists()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");

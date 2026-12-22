@@ -48,6 +48,8 @@ internal static class ModsPageTestAssertions
             workshopButtons.Single(button => Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_ScanFolderButton)).Parent);
         var nexus = Descendants(editor).OfType<TabItem>()
             .Single(tab => Equals(tab.Header, PalServerLauncher.Localization.Strings.Mods_ArchiveSources));
+        Assert.Contains("*.7z", PalServerLauncher.Localization.Strings.Mods_ArchiveFilter);
+        Assert.Contains(Descendants(editor).OfType<ComboBox>(), combo => combo.Items.Contains("7Z"));
         Assert.Contains(Descendants((DependencyObject)nexus.Content).OfType<Button>(),
             button => Equals(button.Content, "Validate API Key"));
         Assert.DoesNotContain(Descendants((DependencyObject)nexus.Content).OfType<TextBlock>(),
@@ -215,9 +217,9 @@ internal static class ModsPageTestAssertions
         AssertNexusUpdateUsesSelectedFile(logger, cancel: false);
         AssertNexusUpdateUsesSelectedFile(logger, cancel: true);
         AssertNexusUpdateUsesSelectedFile(logger, cancel: false, mismatch: true);
-        AssertUnsupportedNexusFileShowsType(logger, "glass.7z", ".7z");
         AssertUnsupportedNexusFileShowsType(logger, "glass", PalServerLauncher.Localization.Strings.ServerCmd_UnknownName);
-        AssertNexusRarInstalls(logger);
+        AssertNexusArchiveInstalls(logger, "glass.rar");
+        AssertNexusArchiveInstalls(logger, "glass.7z");
         AssertFrameworkNexusErrorsAreShown(logger);
         AssertUe4ssSourceStatus(logger);
         AssertLoosePakShowsLatestModification(logger);
@@ -285,11 +287,16 @@ internal static class ModsPageTestAssertions
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
-            if (path.Equals("/glass", StringComparison.Ordinal) && fileName.EndsWith(".rar", StringComparison.OrdinalIgnoreCase))
+            if (path.Equals("/glass", StringComparison.Ordinal)
+                && (fileName.EndsWith(".rar", StringComparison.OrdinalIgnoreCase)
+                    || fileName.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new ByteArrayContent(File.ReadAllBytes(
-                        Path.Combine(AppContext.BaseDirectory, "TestData", "ExampleRar5Solid.rar"))),
+                        Path.Combine(AppContext.BaseDirectory, "TestData",
+                            fileName.EndsWith(".rar", StringComparison.OrdinalIgnoreCase)
+                                ? "ExampleRar5Solid.rar"
+                                : "Example7z.7z"))),
                 });
             var content = path.EndsWith("/files.json", StringComparison.Ordinal)
                 ? $$"""{"files":[{"file_id":1,"name":"Glass","file_name":"{{fileName}}","is_primary":true}]}"""
@@ -302,12 +309,12 @@ internal static class ModsPageTestAssertions
         }
     }
 
-    private static void AssertNexusRarInstalls(Logger logger)
+    private static void AssertNexusArchiveInstalls(Logger logger, string fileName)
     {
         var oldContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
-        var root = Path.Combine(Path.GetTempPath(), $"pal-ui-nexus-rar-{Guid.NewGuid():N}");
-        using var http = new HttpClient(new NexusInstallHandler("glass.rar"));
+        var root = Path.Combine(Path.GetTempPath(), $"pal-ui-nexus-archive-{Guid.NewGuid():N}");
+        using var http = new HttpClient(new NexusInstallHandler(fileName));
         var config = new LauncherConfig { ServerRoot = root, NexusApiKey = "test-key" };
         var service = new ModService(root, logger);
         var owner = new Window { ShowInTaskbar = false };

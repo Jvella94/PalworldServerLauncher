@@ -1021,8 +1021,8 @@ Full details in:
   <data name="Mods_NexusInstallTip" xml:space="preserve"><value>Download and install a Nexus Mods Palworld mod by ID or URL. Choose a file when the release has multiple variants.</value></data>
   <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / Archives</value></data>
   <data name="Mods_InstallArchive" xml:space="preserve"><value>Install archive</value></data>
-  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Install a mod from a local ZIP or RAR archive.</value></data>
-  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP or RAR mod archives (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Install a mod from a local ZIP, RAR, or 7z archive.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP, RAR, or 7z mod archives (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z</value></data>
   <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Mod archive install failed</value></data>
   <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Mod archive installed</value></data>
   <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>The selected archive could not be recognized as a Palworld mod.</value></data>

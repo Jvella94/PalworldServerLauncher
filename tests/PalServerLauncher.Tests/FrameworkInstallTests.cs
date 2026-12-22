@@ -346,6 +346,93 @@ public class FrameworkInstallTests
     }
 
     [Fact]
+    public void Installs_loose_pak_files_from_a_local_seven_zip()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-local-7z-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var archive = Path.Combine(AppContext.BaseDirectory, "TestData", "Example7z.7z");
+
+            var entry = service.InstallLocalModZip(archive);
+
+            Assert.NotNull(entry);
+            Assert.Equal("7Z", entry.Source);
+            Assert.Equal("Example", entry.FolderName);
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")));
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Installs_loose_pak_files_from_a_nexus_seven_zip()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-7z-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var archive = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "Example7z.7z"));
+
+            var entry = service.InstallNexusArchive(archive, "Example.7z", 4242);
+
+            Assert.NotNull(entry);
+            Assert.Equal("Nexus", entry.Source);
+            Assert.Equal("Example", entry.FolderName);
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")));
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Rejects_seven_zip_entries_that_escape_the_staging_directory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-7z-traversal-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var archive = Path.Combine(AppContext.BaseDirectory, "TestData", "Traversal7z.7z");
+
+            var error = Assert.Throws<InvalidDataException>(() => service.InstallLocalModZip(archive));
+
+            Assert.Contains("unsafe path", error.Message);
+            Assert.False(Directory.Exists(service.LoosePaksDir));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Rejects_an_encrypted_seven_zip_without_installing_files()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-7z-encrypted-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var archive = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "Encrypted7z.7z"));
+
+            var error = Assert.Throws<InvalidDataException>(() => service.InstallNexusArchive(archive, "mod.7z", 4242));
+
+            Assert.Contains("encrypted", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.False(Directory.Exists(service.LoosePaksDir));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Reports_a_corrupt_seven_zip_as_an_invalid_archive()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-invalid-7z-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+
+            Assert.Throws<InvalidDataException>(() => service.InstallNexusArchive([0x37, 0x7A, 0xBC], "broken.7z", 4242));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Rejects_rar_entries_that_escape_the_staging_directory()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-rar-traversal-{Guid.NewGuid():N}");

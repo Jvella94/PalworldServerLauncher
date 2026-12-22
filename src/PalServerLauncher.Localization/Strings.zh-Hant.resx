@@ -1014,8 +1014,8 @@
   <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>無法刪除模組檔案。模組仍保留在清單中：{0}</value></data>
   <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / 壓縮檔</value></data>
   <data name="Mods_InstallArchive" xml:space="preserve"><value>安裝壓縮檔</value></data>
-  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>從本機 ZIP 或 RAR 壓縮檔安裝模組。</value></data>
-  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP 或 RAR 模組壓縮檔 (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>從本機 ZIP、RAR 或 7z 壓縮檔安裝模組。</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP、RAR 或 7z 模組壓縮檔 (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z</value></data>
   <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>模組壓縮檔安裝失敗</value></data>
   <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>模組壓縮檔已安裝</value></data>
   <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>所選壓縮檔無法辨識為 Palworld 模組。</value></data>

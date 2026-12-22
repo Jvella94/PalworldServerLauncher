@@ -143,8 +143,8 @@ without a recorded Nexus mod ID need a URL entered manually.
 
 ## Local archive mods
 
-Use **Install archive** in the **Other Mod Sources > Nexus / Archives** tab to select a local ZIP or RAR mod
-archive. Nexus downloads and remote mod updates also support ZIP and RAR. Imports support:
+Use **Install archive** in the **Other Mod Sources > Nexus / Archives** tab to select a local ZIP, RAR, or 7z mod
+archive. Nexus downloads and remote mod updates also support ZIP, RAR, and 7z. Imports support:
 
 - server mods containing `Info.json`, which are copied into `Mods\Workshop`
 - loose `.pak`, `.utoc`, or `.ucas` sets, which are copied into `Pal\Content\Paks\~mods`
@@ -158,14 +158,15 @@ archive. Nexus downloads and remote mod updates also support ZIP and RAR. Import
 - complete PalSchema packages already laid out under `Mods/PalSchema/mods/<package>`, which are copied intact,
   including `raw` content and translations; archives with multiple package folders are managed as one bundled mod
 
-Password-protected and multi-part RAR archives are not supported. Bundled mods still require manual updates.
+Encrypted or multi-part 7z archives and password-protected or multi-part RAR archives are not supported. Bundled
+mods still require manual updates.
 
 For example, `BaseCampItemStacker/blueprints/BaseCampItemStacker.jsonc` is detected as the PalSchema package
 `BaseCampItemStacker`. A standalone `SoloArenaRewardModifier/raw/solo_arena_reward_modifier.jsonc` is installed as
 `SoloArenaRewardModifier/blueprints/solo_arena_reward_modifier.jsonc`. A full
 `Mods/PalSchema/mods/<package>` tree keeps its original package layout. Locally installed regular mods are marked
-with source `ZIP` or `RAR`; PalSchema packages are marked with source `PalSchema`. Their UTC install time is stored
-in the mod profile and displayed in the Mods list.
+with source `ZIP`, `RAR`, or `7Z`; PalSchema packages are marked with source `PalSchema`. Their UTC install time is
+stored in the mod profile and displayed in the Mods list.
 
 ## Loose `.pak`, `.utoc`, and `.ucas` mods
 

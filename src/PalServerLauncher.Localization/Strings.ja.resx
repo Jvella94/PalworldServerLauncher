@@ -1013,8 +1013,8 @@ REST API を有効にしますか？ランチャーはこれを使用してサ�
   <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>Mod ファイルを削除できませんでした。Mod はリストに残っています: {0}</value></data>
   <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / アーカイブ</value></data>
   <data name="Mods_InstallArchive" xml:space="preserve"><value>アーカイブをインストール</value></data>
-  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>ローカルの ZIP または RAR アーカイブから Mod をインストールします。</value></data>
-  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP または RAR Mod アーカイブ (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>ローカルの ZIP、RAR、または 7z アーカイブから Mod をインストールします。</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP、RAR、または 7z Mod アーカイブ (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z</value></data>
   <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Mod アーカイブのインストールに失敗しました</value></data>
   <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Mod アーカイブをインストールしました</value></data>
   <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>選択したアーカイブを Palworld Mod として認識できませんでした。</value></data>

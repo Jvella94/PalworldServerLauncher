@@ -1059,8 +1059,8 @@ Detalhes completos em:
   <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>Não foi possível remover os arquivos do mod. O mod permanece na lista: {0}</value></data>
   <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / Arquivos</value></data>
   <data name="Mods_InstallArchive" xml:space="preserve"><value>Instalar arquivo</value></data>
-  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Instalar um mod de um arquivo ZIP ou RAR local.</value></data>
-  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>Arquivos de mods ZIP ou RAR (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Instalar um mod de um arquivo ZIP, RAR ou 7z local.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>Arquivos de mods ZIP, RAR ou 7z (*.zip;*.rar;*.7z)|*.zip;*.rar;*.7z</value></data>
   <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Falha ao instalar o arquivo do mod</value></data>
   <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Arquivo do mod instalado</value></data>
   <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>O arquivo selecionado não foi reconhecido como um mod de Palworld.</value></data>
