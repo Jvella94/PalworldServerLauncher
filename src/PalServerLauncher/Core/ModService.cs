@@ -544,6 +544,16 @@ public sealed class ModService
         && file.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             .Any(segment => segment.Equals("raw", StringComparison.OrdinalIgnoreCase));
 
+    private static bool IsPalSchemaItemsContent(string file) =>
+        IsPalSchemaJsonFile(file)
+        && file.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Any(segment => segment.Equals("items", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsPalSchemaTranslationsContent(string file) =>
+        IsPalSchemaJsonFile(file)
+        && file.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            .Any(segment => segment.Equals("translations", StringComparison.OrdinalIgnoreCase));
+
     private static bool IsPalSchemaJsonFile(string file) =>
         (Path.GetExtension(file).Equals(".json", StringComparison.OrdinalIgnoreCase)
             || Path.GetExtension(file).Equals(".jsonc", StringComparison.OrdinalIgnoreCase));
@@ -830,7 +840,8 @@ public sealed class ModService
     /// <summary>
     /// Detect a PalSchema content package and install it in the active UE4SS PalSchema mods folder.
     /// PalSchema packages contain one or more <c>.json</c> or <c>.jsonc</c> files below a
-    /// <c>blueprints</c> directory. The top-level package directory is preserved.
+    /// <c>blueprints</c>, <c>raw</c>, <c>items</c>, or <c>translations</c> directory.
+    /// The top-level package directory is preserved where present.
     /// </summary>
     private ModEntry? TryInstallPalSchemaModDirectory(string staging, string externalId, long installedTimestamp)
     {
@@ -841,10 +852,19 @@ public sealed class ModService
         var blueprints = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
             .Where(IsPalSchemaBlueprint).ToList();
         var hasBlueprints = blueprints.Count > 0;
+        var raw = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
+            .Where(IsPalSchemaRawContent).ToList();
+        var items = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
+            .Where(IsPalSchemaItemsContent).ToList();
+        var translations = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
+            .Where(IsPalSchemaTranslationsContent).ToList();
         var contentFiles = hasBlueprints
             ? blueprints
-            : Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
-                .Where(IsPalSchemaRawContent).ToList();
+            : raw.Count > 0
+                ? raw
+                : items.Count > 0
+                    ? items
+                    : translations;
         if (contentFiles.Count == 0)
             return null;
 
@@ -857,9 +877,12 @@ public sealed class ModService
                 ? segments.Length > 1 && !segments[0].Equals("blueprints", StringComparison.OrdinalIgnoreCase)
                     ? segments[0]
                     : null
-                : segments.Length > 1 && !segments[0].Equals("raw", StringComparison.OrdinalIgnoreCase)
-                    ? segments[0]
-                    : null;
+                : segments.Length > 1
+                    && !segments[0].Equals("raw", StringComparison.OrdinalIgnoreCase)
+                    && !segments[0].Equals("items", StringComparison.OrdinalIgnoreCase)
+                    && !segments[0].Equals("translations", StringComparison.OrdinalIgnoreCase)
+                        ? segments[0]
+                        : null;
             if (packageRoot is not null)
             {
                 var candidate = Path.Combine(staging, packageRoot);
@@ -876,7 +899,7 @@ public sealed class ModService
             : "PalSchemaMod";
         var target = Path.Combine(PalSchemaRuntimeModsDir, packageName);
         Directory.CreateDirectory(target);
-        if (hasBlueprints)
+        if (hasBlueprints || !contentFiles.All(IsPalSchemaRawContent))
         {
             CopyDirectory(topLevel ?? staging, target);
         }
@@ -1348,7 +1371,49 @@ public sealed class ModService
         }
     }
 
-    public ModEntry? InstallNexusArchive(byte[] archive, string fileName, long modId)
+    public void ValidateAdditionalNexusArchive(
+        byte[] archive, string fileName, long modId, long fileId, IReadOnlyList<ModEntry> trackedMods)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-preview-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var preview = new ModService(root, _logger);
+            if (Ue4ssDeployed)
+                Directory.CreateDirectory(preview.Ue4ssModsDir);
+            if (Directory.Exists(Path.Combine(Ue4ssModsDir, "PalSchema")))
+                Directory.CreateDirectory(Path.Combine(preview.Ue4ssModsDir, "PalSchema"));
+            if (Directory.Exists(Path.Combine(CustomUe4ssModsDir, "PalSchema")))
+                Directory.CreateDirectory(Path.Combine(preview.CustomUe4ssModsDir, "PalSchema"));
+
+            var entry = preview.InstallNexusArchive(archive, fileName, modId, fileId);
+            if (entry is null)
+                return;
+            if (trackedMods.Any(mod =>
+                (!string.IsNullOrWhiteSpace(entry.FolderName)
+                    && entry.FolderName.Equals(mod.FolderName, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(entry.PackageName)
+                    && entry.PackageName.Equals(mod.PackageName, StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidDataException("This file targets a mod already in the library. Update that mod instead.");
+
+            var previewServer = LauncherConfig.ServerDir(root);
+            if (!Directory.Exists(previewServer))
+                return;
+            var server = LauncherConfig.ServerDir(_serverRoot);
+            foreach (var file in Directory.EnumerateFiles(previewServer, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(server, Path.GetRelativePath(previewServer, file));
+                if (File.Exists(target) || Directory.Exists(target))
+                    throw new InvalidDataException($"This file would overwrite an existing mod file: {target}");
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    public ModEntry? InstallNexusArchive(byte[] archive, string fileName, long modId, long fileId = 0)
     {
         var staging = Path.Combine(_serverRoot, "nexus-mod-install");
         if (Directory.Exists(staging))
@@ -1489,7 +1554,7 @@ public sealed class ModService
                 }
                 return null;
             }
-            var folderName = $"nexus-{modId}";
+            var folderName = fileId > 0 ? $"nexus-{modId}-{fileId}" : $"nexus-{modId}";
             var destination = Path.Combine(WorkshopDir, folderName);
             Directory.CreateDirectory(destination);
             if (File.Exists(zipPath))

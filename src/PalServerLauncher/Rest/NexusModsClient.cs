@@ -7,6 +7,7 @@ namespace PalServerLauncher.Rest;
 
 public sealed record NexusModDetails(long ModId, string Name, string Summary, string PictureUrl);
 public sealed record NexusModFile(long FileId, string Name, string Version, bool IsPrimary, long UploadedTimestamp, IReadOnlyList<string> CategoryNames, string FileName = "");
+public sealed record NexusModDownload(NexusModFile File, string FileName, byte[] Archive);
 
 public sealed class NexusModsClient : IDisposable
 {
@@ -73,12 +74,22 @@ public sealed class NexusModsClient : IDisposable
     public static bool IsUpdateAvailable(long installedFileId, long latestFileId) =>
         installedFileId > 0 && latestFileId > 0 && installedFileId != latestFileId;
 
-    public static IReadOnlyList<NexusModFile> SelectReleaseFiles(IReadOnlyList<NexusModFile> files)
-    {
-        var active = files.Where(file => !file.CategoryNames.Any(category =>
+    public static IReadOnlyList<NexusModFile> SelectActiveFiles(IReadOnlyList<NexusModFile> files) =>
+        files.Where(file => !file.CategoryNames.Any(category =>
             category.Equals("OLD_VERSION", StringComparison.OrdinalIgnoreCase)
             || category.Equals("ARCHIVED", StringComparison.OrdinalIgnoreCase)
             || category.Equals("DELETED", StringComparison.OrdinalIgnoreCase))).ToArray();
+
+    public static IReadOnlyList<NexusModFile> SelectUntrackedFiles(
+        IReadOnlyList<NexusModFile> files, IEnumerable<long> installedFileIds)
+    {
+        var installed = installedFileIds.ToHashSet();
+        return SelectActiveFiles(files).Where(file => !installed.Contains(file.FileId)).ToArray();
+    }
+
+    public static IReadOnlyList<NexusModFile> SelectReleaseFiles(IReadOnlyList<NexusModFile> files)
+    {
+        var active = SelectActiveFiles(files);
         var primary = active.FirstOrDefault(file => file.IsPrimary) ?? SelectInstallFile(active);
         if (primary is null)
             return Array.Empty<NexusModFile>();
@@ -92,6 +103,10 @@ public sealed class NexusModsClient : IDisposable
     public static bool IsReleaseUpdateAvailable(long installedFileId, string installedVersion, IReadOnlyList<NexusModFile> files)
     {
         if (installedFileId <= 0)
+            return false;
+        var activeMainFiles = SelectActiveFiles(files).Where(file =>
+            file.CategoryNames.Any(category => category.Equals("MAIN", StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (activeMainFiles.Length > 1 && activeMainFiles.Any(file => file.FileId == installedFileId))
             return false;
         var release = SelectReleaseFiles(files);
         if (release.Count == 0 || release.Any(file => file.FileId == installedFileId))
@@ -252,6 +267,24 @@ public sealed class NexusModsClient : IDisposable
             LastError = $"Nexus file download failed: {ex.Message}";
             return null;
         }
+    }
+
+    public async Task<IReadOnlyList<NexusModDownload>> DownloadFilesAsync(
+        long modId, IReadOnlyList<NexusModFile> files, CancellationToken ct = default)
+    {
+        var downloads = new List<NexusModDownload>();
+        foreach (var file in files)
+        {
+            var link = await DownloadFileAsync(modId, file.FileId, ct).ConfigureAwait(false);
+            if (link is null)
+                throw new IOException($"{file.Name}: {LastError}");
+            var archive = await DownloadUrlAsync(link, ct).ConfigureAwait(false);
+            if (archive is null)
+                throw new IOException($"{file.Name}: {LastError}");
+            var fileName = string.IsNullOrWhiteSpace(file.FileName) ? file.Name : file.FileName;
+            downloads.Add(new NexusModDownload(file, fileName, archive));
+        }
+        return downloads;
     }
 
     public void Dispose()

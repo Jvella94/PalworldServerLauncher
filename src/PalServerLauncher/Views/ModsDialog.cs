@@ -75,6 +75,7 @@ public sealed class ModsDialog : UserControl
     private readonly List<ModRow> _rows = new();
     private readonly ModConfigService _modConfigService;
     private bool _remoteUpdateInProgress;
+    private bool _nexusInstallInProgress;
     internal Func<string, NexusModsClient> NexusClientFactory { get; set; } = key => new NexusModsClient(key);
     internal Action? SaveRemoteUpdate { get; set; }
     internal Action? SaveSettings { get; set; }
@@ -1158,6 +1159,8 @@ public sealed class ModsDialog : UserControl
 
     private async Task OnInstallNexusMod()
     {
+        if (_nexusInstallInProgress)
+            return;
         if (!NexusModsClient.TryParseModId(_nexusModId.Text, out var modId))
         {
             ChoiceDialog.Show(_owner, "Invalid Nexus mod id",
@@ -1170,72 +1173,74 @@ public sealed class ModsDialog : UserControl
                 "Enter a Nexus Mods API key before installing mod files.", Strings.Common_OK);
             return;
         }
-        if (_rows.Any(row => RemoteModSource.TryParse(RemoteModSource.GetUrl(row.Entry), out var source)
+        var tracked = _rows.Where(row => RemoteModSource.TryParse(RemoteModSource.GetUrl(row.Entry), out var source)
             && source.Kind == RemoteModSourceKind.Nexus
-            && NexusModsClient.TryParseModId(source.Url.AbsoluteUri, out var existingId) && existingId == modId))
-        {
-            ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle, Strings.Mods_RemoteAlreadyTracked, Strings.Common_OK);
-            return;
-        }
+            && NexusModsClient.TryParseModId(source.Url.AbsoluteUri, out var existingId) && existingId == modId)
+            .Select(row => row.Entry).ToArray();
 
+        _nexusInstallInProgress = true;
+        var installedNames = new List<string>();
         try
         {
             using var client = NexusClientFactory(_nexusApiKey);
             var details = await client.GetModAsync(modId);
-            var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
+            var activeFiles = NexusModsClient.SelectActiveFiles(await client.GetFilesAsync(modId));
+            var files = NexusModsClient.SelectUntrackedFiles(activeFiles, tracked.Select(entry => entry.NexusFileId));
             if (files.Count == 0)
             {
+                if (activeFiles.Count > 0)
+                {
+                    _operationStatus.Text = Strings.Mods_NexusAllFilesTracked;
+                    ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle, Strings.Mods_NexusAllFilesTracked, Strings.Common_OK);
+                    return;
+                }
                 _operationStatus.Text = $"Nexus mod {modId}: no downloadable files returned.";
                 ChoiceDialog.Show(_owner, "No Nexus file found",
-                    $"Nexus returned no downloadable files for mod {modId}.", Strings.Common_OK);
+                    $"Nexus returned no downloadable files for mod {modId}.\n\n{client.LastError}", Strings.Common_OK);
                 return;
             }
-            var file = SelectNexusFile(files);
-            if (file is null)
+            var selectedFiles = SelectNexusFiles(files);
+            if (selectedFiles is null)
                 return;
-            var link = await client.DownloadFileAsync(modId, file.FileId);
-            if (link is null)
+            var downloads = await client.DownloadFilesAsync(modId, selectedFiles);
+            foreach (var (file, fileName, archive) in downloads)
             {
-                _operationStatus.Text = $"Nexus download-link failure: {client.LastError}";
-                ChoiceDialog.Show(_owner, "Download link unavailable",
-                    $"Nexus did not return a download link.\n\n{client.LastError}",
-                    Strings.Common_OK);
-                return;
-            }
-            var archive = await client.DownloadUrlAsync(link);
-            if (archive is null)
-            {
-                _operationStatus.Text = $"Nexus download failure: {client.LastError}";
-                ChoiceDialog.Show(_owner, "Nexus download failed",
-                    $"Could not download {file.Name}.\n\n{client.LastError}", Strings.Common_OK);
-                return;
-            }
-            var fileName = string.IsNullOrWhiteSpace(file.FileName) ? file.Name : file.FileName;
-            var entry = _modService.InstallNexusArchive(archive, fileName, modId);
-            if (entry is null)
-            {
-                var extension = Path.GetExtension(fileName);
-                ChoiceDialog.Show(_owner, "Unsupported Nexus file",
-                    string.Format(Strings.Mods_NexusUnsupportedFile,
+                if (tracked.Length > 0 || installedNames.Count > 0)
+                    _modService.ValidateAdditionalNexusArchive(archive, fileName, modId, file.FileId,
+                        _rows.Select(row => row.Entry).ToArray());
+                var entry = _modService.InstallNexusArchive(archive, fileName, modId, file.FileId);
+                if (entry is null)
+                {
+                    var extension = Path.GetExtension(fileName);
+                    throw new InvalidDataException(string.Format(Strings.Mods_NexusUnsupportedFile,
                         string.IsNullOrWhiteSpace(fileName) ? Strings.ServerCmd_UnknownName : Path.GetFileName(fileName),
-                        string.IsNullOrWhiteSpace(extension) ? Strings.ServerCmd_UnknownName : extension),
-                    Strings.Common_OK);
-                return;
+                        string.IsNullOrWhiteSpace(extension) ? Strings.ServerCmd_UnknownName : extension));
+                }
+                entry.NexusFileId = file.FileId;
+                entry.NexusVersion = file.Version;
+                entry.NexusUploadTimestamp = file.UploadedTimestamp;
+                entry.ModName = details?.Name.Length > 0
+                    ? (files.Count > 1 || tracked.Length > 0 ? $"{details.Name} - {file.Name}" : details.Name)
+                    : entry.ModName;
+                entry.SyncToLocalClient = false;
+                _rows.Add(BuildRow(entry));
+                installedNames.Add(entry.ModName);
+                RebuildModList();
             }
-            entry.NexusFileId = file.FileId;
-            entry.NexusVersion = file.Version;
-            entry.NexusUploadTimestamp = file.UploadedTimestamp;
-            entry.ModName = details?.Name.Length > 0 ? details.Name : entry.ModName;
-            entry.SyncToLocalClient = false;
-            _rows.Add(BuildRow(entry));
-            RebuildModList();
             ChoiceDialog.Show(_owner, "Nexus mod installed",
-                $"{entry.ModName} was installed. Enable it and save to apply it.",
+                string.Format(Strings.Mods_NexusBatchInstalled, string.Join("\n", installedNames)),
                 Strings.Common_OK);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or JsonException or TaskCanceledException)
         {
-            ChoiceDialog.Show(_owner, "Nexus install failed", ex.Message, Strings.Common_OK);
+            var message = installedNames.Count == 0 ? ex.Message
+                : string.Format(Strings.Mods_NexusPartialInstall, string.Join("\n", installedNames), ex.Message);
+            _operationStatus.Text = message;
+            ChoiceDialog.Show(_owner, "Nexus install failed", message, Strings.Common_OK);
+        }
+        finally
+        {
+            _nexusInstallInProgress = false;
         }
     }
 
@@ -1243,11 +1248,21 @@ public sealed class ModsDialog : UserControl
     {
         if (files.Count == 1)
             return files[0];
-        var labels = files.Select(file =>
-            $"{file.Name}  |  {file.Version}  |  {(string.IsNullOrWhiteSpace(file.FileName) ? file.FileId.ToString() : file.FileName)}").ToArray();
+        var labels = files.Select(NexusFileLabel).ToArray();
         var selected = RemoteFileDialog.Show(_owner, labels);
         return selected is null ? null : files[selected.Value];
     }
+
+    private IReadOnlyList<NexusModFile>? SelectNexusFiles(IReadOnlyList<NexusModFile> files)
+    {
+        if (files.Count == 1)
+            return [files[0]];
+        var selected = RemoteFileDialog.ShowMultiple(_owner, files.Select(NexusFileLabel).ToArray());
+        return selected?.Select(index => files[index]).ToArray();
+    }
+
+    private static string NexusFileLabel(NexusModFile file) =>
+        $"{file.Name}  |  {file.Version}  |  {(string.IsNullOrWhiteSpace(file.FileName) ? file.FileId.ToString() : file.FileName)}";
 
     private void OnInstallPalSchemaZip()
     {
@@ -1318,7 +1333,7 @@ public sealed class ModsDialog : UserControl
         try
         {
             using var client = NexusClientFactory(_nexusApiKey);
-            var files = NexusModsClient.SelectReleaseFiles(await client.GetFilesAsync(modId));
+            var files = NexusModsClient.SelectActiveFiles(await client.GetFilesAsync(modId));
             if (files.Count == 0)
             {
                 ChoiceDialog.Show(_owner, "No PalSchema file found",

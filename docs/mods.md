@@ -114,8 +114,10 @@ your key, then save the Mods page to keep it. **Validate API Key** checks the cu
 Configure a key before installing Nexus mods or downloading frameworks. Nexus downloads retain their Nexus source and
 mod ID regardless of whether they contain loose Paks, UE4SS scripts, or PalSchema content.
 
-When a Nexus release has multiple files with the same version, choose the desired file in the selection
-window. Cancelling leaves the installed mod unchanged. Nexus may require a qualifying account for direct
+Choose one or more active Nexus files in the selection window. Each file is tracked separately; already
+installed files are excluded. Files that would overlap an existing mod are rejected; use the existing mod's
+Update button instead. Cancelling leaves installed mods unchanged. If installation fails after some files
+have been installed, the launcher identifies those files. Nexus may require a qualifying account for direct
 API downloads; download errors are shown in the launcher.
 
 ## Linking an existing mod to a remote source

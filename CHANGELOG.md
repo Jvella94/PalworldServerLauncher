@@ -206,7 +206,7 @@ Notable, user-facing changes to the Palworld Server Launcher. Headline features 
 - **Dark window title bars.** Every window's title bar now matches the app's dark theme instead of staying system-light.
 - **A timed shutdown you can watch and skip.** When you shut down on a timer, the Stop button now shows the seconds ticking down and turns amber. Click it to shut down right away instead of waiting out the countdown.
 - **Live server commands.** A Server Commands panel lets you announce a message, kick, ban, or unban a player, and save the world, all while the server is running, right from the launcher.
-- **Force Shutdown.** A button that immediately stops a server that's wedged or stuck shutting down. It stays hidden until a start, stop, or restart has been dragging for a while, so it's there when you need it and out of the way the rest of the time.
+- **Force Shutdown.** An always-visible button that immediately stops a server that's wedged or stuck shutting down.
 - **Discord control commands.** Your control bot can now announce, kick, ban, and unban from Discord, with a checklist of exactly which commands it's allowed to run. The ones that stop the server or remove players stay off until you turn them on.
 - **Port Check.** See whether your server's ports are actually reachable from the internet.
 - **CPU usage** now sits alongside the other live stats (FPS, players, memory, and so on).

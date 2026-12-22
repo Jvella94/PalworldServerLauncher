@@ -16,6 +16,28 @@ namespace PalServerLauncher.Tests;
 public class MainWindowLayoutTests
 {
     [Fact]
+    public void Nexus_file_picker_allows_multiple_independent_selections()
+    {
+        RunOnSta(() =>
+        {
+            var dialog = new RemoteFileDialog(["Fishing Instant Catch", "Fishing Instant Respawn"], multiple: true);
+            try
+            {
+                var checks = Descendants(dialog).OfType<CheckBox>().ToArray();
+                Assert.Equal(2, checks.Length);
+                Assert.Equal(new[] { 0 }, dialog.GetSelectedIndices());
+                checks[1].IsChecked = true;
+                Assert.Equal(new[] { 0, 1 }, dialog.GetSelectedIndices());
+                checks[0].IsChecked = false;
+                Assert.Equal(new[] { 1 }, dialog.GetSelectedIndices());
+                checks[1].IsChecked = false;
+                Assert.Empty(dialog.GetSelectedIndices());
+            }
+            finally { dialog.Close(); }
+        });
+    }
+
+    [Fact]
     public void Main_window_pages_and_dashboard_adapt_without_repeating_status()
     {
         RunOnSta(() =>
@@ -196,8 +218,9 @@ public class MainWindowLayoutTests
                 Check(window.FindName("MoreActionsButton") is null,
                     "Overview still contains the More Actions button.");
                 Check(window.FindName("ForceShutdownButton") is Button forceShutdown
+                    && forceShutdown.Visibility == Visibility.Visible
                     && Equals(forceShutdown.Background, Theme.Danger),
-                    "Force shutdown is not visibly distinguished as a dangerous action.");
+                    "Force shutdown is not always visible and distinguished as a dangerous action.");
 
                 var mainContent = (FrameworkElement)window.FindName("MainContent")!;
                 mainContent.Measure(new Size(900, 600));

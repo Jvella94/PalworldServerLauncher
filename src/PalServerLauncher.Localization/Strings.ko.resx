@@ -2936,4 +2936,22 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
     <value>클라이언트 동기화에 실패했거나 클라이언트 폴더가 설정되지 않았습니다. 자세한 내용은 실행기 로그를 확인하세요.</value>
   </data>
+  <data name="Mods_NexusAllFilesTracked" xml:space="preserve">
+    <value>All available files for this Nexus mod are already tracked. Use their Update buttons to update them.</value>
+  </data>
+  <data name="Mods_NexusSelectMultiplePrompt" xml:space="preserve">
+    <value>Select one or more files to download and install.</value>
+  </data>
+  <data name="Mods_NexusBatchInstalled" xml:space="preserve">
+    <value>Installed the following files. Enable them and save to apply them:
+
+{0}</value>
+  </data>
+  <data name="Mods_NexusPartialInstall" xml:space="preserve">
+    <value>Some files were installed before an error occurred. Enable them and save to apply them:
+
+{0}
+
+Error: {1}</value>
+  </data>
 </root>

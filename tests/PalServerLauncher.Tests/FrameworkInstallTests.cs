@@ -7,6 +7,62 @@ namespace PalServerLauncher.Tests;
 
 public class FrameworkInstallTests
 {
+    [Fact]
+    public void Additional_nexus_files_are_separate_and_existing_files_are_not_overwritten()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-files-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var first = service.InstallNexusArchive([1], "Catch.pak", 2574, 10)!;
+            first.NexusFileId = 10;
+
+            service.ValidateAdditionalNexusArchive([2], "Respawn.pak", 2574, 11, [first]);
+            var second = service.InstallNexusArchive([2], "Respawn.pak", 2574, 11)!;
+            Assert.NotEqual(first.FolderName, second.FolderName);
+            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(service.LoosePaksDir, "Catch.pak")));
+            Assert.Equal(new byte[] { 2 }, File.ReadAllBytes(Path.Combine(service.LoosePaksDir, "Respawn.pak")));
+
+            Assert.Throws<InvalidDataException>(() =>
+                service.ValidateAdditionalNexusArchive([3], "Catch.pak", 2574, 12, [first, second]));
+            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(service.LoosePaksDir, "Catch.pak")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void Nexus_workshop_archives_from_same_mod_use_separate_folders()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-workshop-{Guid.NewGuid():N}");
+        try
+        {
+            static byte[] Archive(string package)
+            {
+                using var buffer = new MemoryStream();
+                using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+                    CreateEntry(zip, "Info.json", $$"""{"PackageName":"{{package}}"}""");
+                return buffer.ToArray();
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var first = service.InstallNexusArchive(Archive("Catch"), "catch.zip", 2574, 10)!;
+            var secondArchive = Archive("Respawn");
+            service.ValidateAdditionalNexusArchive(secondArchive, "respawn.zip", 2574, 11, [first]);
+            var second = service.InstallNexusArchive(secondArchive, "respawn.zip", 2574, 11)!;
+
+            Assert.NotEqual(first.FolderName, second.FolderName);
+            Assert.Equal("Catch", service.ScanInstalledMods().Single(mod => mod.FolderId == first.FolderName).PackageName);
+            Assert.Equal("Respawn", service.ScanInstalledMods().Single(mod => mod.FolderId == second.FolderName).PackageName);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -60,6 +116,33 @@ public class FrameworkInstallTests
             Assert.NotNull(service.InstallLocalModZip(zip));
             Assert.True(File.Exists(Path.Combine(service.Ue4ssModsDir, "PalSchema", "mods",
                 "Example", "blueprints", "Rules.json")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Installs_palschema_items_folder_archive()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-items-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-items-{Guid.NewGuid():N}.zip");
+        const string content = """{"AffectionFruit_01":{"Type":"Consumable","MaxStackCount":9999}}""";
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                CreateEntry(archive, "Instant Max Friendship Fruits/items/Instant Max Friendship Fruits.json", content);
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = Assert.IsType<ModEntry>(service.InstallLocalModZip(zip));
+
+            Assert.Equal("Instant Max Friendship Fruits", entry.PackageName);
+            var installedFile = Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods",
+                "Instant Max Friendship Fruits", "items", "Instant Max Friendship Fruits.json");
+            Assert.Equal(content, File.ReadAllText(installedFile));
+            Assert.Contains(installedFile, new ModConfigService(service).Discover(entry));
         }
         finally
         {

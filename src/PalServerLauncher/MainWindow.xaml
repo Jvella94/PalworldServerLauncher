@@ -203,7 +203,7 @@
                     FontSize="{x:Static local:Metrics.FontIcon}" MinWidth="40"
                     ToolTip="{x:Static loc:Strings.Main_RestartTip}"/>
             <Button x:Name="ForceShutdownButton" DockPanel.Dock="Left" Content="{x:Static loc:Strings.Common_ForceShutdown}" Click="OnForceShutdown"
-                    Visibility="{Binding IsForceShutdownVisible, Converter={StaticResource BoolToVis}}"
+                    Visibility="Visible"
                     ToolTip="{x:Static loc:Strings.Main_ForceShutdownTip}">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">

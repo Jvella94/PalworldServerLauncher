@@ -2869,4 +2869,22 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
     <value>クライアントの同期に失敗したか、フォルダーが設定されていません。詳細はランチャーのログを確認してください。</value>
   </data>
+  <data name="Mods_NexusAllFilesTracked" xml:space="preserve">
+    <value>All available files for this Nexus mod are already tracked. Use their Update buttons to update them.</value>
+  </data>
+  <data name="Mods_NexusSelectMultiplePrompt" xml:space="preserve">
+    <value>Select one or more files to download and install.</value>
+  </data>
+  <data name="Mods_NexusBatchInstalled" xml:space="preserve">
+    <value>Installed the following files. Enable them and save to apply them:
+
+{0}</value>
+  </data>
+  <data name="Mods_NexusPartialInstall" xml:space="preserve">
+    <value>Some files were installed before an error occurred. Enable them and save to apply them:
+
+{0}
+
+Error: {1}</value>
+  </data>
 </root>

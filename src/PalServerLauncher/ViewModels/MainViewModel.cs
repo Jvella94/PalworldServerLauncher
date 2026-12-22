@@ -30,8 +30,6 @@ public partial class MainViewModel : ObservableObject
     private bool _restApiConfigured;
     private readonly DispatcherTimer _busyAnimationTimer;
     private int _busyDots;
-    // Reveals the Force Shutdown button only after the server has been stuck in a transitional state for this long.
-    private readonly DispatcherTimer _forceShutdownRevealTimer;
     // Ticks the display-only mirror countdown for a timed shutdown (1s), while the server runs the real countdown.
     private readonly DispatcherTimer _shutdownCountdownTimer;
     private readonly ServerMetricsHistory _metricsHistory;
@@ -67,11 +65,6 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _nextRestart = "-";
     [ObservableProperty] private string _nextBackup = "-";
     [ObservableProperty] private string _updateStatus = "-";
-
-    /// <summary>Drives the Force Shutdown button's visibility. It stays hidden until the server has been stuck
-    /// in a transitional state (Starting / Stopping / Restarting) past the reveal delay, so it only surfaces
-    /// as an escape hatch when a start, stop, or restart is dragging.</summary>
-    [ObservableProperty] private bool _isForceShutdownVisible;
 
     /// <summary>Remaining seconds on a timed shutdown's mirror countdown, or null when none is running. Turns the
     /// primary button into the amber "Shutdown Now" (accelerate) affordance while the server counts down.</summary>
@@ -217,9 +210,6 @@ public partial class MainViewModel : ObservableObject
             _busyDots = (_busyDots + 1) % 4;
             OnPropertyChanged(nameof(PrimaryActionText));
         };
-
-        _forceShutdownRevealTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
-        _forceShutdownRevealTimer.Tick += OnForceShutdownRevealElapsed;
 
         _shutdownCountdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _shutdownCountdownTimer.Tick += OnShutdownCountdownTick;
@@ -378,42 +368,13 @@ public partial class MainViewModel : ObservableObject
     /// for all of it, so IsBusy is the only thing covering that window (it is also what shows "Working...").</summary>
     public bool CanOpenServerSettings => !IsBusy && !IsTransitional(State);
 
-    /// <summary>
-    /// On every server-state change, manage the Force Shutdown reveal. Entering a transitional state
-    /// (Starting / Stopping / Restarting) starts a one-shot countdown, and the button appears only if the
-    /// server is still transitional when it elapses. Leaving those states hides it again at once.
-    /// </summary>
     partial void OnStateChanged(ServerState value)
     {
-        RefreshForceShutdownReveal();
         RefreshBusyAnimation();
     }
 
     private static bool IsTransitional(ServerState state) =>
         state is ServerState.Starting or ServerState.Stopping or ServerState.Restarting;
-
-    private void RefreshForceShutdownReveal()
-    {
-        if (IsTransitional(State))
-        {
-            // Start the countdown once on entering the window and let it run continuously across
-            // Starting <-> Stopping <-> Restarting, so the delay measures total time stuck, not per state.
-            if (!IsForceShutdownVisible && !_forceShutdownRevealTimer.IsEnabled)
-                _forceShutdownRevealTimer.Start();
-        }
-        else
-        {
-            _forceShutdownRevealTimer.Stop();
-            IsForceShutdownVisible = false;
-        }
-    }
-
-    private void OnForceShutdownRevealElapsed(object? sender, EventArgs e)
-    {
-        _forceShutdownRevealTimer.Stop();
-        if (IsTransitional(State))
-            IsForceShutdownVisible = true;
-    }
 
     /// <summary>Start/stop the display-only timed-shutdown mirror countdown when the controller signals it. The
     /// server runs the authoritative countdown; this ticks a local mirror and turns the button amber.</summary>

@@ -119,6 +119,24 @@ public class NexusModIdTests
     }
 
     [Fact]
+    public void Active_files_include_independent_main_files_with_different_versions()
+    {
+        NexusModFile[] files =
+        [
+            new(50, "Fishing Instant Catch", "6", true, 10, ["MAIN"]),
+            new(49, "Fishing Instant Respawn", "5", true, 9, ["MAIN"]),
+            new(48, "Old", "4", false, 8, ["OLD_VERSION"]),
+            new(47, "Archived", "6", false, 7, ["ARCHIVED"]),
+            new(46, "Deleted", "6", false, 6, ["DELETED"]),
+        ];
+
+        Assert.Equal(new long[] { 50, 49 }, NexusModsClient.SelectActiveFiles(files).Select(file => file.FileId));
+        Assert.Equal(49, Assert.Single(NexusModsClient.SelectUntrackedFiles(files, [50])).FileId);
+        Assert.Empty(NexusModsClient.SelectUntrackedFiles(files, [50, 49]));
+        Assert.False(NexusModsClient.IsReleaseUpdateAvailable(49, "5", files));
+    }
+
+    [Fact]
     public void Unknown_version_does_not_group_unrelated_files()
     {
         NexusModFile[] files =
@@ -150,6 +168,58 @@ public class NexusModIdTests
         var file = Assert.Single(files);
         Assert.Equal("Alternative", file.Name);
         Assert.Equal("Example.pak", file.FileName);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Downloads_every_selected_file_before_returning(bool failSecond)
+    {
+        var handler = new BatchDownloadHandler(failSecond);
+        using var http = new HttpClient(handler);
+        using var client = new NexusModsClient("test", http, http);
+        NexusModFile[] files =
+        [
+            new(10, "Fishing Instant Catch", "6", true, 0, ["MAIN"], "catch.zip"),
+            new(11, "Fishing Instant Respawn", "5", true, 0, ["MAIN"], "respawn.zip"),
+        ];
+
+        if (failSecond)
+        {
+            var error = await Assert.ThrowsAsync<IOException>(() => client.DownloadFilesAsync(2574, files));
+            Assert.Contains("Fishing Instant Respawn", error.Message);
+        }
+        else
+        {
+            var downloads = await client.DownloadFilesAsync(2574, files);
+            Assert.Equal(new long[] { 10, 11 }, downloads.Select(download => download.File.FileId));
+            Assert.Equal(new[] { "catch.zip", "respawn.zip" }, downloads.Select(download => download.FileName));
+            Assert.Equal(new byte[] { 10 }, downloads[0].Archive);
+            Assert.Equal(new byte[] { 11 }, downloads[1].Archive);
+        }
+        Assert.Contains("/v1/games/palworld/mods/2574/files/10/download_link.json", handler.Paths);
+        Assert.Contains("/v1/games/palworld/mods/2574/files/11/download_link.json", handler.Paths);
+    }
+
+    private sealed class BatchDownloadHandler(bool failSecond) : HttpMessageHandler
+    {
+        public readonly List<string> Paths = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            Paths.Add(path);
+            if (request.RequestUri.Host == "api.nexusmods.com")
+            {
+                var id = path.Split('/')[^2];
+                if (failSecond && id == "11")
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StringContent($$"""[{"URI":"https://download.example.test/{{id}}"}]""") });
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new ByteArrayContent([byte.Parse(path.TrimStart('/'))]) });
+        }
     }
 
     [Fact]
