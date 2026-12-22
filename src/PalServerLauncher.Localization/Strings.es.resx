@@ -2854,13 +2854,13 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
     <value>Logs</value>
   </data>
   <data name="Mods_LogTip" xml:space="preserve">
-    <value>Search retained launcher logs for this mod.</value>
+    <value>Buscar este mod en los registros conservados del launcher y de UE4SS.</value>
   </data>
   <data name="Mods_LogResults" xml:space="preserve">
     <value>Matching lines for {0} (up to the latest 500). Lines without a mod identifier may be missed.</value>
   </data>
   <data name="Mods_LogNoResults" xml:space="preserve">
-    <value>No matching lines were found in retained launcher logs.</value>
+    <value>No se encontraron coincidencias en los registros conservados del launcher o de UE4SS.</value>
   </data>
   <data name="Mods_LogFailed" xml:space="preserve">
     <value>Could not search the mod logs.</value>
@@ -2873,5 +2873,20 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
   </data>
   <data name="Main_ModsManagementOff" xml:space="preserve">
     <value>{0} (mod management off)</value>
+  </data>
+  <data name="Mods_FrameworkLogsButton" xml:space="preserve">
+    <value>Registros de frameworks</value>
+  </data>
+  <data name="Mods_FrameworkLogsTip" xml:space="preserve">
+    <value>Ver los registros completos de los frameworks UE4SS y PalSchema.</value>
+  </data>
+  <data name="Mods_FrameworkLogsResults" xml:space="preserve">
+    <value>Salida completa de las instalaciones de UE4SS disponibles:</value>
+  </data>
+  <data name="Mods_FrameworkLogsNoResults" xml:space="preserve">
+    <value>No se encontraron registros del framework UE4SS.</value>
+  </data>
+  <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
+    <value>No se pudieron leer los registros del framework.</value>
   </data>
 </root>

@@ -2879,13 +2879,13 @@ So importieren?</value>
     <value>Logs</value>
   </data>
   <data name="Mods_LogTip" xml:space="preserve">
-    <value>Search retained launcher logs for this mod.</value>
+    <value>Durchsuche gespeicherte Launcher- und UE4SS-Protokolle nach diesem Mod.</value>
   </data>
   <data name="Mods_LogResults" xml:space="preserve">
     <value>Matching lines for {0} (up to the latest 500). Lines without a mod identifier may be missed.</value>
   </data>
   <data name="Mods_LogNoResults" xml:space="preserve">
-    <value>No matching lines were found in retained launcher logs.</value>
+    <value>In den gespeicherten Launcher- oder UE4SS-Protokollen wurden keine passenden Zeilen gefunden.</value>
   </data>
   <data name="Mods_LogFailed" xml:space="preserve">
     <value>Could not search the mod logs.</value>
@@ -2898,5 +2898,20 @@ So importieren?</value>
   </data>
   <data name="Main_ModsManagementOff" xml:space="preserve">
     <value>{0} (mod management off)</value>
+  </data>
+  <data name="Mods_FrameworkLogsButton" xml:space="preserve">
+    <value>Frameworkprotokolle</value>
+  </data>
+  <data name="Mods_FrameworkLogsTip" xml:space="preserve">
+    <value>Vollständige UE4SS- und PalSchema-Frameworkprotokolle anzeigen.</value>
+  </data>
+  <data name="Mods_FrameworkLogsResults" xml:space="preserve">
+    <value>Vollständige Ausgabe der verfügbaren UE4SS-Installationen:</value>
+  </data>
+  <data name="Mods_FrameworkLogsNoResults" xml:space="preserve">
+    <value>Keine UE4SS-Frameworkprotokolle gefunden.</value>
+  </data>
+  <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
+    <value>Frameworkprotokolle konnten nicht gelesen werden.</value>
   </data>
 </root>

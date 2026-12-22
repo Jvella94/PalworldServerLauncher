@@ -28,8 +28,9 @@ internal static class ModsPageTestAssertions
                 new ModEntry { WorkshopId = "2", ModName = "Second", LoadOrder = 1 },
             ],
         };
+        var modService = new ModService(config.ServerRoot, logger);
         var cancelled = false;
-        var editor = new ModsDialog(new Window(), config, logger, new ModService(config.ServerRoot, logger),
+        var editor = new ModsDialog(new Window(), config, logger, modService,
             (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
             () => Task.CompletedTask, () => { }, () => cancelled = true);
 
@@ -59,6 +60,8 @@ internal static class ModsPageTestAssertions
         Assert.Same(updateFrameworks.Parent, frameworkButtons.Single(button =>
             Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_OpenUe4ssFolderButton)).Parent);
         Assert.Same(updateFrameworks.Parent, frameworkButtons.Single(button =>
+            Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_FrameworkLogsButton)).Parent);
+        Assert.Same(updateFrameworks.Parent, frameworkButtons.Single(button =>
             Equals(button.Content, "Open PalSchema folder")).Parent);
         Assert.DoesNotContain(Descendants(editor).OfType<Button>(), button =>
             Equals(button.Content, "Enable client sync") || Equals(button.Content, "Disable client sync"));
@@ -84,7 +87,8 @@ internal static class ModsPageTestAssertions
         Assert.True(remoteCheck.TranslatePoint(new Point(), editor).Y
             < librarySearch.TranslatePoint(new Point(), editor).Y);
         AssertRemoteSourceIcons(logger);
-        AssertModLogAction(editor, logger);
+        AssertModLogAction(editor, logger, modService.CustomUe4ssDir);
+        AssertFrameworkLogViewer(editor, modService);
         Assert.False(editor.HasUnsavedChanges);
 
         var enable = Descendants(editor).OfType<CheckBox>()
@@ -200,9 +204,12 @@ internal static class ModsPageTestAssertions
         AssertNexusKeyModalEditsPendingSettings(logger);
     }
 
-    private static void AssertModLogAction(ModsDialog editor, Logger logger)
+    private static void AssertModLogAction(ModsDialog editor, Logger logger, string ue4ssDirectory)
     {
         logger.Server("First: test mod error");
+        Directory.CreateDirectory(ue4ssDirectory);
+        var frameworkLog = Path.Combine(ue4ssDirectory, "UE4SS.log");
+        File.WriteAllText(frameworkLog, "[Lua] [First] runtime mod loaded");
         var oldContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var frame = new DispatcherFrame();
@@ -214,6 +221,7 @@ internal static class ModsPageTestAssertions
             var dialog = Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault();
             if (dialog is not null)
             {
+                Assert.Equal(0d, dialog.Opacity);
                 details = Descendants(dialog).OfType<TextBox>().Single().Text;
                 dialog.Close();
                 frame.Continue = false;
@@ -230,6 +238,85 @@ internal static class ModsPageTestAssertions
             Dispatcher.PushFrame(frame);
             Assert.NotNull(details);
             Assert.Contains("First: test mod error", details);
+            Assert.Contains("UE4SS.log: [Lua] [First] runtime mod loaded", details);
+        }
+        finally
+        {
+            timer.Stop();
+            SynchronizationContext.SetSynchronizationContext(oldContext);
+            File.Delete(frameworkLog);
+            Directory.Delete(ue4ssDirectory);
+        }
+    }
+
+    private static void AssertFrameworkLogViewer(ModsDialog editor, ModService modService)
+    {
+        var workshopUe4ssDirectory = Path.GetDirectoryName(modService.Ue4ssModsDir)!;
+        var customLog = Path.Combine(modService.CustomUe4ssDir, "UE4SS.log");
+        var workshopLog = Path.Combine(workshopUe4ssDirectory, "UE4SS.log");
+        Directory.CreateDirectory(modService.CustomUe4ssDir);
+        Directory.CreateDirectory(workshopUe4ssDirectory);
+        File.WriteAllText(customLog, "[PalSchema] custom framework line");
+        File.WriteAllText(workshopLog, "[PalSchema] Workshop framework line");
+        try
+        {
+            var detail = CaptureFrameworkLogDialog(editor);
+            Assert.Contains(customLog, detail);
+            Assert.Contains("[PalSchema] custom framework line", detail);
+            Assert.Contains(workshopLog, detail);
+            Assert.Contains("[PalSchema] Workshop framework line", detail);
+
+            File.Delete(customLog);
+            File.Delete(workshopLog);
+            detail = CaptureFrameworkLogDialog(editor);
+            Assert.Contains(PalServerLauncher.Localization.Strings.Mods_FrameworkLogsNoResults, detail);
+
+            File.WriteAllText(customLog, "[PalSchema] readable output");
+            Directory.CreateDirectory(workshopLog);
+            detail = CaptureFrameworkLogDialog(editor);
+            Assert.Contains("[PalSchema] readable output", detail);
+            Assert.Contains(workshopLog, detail);
+            Assert.Contains(PalServerLauncher.Localization.Strings.Mods_FrameworkLogsFailed, detail);
+        }
+        finally
+        {
+            Directory.Delete(modService.CustomUe4ssDir, recursive: true);
+            Directory.Delete(workshopUe4ssDirectory, recursive: true);
+        }
+    }
+
+    private static string CaptureFrameworkLogDialog(ModsDialog editor)
+    {
+        var oldContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        var frame = new DispatcherFrame();
+        string? details = null;
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            var dialog = Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault();
+            if (dialog is not null)
+            {
+                details = string.Join(Environment.NewLine,
+                    Descendants(dialog).OfType<TextBlock>().Select(text => text.Text)
+                        .Concat(Descendants(dialog).OfType<TextBox>().Select(text => text.Text)));
+                dialog.Close();
+                frame.Continue = false;
+            }
+            if (DateTime.UtcNow > deadline)
+                frame.Continue = false;
+        };
+        try
+        {
+            timer.Start();
+            Descendants(editor).OfType<Button>()
+                .Single(button => Equals(button.Content,
+                    PalServerLauncher.Localization.Strings.Mods_FrameworkLogsButton))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.PushFrame(frame);
+            Assert.NotNull(details);
+            return details!;
         }
         finally
         {

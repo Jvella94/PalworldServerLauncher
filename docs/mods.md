@@ -429,7 +429,8 @@ dependency-sensitive mods should be placed according to the framework or mod aut
 - Confirm the server has been restarted.
 - Do not mix a Workshop UE4SS with a hand-installed UE4SS.
 - Check the UE4SS or PalSchema folder used by the mod and framework.
-- Read the framework/mod log output in the main launcher window.
+- Open **Framework logs** on the Mods page to view the full UE4SS log, including PalSchema messages recorded there.
+- Use a mod row's **Logs** action to find matching entries in launcher and framework logs.
 
 ### Paks are not detected
 

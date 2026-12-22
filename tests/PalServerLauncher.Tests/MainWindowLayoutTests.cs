@@ -23,6 +23,7 @@ public class MainWindowLayoutTests
             var app = new App();
             app.InitializeComponent();
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            SuppressWindowVisibility(app);
 
             var config = new LauncherConfig
             {
@@ -42,6 +43,7 @@ public class MainWindowLayoutTests
 
             try
             {
+                Assert.Equal(0d, window.Opacity);
                 var failures = new List<string>();
                 var modsMetric = (TextBlock)window.FindName("ConfiguredModsMetric")!;
                 Assert.NotNull(modsMetric);
@@ -451,5 +453,18 @@ public class MainWindowLayoutTests
         thread.Join();
         if (error is not null)
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+    }
+
+    private static void SuppressWindowVisibility(Application app)
+    {
+        foreach (var windowType in typeof(MainWindow).Assembly.GetTypes()
+                     .Where(type => type.IsSubclassOf(typeof(Window)) && !type.IsAbstract)
+                     .Append(typeof(Window)))
+        {
+            var basedOn = app.TryFindResource(windowType) as Style;
+            var style = new Style(windowType, basedOn);
+            style.Setters.Add(new Setter(Window.OpacityProperty, 0d));
+            app.Resources[windowType] = style;
+        }
     }
 }

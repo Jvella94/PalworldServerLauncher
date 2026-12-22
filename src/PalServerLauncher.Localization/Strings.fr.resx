@@ -2854,13 +2854,13 @@ L'importer de cette façon ?</value>
     <value>Logs</value>
   </data>
   <data name="Mods_LogTip" xml:space="preserve">
-    <value>Search retained launcher logs for this mod.</value>
+    <value>Rechercher ce mod dans les journaux conservés du launcher et du framework UE4SS.</value>
   </data>
   <data name="Mods_LogResults" xml:space="preserve">
     <value>Matching lines for {0} (up to the latest 500). Lines without a mod identifier may be missed.</value>
   </data>
   <data name="Mods_LogNoResults" xml:space="preserve">
-    <value>No matching lines were found in retained launcher logs.</value>
+    <value>Aucune ligne correspondante trouvée dans les journaux conservés du launcher ou du framework UE4SS.</value>
   </data>
   <data name="Mods_LogFailed" xml:space="preserve">
     <value>Could not search the mod logs.</value>
@@ -2873,5 +2873,20 @@ L'importer de cette façon ?</value>
   </data>
   <data name="Main_ModsManagementOff" xml:space="preserve">
     <value>{0} (mod management off)</value>
+  </data>
+  <data name="Mods_FrameworkLogsButton" xml:space="preserve">
+    <value>Journaux des frameworks</value>
+  </data>
+  <data name="Mods_FrameworkLogsTip" xml:space="preserve">
+    <value>Afficher les journaux complets des frameworks UE4SS et PalSchema.</value>
+  </data>
+  <data name="Mods_FrameworkLogsResults" xml:space="preserve">
+    <value>Sortie complète des installations UE4SS disponibles :</value>
+  </data>
+  <data name="Mods_FrameworkLogsNoResults" xml:space="preserve">
+    <value>Aucun journal du framework UE4SS trouvé.</value>
+  </data>
+  <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
+    <value>Impossible de lire les journaux du framework.</value>
   </data>
 </root>

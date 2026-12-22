@@ -2778,13 +2778,13 @@
     <value>Logs</value>
   </data>
   <data name="Mods_LogTip" xml:space="preserve">
-    <value>Search retained launcher logs for this mod.</value>
+    <value>在保留的啟動器與 UE4SS 記錄中搜尋此模組。</value>
   </data>
   <data name="Mods_LogResults" xml:space="preserve">
     <value>Matching lines for {0} (up to the latest 500). Lines without a mod identifier may be missed.</value>
   </data>
   <data name="Mods_LogNoResults" xml:space="preserve">
-    <value>No matching lines were found in retained launcher logs.</value>
+    <value>在保留的啟動器或 UE4SS 記錄中找不到相符的行。</value>
   </data>
   <data name="Mods_LogFailed" xml:space="preserve">
     <value>Could not search the mod logs.</value>
@@ -2797,5 +2797,20 @@
   </data>
   <data name="Main_ModsManagementOff" xml:space="preserve">
     <value>{0} (mod management off)</value>
+  </data>
+  <data name="Mods_FrameworkLogsButton" xml:space="preserve">
+    <value>框架記錄</value>
+  </data>
+  <data name="Mods_FrameworkLogsTip" xml:space="preserve">
+    <value>檢視完整的 UE4SS 與 PalSchema 框架記錄。</value>
+  </data>
+  <data name="Mods_FrameworkLogsResults" xml:space="preserve">
+    <value>可用 UE4SS 安裝的完整輸出：</value>
+  </data>
+  <data name="Mods_FrameworkLogsNoResults" xml:space="preserve">
+    <value>找不到 UE4SS 框架記錄。</value>
+  </data>
+  <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
+    <value>無法讀取框架記錄。</value>
   </data>
 </root>

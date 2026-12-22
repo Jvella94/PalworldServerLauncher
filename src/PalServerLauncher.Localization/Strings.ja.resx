@@ -2787,13 +2787,13 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
     <value>Logs</value>
   </data>
   <data name="Mods_LogTip" xml:space="preserve">
-    <value>Search retained launcher logs for this mod.</value>
+    <value>保持されているランチャーと UE4SS のログからこの Mod を検索します。</value>
   </data>
   <data name="Mods_LogResults" xml:space="preserve">
     <value>Matching lines for {0} (up to the latest 500). Lines without a mod identifier may be missed.</value>
   </data>
   <data name="Mods_LogNoResults" xml:space="preserve">
-    <value>No matching lines were found in retained launcher logs.</value>
+    <value>保持されているランチャーまたは UE4SS のログに一致する行はありません。</value>
   </data>
   <data name="Mods_LogFailed" xml:space="preserve">
     <value>Could not search the mod logs.</value>
@@ -2806,5 +2806,20 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   </data>
   <data name="Main_ModsManagementOff" xml:space="preserve">
     <value>{0} (mod management off)</value>
+  </data>
+  <data name="Mods_FrameworkLogsButton" xml:space="preserve">
+    <value>フレームワークログ</value>
+  </data>
+  <data name="Mods_FrameworkLogsTip" xml:space="preserve">
+    <value>UE4SS と PalSchema のフレームワークログ全体を表示します。</value>
+  </data>
+  <data name="Mods_FrameworkLogsResults" xml:space="preserve">
+    <value>利用可能な UE4SS インストールの全出力:</value>
+  </data>
+  <data name="Mods_FrameworkLogsNoResults" xml:space="preserve">
+    <value>UE4SS フレームワークログが見つかりません。</value>
+  </data>
+  <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
+    <value>フレームワークログを読み込めませんでした。</value>
   </data>
 </root>

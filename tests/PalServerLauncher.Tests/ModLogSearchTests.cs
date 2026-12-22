@@ -27,6 +27,88 @@ public class ModLogSearchTests
     }
 
     [Fact]
+    public void Searches_framework_logs_for_nonempty_mod_identifiers()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var frameworkLog = Path.Combine(root, "UE4SS.log");
+            File.WriteAllText(frameworkLog, "[Lua] [ExamplePackage] mod loaded\n[Lua] [AnotherMod] unrelated\n");
+            var mod = new ModEntry { PackageName = "ExamplePackage" };
+
+            var matches = ModLogSearch.Find(root, mod, [frameworkLog]);
+
+            Assert.Single(matches);
+            Assert.Contains("UE4SS.log: [Lua] [ExamplePackage] mod loaded", matches[0]);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Reads_complete_framework_logs_while_they_are_open_for_writing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var logPath = Path.Combine(root, "UE4SS.log");
+            using (var stream = new FileStream(logPath, FileMode.Create, FileAccess.Write,
+                       FileShare.ReadWrite | FileShare.Delete))
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write("[PalSchema] framework ready\n[Lua] [Example] runtime loaded");
+                writer.Flush();
+
+                var logs = ModLogSearch.ReadFrameworkLogs([logPath]);
+
+                Assert.Single(logs);
+                Assert.Equal(logPath, logs[0].Path);
+                Assert.Contains("[PalSchema] framework ready", logs[0].Content);
+                Assert.Contains("[Lua] [Example] runtime loaded", logs[0].Content);
+            }
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Keeps_readable_framework_logs_when_another_log_cannot_be_read()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var readableLog = Path.Combine(root, "readable.log");
+            var unreadableLog = Path.Combine(root, "unreadable.log");
+            File.WriteAllText(readableLog, "[PalSchema] readable output");
+            Directory.CreateDirectory(unreadableLog);
+
+            var logs = ModLogSearch.ReadFrameworkLogs([readableLog, unreadableLog]);
+
+            Assert.Equal(2, logs.Count);
+            var readable = Assert.Single(logs, log => log.Path == readableLog);
+            Assert.False(readable.ReadFailed);
+            Assert.Contains("[PalSchema] readable output", readable.Content);
+            var unreadable = Assert.Single(logs, log => log.Path == unreadableLog);
+            Assert.True(unreadable.ReadFailed);
+            Assert.NotEmpty(unreadable.Content);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Ignores_missing_framework_log_files()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            Assert.Empty(ModLogSearch.ReadFrameworkLogs([Path.Combine(root, "UE4SS.log")]));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Empty_identifiers_never_match_every_line()
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

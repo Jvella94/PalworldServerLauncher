@@ -3,9 +3,14 @@ using PalServerLauncher.Config;
 
 namespace PalServerLauncher.Logging;
 
+internal sealed record FrameworkLogReadResult(string Path, string Content, bool ReadFailed);
+
 internal static class ModLogSearch
 {
-    public static IReadOnlyList<string> Find(string directory, ModEntry mod)
+    public static IReadOnlyList<string> Find(string directory, ModEntry mod) =>
+        Find(directory, mod, []);
+
+    public static IReadOnlyList<string> Find(string directory, ModEntry mod, IEnumerable<string> frameworkLogPaths)
     {
         var terms = new[] { mod.ModName, mod.PackageName, mod.FolderName, mod.WorkshopId }
             .Where(term => !string.IsNullOrWhiteSpace(term))
@@ -16,10 +21,15 @@ internal static class ModLogSearch
             return [];
 
         var matches = new Queue<string>();
-        foreach (var path in Directory.EnumerateFiles(directory, "launcher-*.log")
+        var paths = Directory.EnumerateFiles(directory, "launcher-*.log")
+            .Concat(frameworkLogPaths)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths
                      .OrderBy(File.GetLastWriteTimeUtc))
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = OpenIfPresent(path);
+            if (stream is null)
+                continue;
             using var reader = new StreamReader(stream);
             while (reader.ReadLine() is { } line)
             {
@@ -31,5 +41,42 @@ internal static class ModLogSearch
             }
         }
         return matches.ToArray();
+    }
+
+    public static IReadOnlyList<FrameworkLogReadResult> ReadFrameworkLogs(IEnumerable<string> logPaths)
+    {
+        var logs = new List<FrameworkLogReadResult>();
+        foreach (var path in logPaths.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var stream = OpenIfPresent(path);
+                if (stream is null)
+                    continue;
+                using var reader = new StreamReader(stream);
+                logs.Add(new FrameworkLogReadResult(path, reader.ReadToEnd(), ReadFailed: false));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logs.Add(new FrameworkLogReadResult(path, ex.Message, ReadFailed: true));
+            }
+        }
+        return logs;
+    }
+
+    private static FileStream? OpenIfPresent(string path)
+    {
+        try
+        {
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 }

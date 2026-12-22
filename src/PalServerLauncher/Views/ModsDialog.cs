@@ -334,6 +334,9 @@ public sealed class ModsDialog : UserControl
             "Open the active UE4SS Mods folder, or report when UE4SS is not installed."));
         frameworkActions.Children.Add(ButtonWithTooltip(MakeButton("Open PalSchema folder", () => _modService.OpenPalSchemaFolder()),
             "Open the PalSchema content folder in Explorer."));
+        frameworkActions.Children.Add(ButtonWithTooltip(
+            MakeButton(Strings.Mods_FrameworkLogsButton, () => _ = ShowFrameworkLogsAsync()),
+            Strings.Mods_FrameworkLogsTip));
         SpaceButtons(frameworkActions);
         frameworksPanel.Children.Add(frameworkActions);
         frameworksPanel.Children.Add(Header("UE4SS"));
@@ -1614,7 +1617,7 @@ public sealed class ModsDialog : UserControl
         try
         {
             var directory = Path.GetDirectoryName(_logger.FilePath)!;
-            var lines = await Task.Run(() => ModLogSearch.Find(directory, entry));
+            var lines = await Task.Run(() => ModLogSearch.Find(directory, entry, GetFrameworkLogPaths()));
             ChoiceDialog.ShowWithDetail(_owner, Strings.Mods_LogButton,
                 string.Format(Strings.Mods_LogResults, ModLabel(entry)),
                 lines.Count == 0 ? Strings.Mods_LogNoResults : string.Join(Environment.NewLine, lines),
@@ -1624,6 +1627,43 @@ public sealed class ModsDialog : UserControl
         {
             _logger.Error(Strings.Mods_LogFailed, ex);
             ChoiceDialog.Show(_owner, Strings.Mods_LogFailed, ex.Message, Strings.Common_OK);
+        }
+    }
+
+    private string[] GetFrameworkLogPaths() =>
+    [
+        Path.Combine(_modService.CustomUe4ssDir, "UE4SS.log"),
+        Path.Combine(Path.GetDirectoryName(_modService.Ue4ssModsDir)!, "UE4SS.log"),
+    ];
+
+    private async Task ShowFrameworkLogsAsync()
+    {
+        try
+        {
+            var logs = await Task.Run(() => ModLogSearch.ReadFrameworkLogs(GetFrameworkLogPaths()));
+            if (logs.Count == 0)
+            {
+                ChoiceDialog.Show(_owner, Strings.Mods_FrameworkLogsButton,
+                    Strings.Mods_FrameworkLogsNoResults, Strings.Common_OK);
+                return;
+            }
+
+            ChoiceDialog.ShowWithDetail(_owner, Strings.Mods_FrameworkLogsButton,
+                Strings.Mods_FrameworkLogsResults,
+                string.Join($"{Environment.NewLine}{Environment.NewLine}", logs.Select(log =>
+                {
+                    var heading = $"--- {Path.GetFullPath(log.Path)} ---";
+                    var content = log.ReadFailed
+                        ? $"{Strings.Mods_FrameworkLogsFailed} {log.Content}"
+                        : log.Content;
+                    return $"{heading}{Environment.NewLine}{content}";
+                })),
+                null, Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.Error(Strings.Mods_FrameworkLogsFailed, ex);
+            ChoiceDialog.Show(_owner, Strings.Mods_FrameworkLogsFailed, ex.Message, Strings.Common_OK);
         }
     }
 
