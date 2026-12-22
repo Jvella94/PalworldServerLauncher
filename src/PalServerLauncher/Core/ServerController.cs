@@ -1209,6 +1209,17 @@ public sealed class ServerController : IDisposable
             _logger.Info($"Skipping the start-time update ({skipReason}).");
         }
 
+        try
+        {
+            ModService.ReconcileManagedModComponents(_config.Mods);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _logger.Error("Server start cancelled because mod components could not be reconciled", ex);
+            State = ServerState.Stopped;
+            return;
+        }
+
         // Download + enable mods (or reconcile them off) so this boot reflects the current mod config. A
         // restart routes through here too, so it re-syncs. A failed sync never blocks the launch.
         await SyncModsAsync(ct).ConfigureAwait(false);

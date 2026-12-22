@@ -272,6 +272,76 @@ public class LocalClientSyncTests
     }
 
     [Fact]
+    public async Task Server_start_reconciles_disabled_bundled_components()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-disabled-bundle-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "mod-bundles.json"),
+                """[{"Id":"bundle","Identifiers":["ScriptPart","SchemaPart","Example_P"]}]""");
+            var mod = new ModEntry { Source = "Nexus", InstallLayout = "UE4SS", FolderName = "Example_P",
+                PackageName = "Example_P", BundleId = "bundle", Enabled = false };
+            var config = new LauncherConfig
+            {
+                ServerRoot = root, ModsEnabled = true, Mods = [mod], SyncWorkshopModsOnLaunch = false,
+                BackupOnStartup = false, UpdateOnStart = false,
+            };
+            var exe = ProcessScanner.ExpectedExePath(root);
+            Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+            File.WriteAllText(exe, "");
+            using var controller = new ServerController(config, new Logger(verbose: false, logDirectory: Path.Combine(root, "logs")));
+            var service = controller.ModService;
+            var script = Path.Combine(service.CustomUe4ssModsDir, "ScriptPart");
+            var schema = Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods", "SchemaPart");
+            Directory.CreateDirectory(script);
+            Directory.CreateDirectory(schema);
+            Directory.CreateDirectory(service.LoosePaksDir);
+            File.WriteAllText(Path.Combine(script, "enabled.txt"), "script");
+            File.WriteAllText(Path.Combine(schema, "config.json"), "schema");
+            File.WriteAllText(Path.Combine(service.LoosePaksDir, "Example_P.pak.disabled"), "pak");
+
+            await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() => controller.StartAsync());
+
+            Assert.False(Directory.Exists(script));
+            Assert.False(Directory.Exists(schema));
+            Assert.Single(Directory.GetFiles(root, "enabled.txt", SearchOption.AllDirectories));
+            Assert.Single(Directory.GetFiles(root, "config.json", SearchOption.AllDirectories));
+            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "Example_P.pak.disabled")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task Server_start_stops_when_bundle_metadata_is_missing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-missing-bundle-{Guid.NewGuid():N}");
+        try
+        {
+            var config = new LauncherConfig
+            {
+                ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false,
+                BackupOnStartup = false, UpdateOnStart = false,
+                Mods = [new ModEntry { FolderName = "Example", BundleId = "missing", Enabled = false }],
+            };
+            var exe = ProcessScanner.ExpectedExePath(root);
+            Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+            File.WriteAllText(exe, "");
+            var logger = new Logger(verbose: false, logDirectory: Path.Combine(root, "logs"));
+            var messages = new List<LogEntry>();
+            logger.LineForUi += messages.Add;
+            using var controller = new ServerController(config, logger);
+
+            await controller.StartAsync();
+
+            Assert.Equal(PalServerLauncher.State.ServerState.Stopped, controller.State);
+            Assert.Contains(messages, entry => entry.Text.Contains(
+                "Server start cancelled because mod components could not be reconciled", StringComparison.Ordinal));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public async Task Failed_server_launch_cleans_the_synced_client_files()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-sync-launch-fail-{Guid.NewGuid():N}");

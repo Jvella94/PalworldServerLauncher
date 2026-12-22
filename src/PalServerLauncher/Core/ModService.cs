@@ -160,6 +160,81 @@ public sealed class ModService
                 bundle.Id.Equals(mod.BundleId, StringComparison.OrdinalIgnoreCase))?.Identifiers
                 ?? Array.Empty<string>();
 
+    internal static string DisabledComponentRoot(string root) =>
+        Path.Combine(Path.GetDirectoryName(root)!, ".launcher-disabled-" + Path.GetFileName(root));
+
+    internal void ReconcileManagedModComponents(IReadOnlyList<ModEntry> mods)
+    {
+        List<ModBundle>? bundles = null;
+        if (mods.Any(mod => !string.IsNullOrWhiteSpace(mod.BundleId)))
+        {
+            try
+            {
+                bundles = JsonSerializer.Deserialize<List<ModBundle>>(File.ReadAllText(ModBundlesPath))
+                    ?? throw new InvalidDataException("Mod bundle metadata is empty.");
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException("Mod bundle metadata could not be read.", ex);
+            }
+        }
+
+        var scriptRoots = new[] { Ue4ssModsDir, CustomUe4ssModsDir };
+        var schemaRoots = PalSchemaPackageRoots.ToArray();
+        var moves = new Dictionary<string, (string Destination, bool Enabled)>(StringComparer.OrdinalIgnoreCase);
+        var pakStates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in mods.Where(mod => string.IsNullOrWhiteSpace(mod.WorkshopId)))
+        {
+            var identifiers = string.IsNullOrWhiteSpace(mod.BundleId)
+                ? new[] { mod.FolderName, mod.PackageName }
+                : bundles!.FirstOrDefault(bundle => bundle.Id.Equals(mod.BundleId, StringComparison.OrdinalIgnoreCase))
+                    ?.Identifiers ?? throw new InvalidDataException($"Bundle metadata is missing for mod '{mod.ModName}'.");
+            foreach (var name in identifiers.Where(name => !string.IsNullOrWhiteSpace(name))
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (name is "." or ".." || Path.IsPathRooted(name)
+                    || name.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, ':']) >= 0)
+                    throw new InvalidDataException($"Invalid mod component name '{name}'.");
+
+                if (pakStates.TryGetValue(name, out var pakEnabled) && pakEnabled != mod.Enabled)
+                    throw new InvalidDataException($"Conflicting enable states for mod component '{name}'.");
+                pakStates[name] = mod.Enabled;
+                foreach (var root in scriptRoots.Concat(schemaRoots).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (scriptRoots.Contains(root, StringComparer.OrdinalIgnoreCase)
+                        && (name.Equals("PalSchema", StringComparison.OrdinalIgnoreCase) || IsDefaultUe4ssModName(name)))
+                        continue;
+                    var active = Path.Combine(root, name);
+                    var inactive = Path.Combine(DisabledComponentRoot(root), name);
+                    var source = mod.Enabled ? inactive : active;
+                    var destination = mod.Enabled ? active : inactive;
+                    if (moves.TryGetValue(active, out var previous) && previous.Enabled != mod.Enabled)
+                        throw new InvalidDataException($"Conflicting enable states for mod component '{name}'.");
+                    moves[active] = (destination, mod.Enabled);
+                    if (Directory.Exists(source) && (Directory.Exists(destination) || File.Exists(destination)))
+                        throw new IOException($"Cannot change mod component '{name}': destination already exists: {destination}");
+                }
+            }
+        }
+
+        foreach (var pak in ScanLoosePaks())
+        {
+            if (pakStates.TryGetValue(pak.BaseName, out var enabled)
+                && LoosePakMods.TogglePlan(pak, enabled).Count > 0)
+                SetLoosePakEnabled(pak, enabled);
+        }
+
+        foreach (var (active, move) in moves)
+        {
+            var source = move.Enabled ? Path.Combine(DisabledComponentRoot(Path.GetDirectoryName(active)!), Path.GetFileName(active)) : active;
+            if (!Directory.Exists(source))
+                continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(move.Destination)!);
+            Directory.Move(source, move.Destination);
+            _logger.Info($"{(move.Enabled ? "Enabled" : "Disabled")} mod component '{Path.GetFileName(active)}' for the next server start.");
+        }
+    }
+
     private string RecordModBundle(params string[] identifiers)
     {
         var uniqueIdentifiers = identifiers
@@ -265,7 +340,9 @@ public sealed class ModService
             });
         }
 
-        foreach (var scriptRoot in new[] { Ue4ssModsDir, CustomUe4ssModsDir }.Distinct(StringComparer.OrdinalIgnoreCase))
+        var scriptRoots = new[] { Ue4ssModsDir, CustomUe4ssModsDir }.Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var (scriptRoot, disabled) in scriptRoots.SelectMany(root =>
+                     new[] { (root, false), (DisabledComponentRoot(root), true) }))
         {
             if (!Directory.Exists(scriptRoot))
                 continue;
@@ -288,7 +365,7 @@ public sealed class ModService
                 if (looseMatch is not null)
                 {
                     looseMatch.ModName = modName;
-                    looseMatch.Enabled = looseMatch.Enabled && !File.Exists(Path.Combine(modDir, "disabled.txt"));
+                    looseMatch.Enabled = looseMatch.Enabled && !disabled && !File.Exists(Path.Combine(modDir, "disabled.txt"));
                     continue;
                 }
                 discovered.Add(new ModEntry
@@ -297,13 +374,14 @@ public sealed class ModService
                     PackageName = modName,
                     FolderName = modName,
                     Source = "UE4SS",
-                    Enabled = !File.Exists(Path.Combine(modDir, "disabled.txt")),
+                    Enabled = !disabled && !File.Exists(Path.Combine(modDir, "disabled.txt")),
                     LoadOrder = discovered.Count,
                 });
             }
         }
 
-        foreach (var schemaRoot in PalSchemaPackageRoots)
+        foreach (var (schemaRoot, disabled) in PalSchemaPackageRoots.SelectMany(root =>
+                     new[] { (root, false), (DisabledComponentRoot(root), true) }))
         {
             if (!Directory.Exists(schemaRoot))
                 continue;
@@ -322,7 +400,7 @@ public sealed class ModService
                     PackageName = packageName,
                     FolderName = packageName,
                     Source = "PalSchema",
-                    Enabled = true,
+                    Enabled = !disabled,
                     LoadOrder = discovered.Count,
                 });
             }
@@ -531,7 +609,7 @@ public sealed class ModService
         .Distinct(StringComparer.OrdinalIgnoreCase);
 
     private string ResolvePalSchemaPackage(string packageName) =>
-        PalSchemaPackageRoots.Select(root => Path.Combine(root, packageName))
+        PalSchemaPackageRoots.SelectMany(root => new[] { Path.Combine(root, packageName), Path.Combine(DisabledComponentRoot(root), packageName) })
             .FirstOrDefault(Directory.Exists) ?? Path.Combine(PalSchemaRuntimeModsDir, packageName);
 
     private static bool IsPalSchemaBlueprint(string file) =>
@@ -1197,7 +1275,8 @@ public sealed class ModService
         {
             var source = Path.GetDirectoryName(scripts[0])!;
             var candidates = new[] { Ue4ssModsDir, CustomUe4ssModsDir }
-                .Distinct(StringComparer.OrdinalIgnoreCase).Select(root => Path.Combine(root, folder))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .SelectMany(root => new[] { Path.Combine(root, folder), Path.Combine(DisabledComponentRoot(root), folder) })
                 .Where(Directory.Exists).ToArray();
             if (candidates.Length != 1
                 || !Path.GetFileName(source).Equals(folder, StringComparison.OrdinalIgnoreCase))
@@ -2158,6 +2237,7 @@ public sealed class ModService
         {
             var roots = new List<string> { Ue4ssModsDir, CustomUe4ssModsDir };
             roots.AddRange(PalSchemaPackageRoots);
+            roots.AddRange(roots.Select(DisabledComponentRoot).ToArray());
             foreach (var bundleComponent in bundleComponents
                          .Where(component => !string.IsNullOrWhiteSpace(component))
                          .Distinct(StringComparer.OrdinalIgnoreCase))
@@ -2194,7 +2274,8 @@ public sealed class ModService
             var modName = entry.PackageName.Length > 0 ? entry.PackageName : entry.FolderName;
             if (string.IsNullOrWhiteSpace(modName))
                 return false;
-            foreach (var scriptRoot in new[] { Ue4ssModsDir, CustomUe4ssModsDir })
+            foreach (var scriptRoot in new[] { Ue4ssModsDir, CustomUe4ssModsDir }
+                         .SelectMany(root => new[] { root, DisabledComponentRoot(root) }))
             {
                 var scriptDir = Path.Combine(scriptRoot, modName);
                 if (Directory.Exists(scriptDir) && !MoveToRecycleBin(scriptDir))
@@ -2218,7 +2299,7 @@ public sealed class ModService
             var packageName = !string.IsNullOrWhiteSpace(entry.PackageName) ? entry.PackageName : entry.FolderName;
             if (packageName.Length == 0)
                 return false;
-            foreach (var root in PalSchemaPackageRoots)
+            foreach (var root in PalSchemaPackageRoots.SelectMany(root => new[] { root, DisabledComponentRoot(root) }))
             {
                 var packageDir = Path.Combine(root, packageName);
                 if (Directory.Exists(packageDir) && !MoveToRecycleBin(packageDir))

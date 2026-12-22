@@ -8,6 +8,98 @@ namespace PalServerLauncher.Tests;
 public class FrameworkInstallTests
 {
     [Fact]
+    public void Disabled_bundle_components_remain_discoverable_and_restore_when_enabled()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-bundle-toggle-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "mod-bundles.json"),
+                """[{"Id":"bundle","Identifiers":["ScriptPart","SchemaPart","Example_P"]}]""");
+            var service = new ModService(root, new Logger(verbose: false));
+            var script = Path.Combine(service.CustomUe4ssModsDir, "ScriptPart");
+            var schema = Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods", "SchemaPart");
+            Directory.CreateDirectory(script);
+            Directory.CreateDirectory(schema);
+            Directory.CreateDirectory(service.LoosePaksDir);
+            File.WriteAllText(Path.Combine(script, "enabled.txt"), "");
+            File.WriteAllText(Path.Combine(script, "config.json"), """{"script":1}""");
+            File.WriteAllText(Path.Combine(schema, "config.json"), """{"schema":1}""");
+            File.WriteAllText(Path.Combine(service.LoosePaksDir, "Example_P.pak"), "pak");
+            var entry = new ModEntry { Source = "Nexus", InstallLayout = "UE4SS", BundleId = "bundle",
+                FolderName = "Example_P", PackageName = "Example_P", Enabled = false };
+
+            service.ReconcileManagedModComponents([entry]);
+            service.ReconcileManagedModComponents([entry]);
+
+            Assert.False(Directory.Exists(script));
+            Assert.False(Directory.Exists(schema));
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "Example_P.pak")));
+            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "Example_P.pak.disabled")));
+            Assert.Equal(2, new ModConfigService(service).Discover(entry).Count);
+            Assert.False(Assert.Single(service.ScanDetectedModEntries()).Enabled);
+
+            entry.Enabled = true;
+            service.ReconcileManagedModComponents([entry]);
+            Assert.True(File.Exists(Path.Combine(script, "config.json")));
+            Assert.True(File.Exists(Path.Combine(schema, "config.json")));
+            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "Example_P.pak")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("UE4SS")]
+    [InlineData("PalSchema")]
+    public void Standalone_disabled_component_remains_discoverable_and_can_be_reenabled(string layout)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-single-toggle-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var folder = layout == "UE4SS"
+                ? Path.Combine(service.CustomUe4ssModsDir, "Example")
+                : Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods", "Example");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "config.json"), "{}");
+            var entry = new ModEntry { Source = layout, PackageName = "Example", FolderName = "Example", Enabled = false };
+            service.ReconcileManagedModComponents([entry]);
+
+            var detected = Assert.Single(service.ScanDetectedModEntries());
+            Assert.False(detected.Enabled);
+            Assert.Single(new ModConfigService(service).Discover(entry));
+            Assert.False(Directory.Exists(folder));
+
+            entry.Enabled = true;
+            service.ReconcileManagedModComponents([entry]);
+            Assert.True(File.Exists(Path.Combine(folder, "config.json")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Component_destination_collision_does_not_overwrite_either_copy()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-toggle-conflict-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var active = Path.Combine(service.CustomUe4ssModsDir, "Example");
+            var disabled = Path.Combine(ModService.DisabledComponentRoot(service.CustomUe4ssModsDir), "Example");
+            Directory.CreateDirectory(active);
+            Directory.CreateDirectory(disabled);
+            File.WriteAllText(Path.Combine(active, "config.json"), "active");
+            File.WriteAllText(Path.Combine(disabled, "config.json"), "disabled");
+            var entry = new ModEntry { Source = "UE4SS", FolderName = "Example", Enabled = false };
+
+            Assert.Throws<IOException>(() => service.ReconcileManagedModComponents([entry]));
+            Assert.Equal("active", File.ReadAllText(Path.Combine(active, "config.json")));
+            Assert.Equal("disabled", File.ReadAllText(Path.Combine(disabled, "config.json")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Additional_nexus_files_are_separate_and_existing_files_are_not_overwritten()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-files-{Guid.NewGuid():N}");

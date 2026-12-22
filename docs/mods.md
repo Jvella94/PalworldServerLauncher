@@ -39,6 +39,11 @@ The Installed Mod Library includes name/source search, source and enable-state f
 controls, individual local-client sync settings, and an unsaved-change summary. Mod removals use the mod's actual
 source layout: Workshop/Nexus/ZIP folders, loose Pak-family files, or a PalSchema content package.
 
+On the next server start, the launcher reconciles saved selections across all components of a tracked mod.
+Disabled loose Pak files are renamed, while UE4SS and PalSchema folders are kept outside the frameworks' active
+mod directories and restored when re-enabled. If a folder cannot be moved or bundle metadata is missing, the
+server start is cancelled and the error is logged rather than starting with the wrong mods.
+
 The Overview shows configured enabled and tracked mod counts, not whether the game loaded each mod. In the
 library, **Logs** searches retained launcher session logs and available UE4SS logs for the mod's name, package, folder, or Workshop ID
 and shows up to the latest 500 matching lines. Errors that do not identify the mod can be missed; consult the
