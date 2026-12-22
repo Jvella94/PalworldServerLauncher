@@ -1055,6 +1055,20 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Mods_LocalLabel" xml:space="preserve">
     <value>로컬</value>
   </data>
+  <data name="Mods_RemoveFilesFailedBody" xml:space="preserve"><value>모드 파일을 제거하지 못했습니다. 모드가 목록에 남아 있습니다.</value></data>
+  <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>모드 파일을 제거하지 못했습니다. 모드가 목록에 남아 있습니다: {0}</value></data>
+  <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / 압축 파일</value></data>
+  <data name="Mods_InstallArchive" xml:space="preserve"><value>압축 파일 설치</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>로컬 ZIP 또는 RAR 압축 파일에서 모드를 설치합니다.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP 또는 RAR 모드 압축 파일 (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>모드 압축 파일 설치 실패</value></data>
+  <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>모드 압축 파일 설치 완료</value></data>
+  <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>선택한 압축 파일을 Palworld 모드로 인식할 수 없습니다.</value></data>
+  <data name="Mods_ArchiveInstalledBody" xml:space="preserve"><value>{0}을(를) 설치했습니다. 적용하려면 활성화하고 저장하세요.</value></data>
+  <data name="Mods_NexusUnsupportedFile" xml:space="preserve"><value>받은 파일: {0}
+파일 이름 기준 형식: {1}
+
+파일을 설치하지 못했습니다. ZIP/RAR 압축 파일과 개별 .pak/.utoc/.ucas 파일만 지원됩니다.</value></data>
   <data name="Mods_DeleteModTip" xml:space="preserve">
     <value>이 모드를 삭제합니다(목록에서 제거하고 다운로드된 파일을 삭제합니다).</value>
   </data>
@@ -2912,5 +2926,14 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   </data>
   <data name="ModLog_NoMatches" xml:space="preserve">
     <value>필터와 일치하는 로그 줄이 없습니다.</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeTitle" xml:space="preserve">
+    <value>클라이언트 모드 정리</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeMessage" xml:space="preserve">
+    <value>추가 또는 변경되었거나 삭제할 수 없는 클라이언트 파일이나 폴더를 보존했습니다:</value>
+  </data>
+  <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
+    <value>클라이언트 동기화에 실패했거나 클라이언트 폴더가 설정되지 않았습니다. 자세한 내용은 실행기 로그를 확인하세요.</value>
   </data>
 </root>

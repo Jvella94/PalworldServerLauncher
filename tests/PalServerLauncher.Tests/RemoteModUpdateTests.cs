@@ -8,6 +8,30 @@ namespace PalServerLauncher.Tests;
 
 public class RemoteModUpdateTests
 {
+    [Theory]
+    [InlineData("ExampleRar4.rar")]
+    [InlineData("ExampleRar5Solid.rar")]
+    public void Updates_a_disabled_loose_pak_from_a_rar(string fixture)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-rar-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak.disabled");
+            File.WriteAllText(pak, "old");
+            var entry = new ModEntry { Source = "LoosePak", FolderName = "Example" };
+            var archive = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", fixture));
+
+            service.UpdateExistingModArchive(entry, archive, fixture);
+
+            Assert.Equal("new pak", File.ReadAllText(pak).Trim());
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc.disabled")).Trim());
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "Example.pak")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     [Fact]
     public void Workshop_copy_updates_installation_time_only_when_source_exists()
     {
@@ -230,6 +254,24 @@ public class RemoteModUpdateTests
             var entry = new ModEntry { Source = "LoosePak", FolderName = "Example" };
             var archive = Archive(("Example.pak", "new"), ("Example/blueprints/rules.jsonc", "{}"));
             Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry, archive, "update.zip"));
+            Assert.Equal("old", File.ReadAllText(pak));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Does_not_update_only_the_pak_of_a_json_schema_bundle()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-json-bundle-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak");
+            File.WriteAllText(pak, "old");
+            var entry = new ModEntry { Source = "LoosePak", FolderName = "Example" };
+            var update = Archive(("Example.pak", "new"), ("Example/blueprints/Rules.json", "{}"));
+            Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry, update, "update.zip"));
             Assert.Equal("old", File.ReadAllText(pak));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }

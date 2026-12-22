@@ -1055,6 +1055,20 @@ Détails complets dans :
   <data name="Mods_LocalLabel" xml:space="preserve">
     <value>local</value>
   </data>
+  <data name="Mods_RemoveFilesFailedBody" xml:space="preserve"><value>Impossible de supprimer les fichiers du mod. Le mod reste dans la liste.</value></data>
+  <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>Impossible de supprimer les fichiers du mod. Le mod reste dans la liste : {0}</value></data>
+  <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / Archives</value></data>
+  <data name="Mods_InstallArchive" xml:space="preserve"><value>Installer une archive</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Installer un mod depuis une archive ZIP ou RAR locale.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>Archives de mods ZIP ou RAR (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Échec de l'installation de l'archive du mod</value></data>
+  <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Archive du mod installée</value></data>
+  <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>L'archive sélectionnée n'a pas été reconnue comme un mod Palworld.</value></data>
+  <data name="Mods_ArchiveInstalledBody" xml:space="preserve"><value>{0} a été installé. Activez-le et enregistrez pour l'appliquer.</value></data>
+  <data name="Mods_NexusUnsupportedFile" xml:space="preserve"><value>Fichier reçu : {0}
+Type d'après le nom du fichier : {1}
+
+Le fichier n'a pas pu être installé. Seules les archives ZIP/RAR et les fichiers .pak/.utoc/.ucas séparés sont pris en charge.</value></data>
   <data name="Mods_DeleteModTip" xml:space="preserve">
     <value>Supprimer ce mod (le retire de la liste et supprime ses fichiers téléchargés).</value>
   </data>
@@ -2912,5 +2926,14 @@ L'importer de cette façon ?</value>
   </data>
   <data name="ModLog_NoMatches" xml:space="preserve">
     <value>Aucune ligne ne correspond aux filtres.</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeTitle" xml:space="preserve">
+    <value>Nettoyage des mods du client</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeMessage" xml:space="preserve">
+    <value>Ces fichiers ou dossiers ont été ajoutés, modifiés ou n'ont pas pu être supprimés. Ils ont été conservés :</value>
+  </data>
+  <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
+    <value>La synchronisation a échoué ou aucun dossier client n'est configuré. Consultez le journal pour plus de détails.</value>
   </data>
 </root>

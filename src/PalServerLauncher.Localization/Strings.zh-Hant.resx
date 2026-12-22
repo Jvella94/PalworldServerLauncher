@@ -1010,6 +1010,20 @@
   <data name="Mods_LocalLabel" xml:space="preserve">
     <value>本機</value>
   </data>
+  <data name="Mods_RemoveFilesFailedBody" xml:space="preserve"><value>無法刪除模組檔案。模組仍保留在清單中。</value></data>
+  <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>無法刪除模組檔案。模組仍保留在清單中：{0}</value></data>
+  <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / 壓縮檔</value></data>
+  <data name="Mods_InstallArchive" xml:space="preserve"><value>安裝壓縮檔</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>從本機 ZIP 或 RAR 壓縮檔安裝模組。</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP 或 RAR 模組壓縮檔 (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>模組壓縮檔安裝失敗</value></data>
+  <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>模組壓縮檔已安裝</value></data>
+  <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>所選壓縮檔無法辨識為 Palworld 模組。</value></data>
+  <data name="Mods_ArchiveInstalledBody" xml:space="preserve"><value>{0} 已安裝。啟用並儲存後生效。</value></data>
+  <data name="Mods_NexusUnsupportedFile" xml:space="preserve"><value>收到的檔案：{0}
+根據檔名判斷的類型：{1}
+
+無法安裝該檔案。僅支援 ZIP/RAR 壓縮檔和獨立的 .pak/.utoc/.ucas 檔案。</value></data>
   <data name="Mods_DeleteModTip" xml:space="preserve">
     <value>刪除此模組（將它從清單中移除並刪除其下載的檔案）。</value>
   </data>
@@ -2836,5 +2850,14 @@
   </data>
   <data name="ModLog_NoMatches" xml:space="preserve">
     <value>沒有日誌行符合篩選條件。</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeTitle" xml:space="preserve">
+    <value>清理用戶端模組</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeMessage" xml:space="preserve">
+    <value>以下用戶端檔案或資料夾已新增、變更或無法刪除，因此已保留：</value>
+  </data>
+  <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
+    <value>用戶端同步失敗或未設定用戶端資料夾。請查看啟動器記錄以取得詳細資訊。</value>
   </data>
 </root>

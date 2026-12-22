@@ -141,9 +141,10 @@ API keys, or secret tokens in them.
 The source editor shows the automatically derived Nexus or Workshop URL when available. Loose files discovered
 without a recorded Nexus mod ID need a URL entered manually.
 
-## Local ZIP mods
+## Local archive mods
 
-Use **Install ZIP** in the **Other Mod Sources > Nexus / ZIP** tab to select a local mod archive. ZIP imports support:
+Use **Install archive** in the **Other Mod Sources > Nexus / Archives** tab to select a local ZIP or RAR mod
+archive. Nexus downloads and remote mod updates also support ZIP and RAR. Imports support:
 
 - server mods containing `Info.json`, which are copied into `Mods\Workshop`
 - loose `.pak`, `.utoc`, or `.ucas` sets, which are copied into `Pal\Content\Paks\~mods`
@@ -151,12 +152,20 @@ Use **Install ZIP** in the **Other Mod Sources > Nexus / ZIP** tab to select a l
   `Pal/Binaries/Win64/ue4ss/Mods/<mod>` scripts into the active server UE4SS Mods folder
 - standalone UE4SS script packages containing `enabled.txt` and `Scripts`, which are copied into the active
   UE4SS Mods folder
-- PalSchema content packages containing `.jsonc` files below a `blueprints` directory, which are identified
-  automatically and copied into `Mods\PalSchema\Content`
+- PalSchema content packages containing `.json` or `.jsonc` files below a `blueprints` directory, which are
+  identified automatically and copied into the active UE4SS PalSchema `mods` folder
+- standalone PalSchema JSON/JSONC files below `raw`, which are normalized to the runtime `blueprints` folder
+- complete PalSchema packages already laid out under `Mods/PalSchema/mods/<package>`, which are copied intact,
+  including `raw` content and translations; archives with multiple package folders are managed as one bundled mod
+
+Password-protected and multi-part RAR archives are not supported. Bundled mods still require manual updates.
 
 For example, `BaseCampItemStacker/blueprints/BaseCampItemStacker.jsonc` is detected as the PalSchema package
-`BaseCampItemStacker`. ZIP-installed regular mods are marked with source `ZIP`; PalSchema packages are marked
-with source `PalSchema`. Their UTC install time is stored in the mod profile and displayed in the Mods list.
+`BaseCampItemStacker`. A standalone `SoloArenaRewardModifier/raw/solo_arena_reward_modifier.jsonc` is installed as
+`SoloArenaRewardModifier/blueprints/solo_arena_reward_modifier.jsonc`. A full
+`Mods/PalSchema/mods/<package>` tree keeps its original package layout. Locally installed regular mods are marked
+with source `ZIP` or `RAR`; PalSchema packages are marked with source `PalSchema`. Their UTC install time is stored
+in the mod profile and displayed in the Mods list.
 
 ## Loose `.pak`, `.utoc`, and `.ucas` mods
 
@@ -184,6 +193,7 @@ Use **Open loose Paks folder** in **Frameworks** to reach this location. Use **R
 untracked Pak groups to the Installed Mod Library. Enable or disable them there and select **Save**: disabled
 files are renamed with `.disabled` so the engine does not load them; no files are deleted. Hover over the group
 name to see the latest local modification time among its files; this is not necessarily the mod's release date.
+To clear a broken entry whose files are already missing, delete it from the library and select **Save**.
 
 When a loose `.pak` mod prevents the server from finishing launch, use the included diagnostic script:
 
@@ -298,15 +308,13 @@ Use **Subscribe on Steam** to search the Palworld Steam Workshop. The **Download
 Nexus mod [2361](https://www.nexusmods.com/palworld/mods/2361). The launcher uses locked Nexus mod ID `2361`
 (`0.6.72` in the latest supplied package) for **Download and install**.
 
-There are two different layout conventions to distinguish:
+PalSchema content packages are installed below the active UE4SS installation's `PalSchema\mods` folder.
+The launcher prefers an existing Workshop PalSchema installation, then an existing hand-installed one; if
+neither exists, it follows the detected UE4SS layout. Installing content does not install PalSchema itself.
+Local client sync copies packages to the client's `ue4ss\Mods\PalSchema\mods` folder.
 
-- **Dedicated server:** the launcher currently installs framework DLLs under `Pal\Binaries\Win64` and JSON
-  content under `Mods\PalSchema\Content`.
-- **Local client sync:** the launcher copies the framework under
-  `Pal\Binaries\Win64\ue4ss\Mods\PalSchema`, where UE4SS expects C++/DLL mods, and keeps JSON content under
-  that folder's `Content` directory.
-
-This means a server PalSchema framework is not the same on-disk layout as a local UE4SS PalSchema mod.
+Packages previously stored under `Mods\PalSchema\Content` remain visible and manageable, but are not moved
+automatically. Reinstall an affected package to place it in the runtime folder; its old files are retained.
 
 ### Install from Nexus Mods
 
@@ -324,17 +332,19 @@ Server PalSchema locations:
 <server root>\Mods\PalSchema\
 <server root>\Mods\PalSchema\Content\
 <server root>\Pal\Binaries\Win64\PalSchema*.dll
+<server root>\Mods\NativeMods\UE4SS\Mods\PalSchema\mods\<PackageName>\
+<server root>\Pal\Binaries\Win64\ue4ss\Mods\PalSchema\mods\<PackageName>\
 ```
 
 For a locally synced Palworld client, the corresponding layout is:
 
 ```text
 <Palworld root>\Pal\Binaries\Win64\ue4ss\Mods\PalSchema\
-<Palworld root>\Pal\Binaries\Win64\ue4ss\Mods\PalSchema\Content\
+<Palworld root>\Pal\Binaries\Win64\ue4ss\Mods\PalSchema\mods\<PackageName>\
 ```
 
-Use **Import JSON content** to copy a single `.json` file into the PalSchema content folder. Use
-**Open PalSchema folder** to open that folder in Explorer. Restart the server after installing or changing
+Use **Import JSON content** to copy a single `.json` file into the legacy `Mods\PalSchema\Content` folder.
+**Open PalSchema folder** opens that legacy folder in Explorer. Restart the server after installing or changing
 the framework unless the mod author says it can be reloaded live.
 
 ## Verify UE4SS and PalSchema
@@ -407,9 +417,18 @@ C:\SteamLibrary\steamapps\common\Palworld\Pal\Content\Paks\~mods\
 Each tracked mod has a **Client** checkbox. Enable it for mods that should be copied locally, then click
 **Sync local client**.
 
-The launcher also recognizes UE4SS and PalSchema framework files in tracked mod sources and routes them to
-the corresponding local client folders. It writes a manifest in the local `~mods` folder so stale launcher
-copies are removed after a mod is disabled or removed. Unrelated local mod files are left alone.
+The launcher also recognizes UE4SS and PalSchema files and routes them to the corresponding client folders.
+Synced files are temporary: when the server stops, unchanged files created by the launcher are removed.
+Existing client files are never overwritten, and changed files are kept. A message lists conflicts and files
+or folders added under `~mods` or a synced mod folder. If the launcher was closed when the server stopped,
+cleanup runs when it next starts and finds no running server. The launcher remembers synced client locations
+even if the configured location changes.
+
+`.log` files are not copied, removed, or included in cleanup notices.
+
+The manifest in `~mods` tracks ownership. If it is missing, damaged, or from an older launcher version that
+did not record enough information, files are left untouched and the launcher reports the problem. Review the
+old files and manifest manually before syncing again.
 
 ## Mod profiles and load order
 

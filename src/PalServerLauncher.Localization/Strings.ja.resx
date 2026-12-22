@@ -1009,6 +1009,20 @@ REST API を有効にしますか？ランチャーはこれを使用してサ�
   <data name="Mods_LocalLabel" xml:space="preserve">
     <value>ローカル</value>
   </data>
+  <data name="Mods_RemoveFilesFailedBody" xml:space="preserve"><value>Mod ファイルを削除できませんでした。Mod はリストに残っています。</value></data>
+  <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>Mod ファイルを削除できませんでした。Mod はリストに残っています: {0}</value></data>
+  <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / アーカイブ</value></data>
+  <data name="Mods_InstallArchive" xml:space="preserve"><value>アーカイブをインストール</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>ローカルの ZIP または RAR アーカイブから Mod をインストールします。</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP または RAR Mod アーカイブ (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Mod アーカイブのインストールに失敗しました</value></data>
+  <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Mod アーカイブをインストールしました</value></data>
+  <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>選択したアーカイブを Palworld Mod として認識できませんでした。</value></data>
+  <data name="Mods_ArchiveInstalledBody" xml:space="preserve"><value>{0} をインストールしました。有効にして保存すると適用されます。</value></data>
+  <data name="Mods_NexusUnsupportedFile" xml:space="preserve"><value>受信したファイル: {0}
+ファイル名から判別した種類: {1}
+
+ファイルをインストールできませんでした。ZIP/RAR アーカイブと単体の .pak/.utoc/.ucas ファイルのみ対応しています。</value></data>
   <data name="Mods_DeleteModTip" xml:space="preserve">
     <value>この Mod を削除します（リストから削除し、ダウンロードしたファイルも削除します）。</value>
   </data>
@@ -2845,5 +2859,14 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   </data>
   <data name="ModLog_NoMatches" xml:space="preserve">
     <value>フィルターに一致するログ行はありません。</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeTitle" xml:space="preserve">
+    <value>クライアント MOD の整理</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeMessage" xml:space="preserve">
+    <value>追加、変更、または削除できなかったクライアントのファイルやフォルダーを保持しました:</value>
+  </data>
+  <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
+    <value>クライアントの同期に失敗したか、フォルダーが設定されていません。詳細はランチャーのログを確認してください。</value>
   </data>
 </root>

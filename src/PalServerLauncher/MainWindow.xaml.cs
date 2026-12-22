@@ -102,6 +102,9 @@ public partial class MainWindow : Window
         _viewModel.ConfirmUnknownServers = PromptUnknownServers;
         _viewModel.ShowTerminateFailure = ShowTerminateFailure;
         _viewModel.ConfirmSteamCmdFailure = ConfirmSteamCmdFailure;
+        _viewModel.ShowLocalClientSyncNotice = paths =>
+            ChoiceDialog.ShowWithDetail(this, Strings.Mods_ClientSyncNoticeTitle,
+                Strings.Mods_ClientSyncNoticeMessage, string.Join(Environment.NewLine, paths), null, Strings.Common_OK);
         _viewModel.PropertyChanged += OnMainViewModelPropertyChanged;
 
         Loaded += OnLoaded;

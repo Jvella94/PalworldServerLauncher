@@ -739,6 +739,7 @@ public sealed class ServerController : IDisposable
         {
             _logger.Debug("Startup scan: no running Palworld server found under the server root.");
             State = ServerState.Stopped;
+            CleanupLocalClientMods();
         }
         else
         {
@@ -1211,8 +1212,18 @@ public sealed class ServerController : IDisposable
         // Download + enable mods (or reconcile them off) so this boot reflects the current mod config. A
         // restart routes through here too, so it re-syncs. A failed sync never blocks the launch.
         await SyncModsAsync(ct).ConfigureAwait(false);
-
-        await LaunchServerAsync(ct).ConfigureAwait(false);
+        var clientSyncGeneration = ModService.ClientSyncGeneration;
+        var launchCompleted = false;
+        try
+        {
+            await LaunchServerAsync(ct).ConfigureAwait(false);
+            launchCompleted = true;
+        }
+        finally
+        {
+            if ((!launchCompleted || _relaunchGate.Suppressed) && !IsServerRunning)
+                CleanupLocalClientMods(clientSyncGeneration);
+        }
     }
 
     /// <summary>Take a backup on demand (the "Backup now" button). Fresh <c>/save</c> if running + REST usable.</summary>
@@ -2066,6 +2077,7 @@ public sealed class ServerController : IDisposable
     /// </summary>
     public async Task StopAllInstancesAsync(CancellationToken ct = default)
     {
+        var clientSyncGeneration = ModService.ClientSyncGeneration;
         await StopAsync(graceful: true, ct).ConfigureAwait(false);
 
         foreach (var proc in ProcessScanner.FindAllManagedServers(_config.ServerRoot))
@@ -2076,6 +2088,7 @@ public sealed class ServerController : IDisposable
                 {
                     _logger.Info($"Force-stopping extra server instance (PID {proc.Id}).");
                     proc.Kill(entireProcessTree: true);
+                    await WaitForExitAsync(proc, TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -2088,6 +2101,7 @@ public sealed class ServerController : IDisposable
             }
         }
         RunningInstanceCount = 0;
+        CleanupLocalClientMods(clientSyncGeneration);
     }
 
     /// <summary>Clamp a requested shutdown countdown to Palworld's minimum: POST /shutdown rejects waittime=0
@@ -2144,14 +2158,33 @@ public sealed class ServerController : IDisposable
     /// is what unblocks a graceful ladder that is dragging, so queueing it behind one would make Force Stop wait
     /// out the countdown it was pressed to escape.
     /// </summary>
-    private Task StopCoreAsync(bool graceful, int shutdownWaitSeconds, bool restarting, CancellationToken ct,
+    private async Task StopCoreAsync(bool graceful, int shutdownWaitSeconds, bool restarting, CancellationToken ct,
         Action<bool>? onShutdownRequested = null)
     {
-        if (!graceful)
-            return StopLadderAsync(graceful, shutdownWaitSeconds, restarting, ct, onShutdownRequested);
+        var clientSyncGeneration = ModService.ClientSyncGeneration;
+        try
+        {
+            if (!graceful)
+                await StopLadderAsync(graceful, shutdownWaitSeconds, restarting, ct, onShutdownRequested).ConfigureAwait(false);
+            else
+                await _stopGate.RunOrJoin(() =>
+                    StopLadderAsync(graceful, shutdownWaitSeconds, restarting, ct, onShutdownRequested)).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!restarting && !IsServerRunning)
+                CleanupLocalClientMods(clientSyncGeneration);
+        }
+    }
 
-        return _stopGate.RunOrJoin(() =>
-            StopLadderAsync(graceful, shutdownWaitSeconds, restarting, ct, onShutdownRequested));
+    private void CleanupLocalClientMods(long? expectedGeneration = null)
+    {
+        var running = ProcessScanner.FindAllManagedServers(_config.ServerRoot);
+        foreach (var process in running)
+            process.Dispose();
+        if (running.Count > 0)
+            return;
+        ModService.CleanupSyncedLocalClients(_config.LocalClientModsDirectory, expectedGeneration);
     }
 
     /// <summary>The shutdown ladder. <paramref name="shutdownWaitSeconds"/> is the in-game /shutdown countdown
@@ -2590,6 +2623,7 @@ public sealed class ServerController : IDisposable
 
     private void OnProcessExited(object? sender, EventArgs e)
     {
+        var clientSyncGeneration = ModService.ClientSyncGeneration;
         bool wasManual;
         bool reachedRunning;
         DateTime? startedUtc;
@@ -2631,6 +2665,7 @@ public sealed class ServerController : IDisposable
 
         if (!_config.RestartOnCrash)
         {
+            CleanupLocalClientMods(clientSyncGeneration);
             _logger.Info($"{summary} Auto-restart disabled.");
             FireAndForget(() => LogCrashReasonAsync(crashScanFromUtc), "Crash reason");
             return;
@@ -2652,6 +2687,7 @@ public sealed class ServerController : IDisposable
         }
         else
         {
+            CleanupLocalClientMods(clientSyncGeneration);
             State = ServerState.Backoff;
             _logger.Error($"{summary} Auto-restart suspended after repeated crashes. Fix the issue, then Start manually.");
             FireAndForget(() => LogCrashReasonAsync(crashScanFromUtc), "Crash reason");

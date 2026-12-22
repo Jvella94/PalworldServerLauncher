@@ -12,13 +12,14 @@ public class GitHubModClientTests
         using var http = new HttpClient(new Handler("""
             {"tag_name":"v2.0","assets":[
               {"name":"mod.zip","browser_download_url":"https://github.com/example/mod/releases/download/v2.0/mod.zip"},
+              {"name":"mod.RAR","browser_download_url":"https://github.com/example/mod/releases/download/v2.0/mod.RAR"},
               {"name":"readme.txt","browser_download_url":"https://github.com/example/mod/releases/download/v2.0/readme.txt"}
             ]}
             """));
         using var client = new GitHubModClient(http);
         var release = await client.GetLatestReleaseAsync(new Uri("https://github.com/example/mod/releases"));
         Assert.Equal("v2.0", release.Version);
-        Assert.Equal("mod.zip", Assert.Single(release.Files).Name);
+        Assert.Equal(new[] { "mod.zip", "mod.RAR" }, release.Files.Select(file => file.Name));
     }
 
     [Fact]

@@ -38,7 +38,7 @@ internal static class ModsPageTestAssertions
             () => Task.CompletedTask, () => { }, () => cancelled = true);
 
         var tabs = Descendants(editor).OfType<TabItem>().Select(tab => tab.Header?.ToString()).ToArray();
-        Assert.Equal(new[] { "Nexus / ZIP", "Frameworks", "Steam Workshop" }, tabs);
+        Assert.Equal(new[] { PalServerLauncher.Localization.Strings.Mods_ArchiveSources, "Frameworks", "Steam Workshop" }, tabs);
         var workshop = Descendants(editor).OfType<TabItem>()
             .Single(tab => Equals(tab.Header, "Steam Workshop"));
         var workshopButtons = Descendants((DependencyObject)workshop.Content).OfType<Button>().ToList();
@@ -46,7 +46,8 @@ internal static class ModsPageTestAssertions
         Assert.Contains(workshopButtons, button => Equals(button.Content, "Rollback"));
         Assert.Same(workshopButtons.Single(button => Equals(button.Content, "Update all")).Parent,
             workshopButtons.Single(button => Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_ScanFolderButton)).Parent);
-        var nexus = Descendants(editor).OfType<TabItem>().Single(tab => Equals(tab.Header, "Nexus / ZIP"));
+        var nexus = Descendants(editor).OfType<TabItem>()
+            .Single(tab => Equals(tab.Header, PalServerLauncher.Localization.Strings.Mods_ArchiveSources));
         Assert.Contains(Descendants((DependencyObject)nexus.Content).OfType<Button>(),
             button => Equals(button.Content, "Validate API Key"));
         Assert.DoesNotContain(Descendants((DependencyObject)nexus.Content).OfType<TextBlock>(),
@@ -214,12 +215,212 @@ internal static class ModsPageTestAssertions
         AssertNexusUpdateUsesSelectedFile(logger, cancel: false);
         AssertNexusUpdateUsesSelectedFile(logger, cancel: true);
         AssertNexusUpdateUsesSelectedFile(logger, cancel: false, mismatch: true);
+        AssertUnsupportedNexusFileShowsType(logger, "glass.7z", ".7z");
+        AssertUnsupportedNexusFileShowsType(logger, "glass", PalServerLauncher.Localization.Strings.ServerCmd_UnknownName);
+        AssertNexusRarInstalls(logger);
         AssertFrameworkNexusErrorsAreShown(logger);
         AssertUe4ssSourceStatus(logger);
         AssertLoosePakShowsLatestModification(logger);
         AssertLoosePakSelectionIsAppliedOnSave(logger);
+        AssertMissingPakCanBeRemovedAndSaved(logger);
         AssertNexusKeyModalEditsPendingSettings(logger);
         owner.Close();
+    }
+
+    private static void AssertUnsupportedNexusFileShowsType(Logger logger, string fileName, string expectedType)
+    {
+        var oldContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        var root = Path.Combine(Path.GetTempPath(), $"pal-ui-nexus-type-{Guid.NewGuid():N}");
+        using var http = new HttpClient(new NexusInstallHandler(fileName));
+        var config = new LauncherConfig { ServerRoot = root, NexusApiKey = "test-key" };
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, new ModService(root, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { })
+        {
+            NexusClientFactory = key => new NexusModsClient(key, http, http),
+        };
+        owner.Content = editor;
+        owner.Show();
+        var frame = new DispatcherFrame();
+        string? message = null;
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            if (Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault() is { } dialog)
+            {
+                message = Descendants(dialog).OfType<TextBlock>().First().Text;
+                dialog.Close();
+                frame.Continue = false;
+            }
+            if (DateTime.UtcNow > deadline)
+                frame.Continue = false;
+        };
+        try
+        {
+            Descendants(editor).OfType<TextBox>().Single(box =>
+                Equals(box.ToolTip, "Nexus Mods numeric mod id or full mod URL.")).Text = "123";
+            timer.Start();
+            Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Install Nexus mod"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (message is null)
+                Dispatcher.PushFrame(frame);
+            Assert.NotNull(message);
+            Assert.Contains(fileName, message);
+            Assert.Contains($"\nFile type from filename: {expectedType}", message);
+        }
+        finally
+        {
+            timer.Stop();
+            owner.Close();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            SynchronizationContext.SetSynchronizationContext(oldContext);
+        }
+    }
+
+    private sealed class NexusInstallHandler(string fileName) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.Equals("/glass", StringComparison.Ordinal) && fileName.EndsWith(".rar", StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(File.ReadAllBytes(
+                        Path.Combine(AppContext.BaseDirectory, "TestData", "ExampleRar5Solid.rar"))),
+                });
+            var content = path.EndsWith("/files.json", StringComparison.Ordinal)
+                ? $$"""{"files":[{"file_id":1,"name":"Glass","file_name":"{{fileName}}","is_primary":true}]}"""
+                : path.EndsWith("/download_link.json", StringComparison.Ordinal)
+                    ? """[{"URI":"https://download.example.test/glass"}]"""
+                    : path.EndsWith("/123.json", StringComparison.Ordinal)
+                        ? """{"name":"Glass"}"""
+                        : "unsupported content";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(content) });
+        }
+    }
+
+    private static void AssertNexusRarInstalls(Logger logger)
+    {
+        var oldContext = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        var root = Path.Combine(Path.GetTempPath(), $"pal-ui-nexus-rar-{Guid.NewGuid():N}");
+        using var http = new HttpClient(new NexusInstallHandler("glass.rar"));
+        var config = new LauncherConfig { ServerRoot = root, NexusApiKey = "test-key" };
+        var service = new ModService(root, logger);
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, service,
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { })
+        {
+            NexusClientFactory = key => new NexusModsClient(key, http, http),
+        };
+        owner.Content = editor;
+        owner.Show();
+        var frame = new DispatcherFrame();
+        string? title = null;
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            if (Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault() is { } dialog)
+            {
+                title = dialog.Title;
+                dialog.Close();
+                frame.Continue = false;
+            }
+            if (DateTime.UtcNow > deadline)
+                frame.Continue = false;
+        };
+        try
+        {
+            Descendants(editor).OfType<TextBox>().Single(box =>
+                Equals(box.ToolTip, "Nexus Mods numeric mod id or full mod URL.")).Text = "123";
+            timer.Start();
+            Descendants(editor).OfType<Button>().Single(button => Equals(button.Content, "Install Nexus mod"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (title is null)
+                Dispatcher.PushFrame(frame);
+            Assert.Equal("Nexus mod installed", title);
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")).Trim());
+        }
+        finally
+        {
+            timer.Stop();
+            owner.Close();
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            SynchronizationContext.SetSynchronizationContext(oldContext);
+        }
+    }
+
+    private static void AssertMissingPakCanBeRemovedAndSaved(Logger logger)
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            Mods = [new ModEntry { ModName = "MissingPak", FolderName = "MissingPak", Source = "LoosePak" }],
+        };
+        var owner = new Window { ShowInTaskbar = false };
+        var saved = false;
+        var editor = new ModsDialog(owner, config, logger, new ModService(root, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => saved = true, () => { })
+        {
+            SaveSettings = () => { },
+        };
+        owner.Content = editor;
+        owner.Show();
+        try
+        {
+            var unexpectedDialog = false;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+            timer.Tick += (_, _) =>
+            {
+                if (Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault() is not { } dialog)
+                    return;
+                var confirm = Descendants(dialog).OfType<Button>().FirstOrDefault(button =>
+                    Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_DeleteButton));
+                if (confirm is null)
+                {
+                    unexpectedDialog = true;
+                    dialog.Close();
+                }
+                else
+                    confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            };
+            timer.Start();
+            try
+            {
+                Descendants(editor).OfType<Button>()
+                    .Single(button => Equals(button.ToolTip, PalServerLauncher.Localization.Strings.Mods_DeleteModTip))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            finally { timer.Stop(); }
+            Assert.False(unexpectedDialog);
+            Assert.True(editor.HasUnsavedChanges);
+
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<ChoiceDialog>().Single();
+                Descendants(dialog).OfType<Button>().Single(button =>
+                    Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }));
+            Descendants(editor).OfType<Button>().Single(button =>
+                Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.True(saved);
+            Assert.Empty(config.Mods);
+        }
+        finally
+        {
+            owner.Close();
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
     }
 
     private static void AssertModLogAction(ModsDialog editor, Logger logger, string ue4ssDirectory)

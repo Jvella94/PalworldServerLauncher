@@ -1,0 +1,52 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "PalServerLauncher.Localization/1.0.0": {
+        "runtime": {
+          "PalServerLauncher.Localization.dll": {}
+        },
+        "resources": {
+          "de/PalServerLauncher.Localization.resources.dll": {
+            "locale": "de"
+          },
+          "es/PalServerLauncher.Localization.resources.dll": {
+            "locale": "es"
+          },
+          "fr/PalServerLauncher.Localization.resources.dll": {
+            "locale": "fr"
+          },
+          "ja/PalServerLauncher.Localization.resources.dll": {
+            "locale": "ja"
+          },
+          "ko/PalServerLauncher.Localization.resources.dll": {
+            "locale": "ko"
+          },
+          "pt-BR/PalServerLauncher.Localization.resources.dll": {
+            "locale": "pt-BR"
+          },
+          "ru/PalServerLauncher.Localization.resources.dll": {
+            "locale": "ru"
+          },
+          "zh-Hans/PalServerLauncher.Localization.resources.dll": {
+            "locale": "zh-Hans"
+          },
+          "zh-Hant/PalServerLauncher.Localization.resources.dll": {
+            "locale": "zh-Hant"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "PalServerLauncher.Localization/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

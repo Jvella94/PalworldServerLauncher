@@ -61,6 +61,7 @@ public sealed class GitHubModClient : IDisposable
     {
         var extension = Path.GetExtension(name);
         return extension.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".rar", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".pak", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".utoc", StringComparison.OrdinalIgnoreCase)
             || extension.Equals(".ucas", StringComparison.OrdinalIgnoreCase);

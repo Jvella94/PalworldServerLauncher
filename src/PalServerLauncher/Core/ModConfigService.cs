@@ -27,12 +27,12 @@ public sealed class ModConfigService
         var folderName = !string.IsNullOrWhiteSpace(entry.FolderName)
             ? entry.FolderName
             : (!string.IsNullOrWhiteSpace(entry.WorkshopId) ? entry.WorkshopId : entry.PackageName);
-        var bundleComponent = _modService.GetBundleIdentifiers(entry).FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(bundleComponent))
+        foreach (var bundleComponent in _modService.GetBundleIdentifiers(entry))
         {
             AddRoot(roots, Path.Combine(_modService.Ue4ssModsDir, bundleComponent));
             AddRoot(roots, Path.Combine(_modService.CustomUe4ssModsDir, bundleComponent));
-            AddRoot(roots, Path.Combine(_modService.PalSchemaContentDir, bundleComponent));
+            foreach (var root in _modService.PalSchemaPackageRoots)
+                AddRoot(roots, Path.Combine(root, bundleComponent));
         }
 
         if (entry.EffectiveLayout.Equals("UE4SS", StringComparison.OrdinalIgnoreCase))
@@ -42,7 +42,9 @@ public sealed class ModConfigService
         }
         else if (entry.EffectiveLayout.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
         {
-            AddRoot(roots, Path.Combine(_modService.PalSchemaContentDir, folderName));
+            var packageName = !string.IsNullOrWhiteSpace(entry.PackageName) ? entry.PackageName : folderName;
+            foreach (var root in _modService.PalSchemaPackageRoots)
+                AddRoot(roots, Path.Combine(root, packageName));
         }
         else if (!entry.EffectiveLayout.Equals("LoosePak", StringComparison.OrdinalIgnoreCase))
         {

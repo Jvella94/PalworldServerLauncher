@@ -101,6 +101,8 @@ public partial class MainViewModel : ObservableObject
     /// so the View can offer to enable the REST API. Not raised by re-validate / update on an existing install.</summary>
     public event Action? InstallFinished;
 
+    public Action<IReadOnlyList<string>>? ShowLocalClientSyncNotice { get; set; }
+
     /// <summary>Set by the View: confirm the first install (a multi-GB SteamCMD download) before it starts.
     /// Returns true to proceed. Only gates the Install button, Validate / Download-update aren't multi-GB.</summary>
     public Func<bool>? ConfirmInstall { get; set; }
@@ -187,6 +189,8 @@ public partial class MainViewModel : ObservableObject
         _metricsHistory.Load(_config.MetricsHistoryHours);
         InitLeadSlots();
         _controller = new ServerController(_config, _logger);
+        _controller.ModService.LocalClientSyncNotice += paths =>
+            _dispatcher.BeginInvoke(() => ShowLocalClientSyncNotice?.Invoke(paths));
         _restApiConfigured = _controller.IsRestApiConfigured;
 
         _controller.StateChanged += OnControllerStateChanged;

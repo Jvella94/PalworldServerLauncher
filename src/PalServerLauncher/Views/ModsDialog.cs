@@ -295,12 +295,12 @@ public sealed class ModsDialog : UserControl
             Strings.Mods_NexusKeyTip));
         nexusButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_ValidateNexusKey, () => _ = OnValidateNexusKey()),
             Strings.Mods_ValidateNexusKeyTip));
-        nexusButtons.Children.Add(ButtonWithTooltip(MakeButton("Install ZIP", OnInstallModZip),
-            "Install a regular mod from a local ZIP archive."));
+        nexusButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_InstallArchive, OnInstallModZip),
+            Strings.Mods_InstallArchiveTip));
         SpaceButtons(nexusButtons);
         nexusPanel.Children.Add(nexusButtons);
 
-        var nexusTab = new TabItem { Header = "Nexus / ZIP", Content = nexusPanel };
+        var nexusTab = new TabItem { Header = Strings.Mods_ArchiveSources, Content = nexusPanel };
         sourceTabs.Items.Add(nexusTab);
         nexusTab.Loaded += (_, _) =>
         {
@@ -416,7 +416,7 @@ public sealed class ModsDialog : UserControl
         _librarySearch.TextChanged += (_, _) => RebuildModList();
         Grid.SetColumn(_librarySearch, 0);
         _sourceFilter = new ComboBox { Margin = new Thickness(8, 0, 0, 0) };
-        foreach (var source in new[] { "All sources", "Steam", "Nexus", "ZIP", "LoosePak", "UE4SS", "PalSchema", "Local" })
+        foreach (var source in new[] { "All sources", "Steam", "Nexus", "ZIP", "RAR", "LoosePak", "UE4SS", "PalSchema", "Local" })
             _sourceFilter.Items.Add(source);
         _sourceFilter.SelectedIndex = 0;
         _sourceFilter.SelectionChanged += (_, _) => RebuildModList();
@@ -1044,7 +1044,7 @@ public sealed class ModsDialog : UserControl
         ChoiceDialog.Show(_owner, ok ? "Local client sync complete" : "Local client sync skipped",
             ok
                 ? $"Enabled Pak-family mods were synced to {ModService.ResolveLocalClientPaksDirectory(directory)}."
-                : "No local client folder was configured.",
+                : Strings.Mods_ClientSyncFailedMessage,
             Strings.Common_OK);
     }
 
@@ -1210,12 +1210,16 @@ public sealed class ModsDialog : UserControl
                     $"Could not download {file.Name}.\n\n{client.LastError}", Strings.Common_OK);
                 return;
             }
-            var entry = _modService.InstallNexusArchive(archive,
-                string.IsNullOrWhiteSpace(file.FileName) ? file.Name : file.FileName, modId);
+            var fileName = string.IsNullOrWhiteSpace(file.FileName) ? file.Name : file.FileName;
+            var entry = _modService.InstallNexusArchive(archive, fileName, modId);
             if (entry is null)
             {
+                var extension = Path.GetExtension(fileName);
                 ChoiceDialog.Show(_owner, "Unsupported Nexus file",
-                    "Only ZIP archives and loose .pak/.utoc/.ucas files are supported.", Strings.Common_OK);
+                    string.Format(Strings.Mods_NexusUnsupportedFile,
+                        string.IsNullOrWhiteSpace(fileName) ? Strings.ServerCmd_UnknownName : Path.GetFileName(fileName),
+                        string.IsNullOrWhiteSpace(extension) ? Strings.ServerCmd_UnknownName : extension),
+                    Strings.Common_OK);
                 return;
             }
             entry.NexusFileId = file.FileId;
@@ -1273,24 +1277,33 @@ public sealed class ModsDialog : UserControl
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Install mod ZIP",
-            Filter = "ZIP mod archives (*.zip)|*.zip",
+            Title = Strings.Mods_InstallArchive,
+            Filter = Strings.Mods_ArchiveFilter,
             Multiselect = false,
         };
         if (dialog.ShowDialog(_owner) != true)
             return;
-        var entry = _modService.InstallLocalModZip(dialog.FileName);
+        ModEntry? entry;
+        try
+        {
+            entry = _modService.InstallLocalModZip(dialog.FileName);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_ArchiveInstallFailed, ex.Message, Strings.Common_OK);
+            return;
+        }
         if (entry is null)
         {
-            ChoiceDialog.Show(_owner, "ZIP mod install failed",
-                "The selected archive could not be recognized as a Palworld mod.", Strings.Common_OK);
+            ChoiceDialog.Show(_owner, Strings.Mods_ArchiveInstallFailed,
+                Strings.Mods_ArchiveUnrecognized, Strings.Common_OK);
             return;
         }
         _rows.Add(BuildRow(entry));
         RebuildModList();
         RefreshDependencyStatus();
-        ChoiceDialog.Show(_owner, "ZIP mod installed",
-            $"{entry.ModName} was installed. Enable it and save to apply it.", Strings.Common_OK);
+        ChoiceDialog.Show(_owner, Strings.Mods_ArchiveInstallSucceeded,
+            string.Format(Strings.Mods_ArchiveInstalledBody, entry.ModName), Strings.Common_OK);
     }
 
     private async Task OnInstallPalSchemaFramework()
@@ -2089,8 +2102,8 @@ public sealed class ModsDialog : UserControl
         RebuildModList();
     }
 
-    /// <summary>Confirm, then delete the mod's source folder and drop it from the list. The server clears its
-    /// deployed copy on the next restart. The file delete is best-effort, a failure still removes the row.</summary>
+    /// <summary>Confirm, then delete the mod's source and drop it from the list. The server clears its
+    /// deployed copy on the next restart.</summary>
     private void DeleteRow(ModEntry entry)
     {
         if (ChoiceDialog.Show(_owner, Strings.Mods_DeleteTitle,
@@ -2100,19 +2113,21 @@ public sealed class ModsDialog : UserControl
         {
             if (!_modService.MoveModEntrySourceToRecycleBin(entry))
             {
-                ChoiceDialog.Show(_owner, "Mod is not available",
-                    "The mod folder could not be found or moved to the Recycle Bin.", Strings.Common_OK);
+                ChoiceDialog.Show(_owner, Strings.Mods_DeleteFailedTitle,
+                    Strings.Mods_RemoveFilesFailedBody, Strings.Common_OK);
                 return;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ChoiceDialog.Show(_owner, Strings.Mods_DeleteFailedTitle,
-                string.Format(Strings.Mods_DeleteFailedBody, ex.Message), Strings.Common_OK);
+                string.Format(Strings.Mods_RemoveFilesFailedDetail, ex.Message), Strings.Common_OK);
+            return;
         }
         _rows.RemoveAll(r => ReferenceEquals(r.Entry, entry));
         RebuildModList();
         RefreshWarning();
+        RefreshPendingStatus();
     }
 
     /// <summary>The folder under Mods\Workshop for this entry: the WorkshopId for a downloaded mod, else the

@@ -1055,6 +1055,20 @@ REST API на этом сервере пока не включён, поэтом
   <data name="Mods_LocalLabel" xml:space="preserve">
     <value>локальный</value>
   </data>
+  <data name="Mods_RemoveFilesFailedBody" xml:space="preserve"><value>Не удалось удалить файлы мода. Мод остается в списке.</value></data>
+  <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>Не удалось удалить файлы мода. Мод остается в списке: {0}</value></data>
+  <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / Архивы</value></data>
+  <data name="Mods_InstallArchive" xml:space="preserve"><value>Установить архив</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Установить мод из локального архива ZIP или RAR.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>Архивы модов ZIP или RAR (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Не удалось установить архив мода</value></data>
+  <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Архив мода установлен</value></data>
+  <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>Выбранный архив не распознан как мод Palworld.</value></data>
+  <data name="Mods_ArchiveInstalledBody" xml:space="preserve"><value>{0} установлен. Включите его и сохраните изменения.</value></data>
+  <data name="Mods_NexusUnsupportedFile" xml:space="preserve"><value>Полученный файл: {0}
+Тип по имени файла: {1}
+
+Не удалось установить файл. Поддерживаются только архивы ZIP/RAR и отдельные файлы .pak/.utoc/.ucas.</value></data>
   <data name="Mods_DeleteModTip" xml:space="preserve">
     <value>Удалить этот мод (удаляет его из списка и удаляет скачанные файлы).</value>
   </data>
@@ -2912,5 +2926,14 @@ REST API на этом сервере пока не включён, поэтом
   </data>
   <data name="ModLog_NoMatches" xml:space="preserve">
     <value>Нет строк журнала, соответствующих фильтрам.</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeTitle" xml:space="preserve">
+    <value>Очистка модов клиента</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeMessage" xml:space="preserve">
+    <value>Эти файлы или папки были добавлены, изменены или не могли быть удалены. Они сохранены:</value>
+  </data>
+  <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
+    <value>Не удалось синхронизировать клиент или его папка не настроена. Подробности см. в журнале лаунчера.</value>
   </data>
 </root>

@@ -10,6 +10,471 @@ public class FrameworkInstallTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void Installs_palschema_json_blueprints_to_the_runtime_mods_folder(bool nexus)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-json-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-json-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                CreateEntry(archive, "Example/blueprints/Rules.json", """{"Example":{}}""");
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = nexus
+                ? service.InstallNexusArchive(File.ReadAllBytes(zip), "Example.zip", 2872)
+                : service.InstallLocalModZip(zip);
+
+            Assert.NotNull(entry);
+            Assert.Equal("Example", entry.PackageName);
+            var serverFile = Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods",
+                "Example", "blueprints", "Rules.json");
+            Assert.True(File.Exists(serverFile));
+            Assert.Contains(serverFile, new ModConfigService(service).Discover(entry));
+            Assert.False(service.PalSchemaInstalled);
+            Assert.Contains(service.ScanDetectedModEntries(), mod => mod.PackageName == "Example");
+
+            var clientRoot = Path.Combine(root, "client");
+            Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
+            Assert.True(File.Exists(Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods",
+                "PalSchema", "mods", "Example", "blueprints", "Rules.json")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Installs_palschema_content_into_the_existing_workshop_runtime()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-workshop-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-workshop-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                CreateEntry(archive, "Example/blueprints/Rules.json", "{}");
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(Path.Combine(service.Ue4ssModsDir, "PalSchema"));
+
+            Assert.NotNull(service.InstallLocalModZip(zip));
+            Assert.True(File.Exists(Path.Combine(service.Ue4ssModsDir, "PalSchema", "mods",
+                "Example", "blueprints", "Rules.json")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Installs_palschema_archive_with_a_root_blueprints_folder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-root-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-root-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                CreateEntry(archive, "blueprints/Rules.json", "{}");
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = Assert.IsType<ModEntry>(service.InstallLocalModZip(zip));
+
+            Assert.True(File.Exists(Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods",
+                entry.PackageName, "blueprints", "Rules.json")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Installs_palschema_raw_jsonc_archive_to_the_runtime_blueprints_folder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-raw-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-raw-{Guid.NewGuid():N}.zip");
+        const string content = "// PalSchema mod\n{\n  \"DT_ArenaSoloRewardTable\": {}\n}\n";
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                CreateEntry(archive, "SoloArenaRewardModifier/raw/solo_arena_reward_modifier.jsonc", content);
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = service.InstallLocalModZip(zip);
+
+            Assert.NotNull(entry);
+            Assert.Equal("SoloArenaRewardModifier", entry!.PackageName);
+            var installedFile = Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods",
+                "SoloArenaRewardModifier", "blueprints", "solo_arena_reward_modifier.jsonc");
+            Assert.Equal(content, File.ReadAllText(installedFile));
+            Assert.Contains(installedFile, new ModConfigService(service).Discover(entry));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Unrelated_jsonc_archive_is_not_installed_as_palschema()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-unrelated-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-unrelated-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                CreateEntry(archive, "SoloArenaRewardModifier/config/solo_arena_reward_modifier.jsonc", "{}");
+
+            var service = new ModService(root, new Logger(verbose: false));
+
+            Assert.Null(service.InstallLocalModZip(zip));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Installs_prepackaged_palschema_archive_as_one_bundle()
+    {
+        const string mainPackage = "ZZZ_MelwenMods - Better Lucky Pals";
+        const string patchPackage = "ZZZ_MelwenMods - Permanent Surgery Implants BLP Patch";
+        const string rawContent = "// Better Lucky Pals\n{}";
+        const string mainTranslation = "{ \"text\": \"Better Lucky Pals\" }";
+        const string patchTranslation = "{ \"text\": \"Implant patch\" }";
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-bundle-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-bundle-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive,
+                    $"Mods/PalSchema/mods/{mainPackage}/raw/betterlucky_passive.jsonc", rawContent);
+                CreateEntry(archive,
+                    $"Mods/PalSchema/mods/{mainPackage}/translations/en/betterlucky_text.jsonc", mainTranslation);
+                CreateEntry(archive,
+                    $"Mods/PalSchema/mods/{patchPackage}/translations/en/blppatch_luckyimplant_en.jsonc",
+                    patchTranslation);
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = service.InstallLocalModZip(zip);
+
+            Assert.NotNull(entry);
+            Assert.Equal(mainPackage, entry!.PackageName);
+            Assert.NotEmpty(entry.BundleId);
+            var runtimeMods = Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods");
+            Assert.Equal(rawContent, File.ReadAllText(Path.Combine(runtimeMods, mainPackage,
+                "raw", "betterlucky_passive.jsonc")));
+            Assert.Equal(mainTranslation, File.ReadAllText(Path.Combine(runtimeMods, mainPackage,
+                "translations", "en", "betterlucky_text.jsonc")));
+            Assert.Equal(patchTranslation, File.ReadAllText(Path.Combine(runtimeMods, patchPackage,
+                "translations", "en", "blppatch_luckyimplant_en.jsonc")));
+            var detected = Assert.Single(service.ScanDetectedModEntries());
+            Assert.Equal(entry.BundleId, detected.BundleId);
+
+            var configFiles = new ModConfigService(service).Discover(entry);
+            Assert.Contains(Path.Combine(runtimeMods, mainPackage, "raw", "betterlucky_passive.jsonc"), configFiles);
+            Assert.Contains(Path.Combine(runtimeMods, mainPackage, "translations", "en", "betterlucky_text.jsonc"),
+                configFiles);
+            Assert.Contains(Path.Combine(runtimeMods, patchPackage, "translations", "en",
+                "blppatch_luckyimplant_en.jsonc"), configFiles);
+
+            var clientRoot = Path.Combine(root, "client");
+            Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
+            var clientMods = Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods",
+                "PalSchema", "mods");
+            Assert.Equal(rawContent, File.ReadAllText(Path.Combine(clientMods, mainPackage,
+                "raw", "betterlucky_passive.jsonc")));
+            Assert.Equal(mainTranslation, File.ReadAllText(Path.Combine(clientMods, mainPackage,
+                "translations", "en", "betterlucky_text.jsonc")));
+            Assert.Equal(patchTranslation, File.ReadAllText(Path.Combine(clientMods, patchPackage,
+                "translations", "en", "blppatch_luckyimplant_en.jsonc")));
+
+            Assert.True(service.MoveModEntrySourceToRecycleBin(entry));
+            Assert.False(Directory.Exists(Path.Combine(runtimeMods, mainPackage)));
+            Assert.False(Directory.Exists(Path.Combine(runtimeMods, patchPackage)));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Bundled_palschema_archive_with_pak_keeps_all_package_identifiers(bool withUe4ss)
+    {
+        const string mainPackage = "ZZZ_MelwenMods - Better Lucky Pals";
+        const string patchPackage = "ZZZ_MelwenMods - Permanent Surgery Implants BLP Patch";
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-pak-bundle-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-pak-bundle-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive,
+                    $"Mods/PalSchema/mods/{mainPackage}/raw/betterlucky_passive.jsonc", "{}");
+                CreateEntry(archive,
+                    $"Mods/PalSchema/mods/{patchPackage}/translations/en/blppatch_luckyimplant_en.jsonc", "{}");
+                CreateEntry(archive, "BetterLucky_P.pak", "pak");
+                if (withUe4ss)
+                {
+                    CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/BetterLucky/enabled.txt", "true");
+                    CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/BetterLucky/Scripts/main.lua", "print('mod')");
+                }
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = service.InstallLocalModZip(zip);
+
+            Assert.NotNull(entry);
+            var identifiers = service.GetBundleIdentifiers(entry!);
+            Assert.Contains(mainPackage, identifiers);
+            Assert.Contains(patchPackage, identifiers);
+            Assert.True(service.MoveModEntrySourceToRecycleBin(entry!));
+            Assert.False(Directory.Exists(Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods",
+                mainPackage)));
+            Assert.False(Directory.Exists(Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods",
+                patchPackage)));
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "BetterLucky_P.pak")));
+            if (withUe4ss)
+                Assert.False(Directory.Exists(Path.Combine(service.CustomUe4ssModsDir, "BetterLucky")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Legacy_palschema_package_remains_discoverable_and_syncs_to_the_runtime_layout()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-legacy-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var package = Path.Combine(service.PalSchemaContentDir, "Example", "blueprints");
+            Directory.CreateDirectory(package);
+            var blueprint = Path.Combine(package, "Rules.jsonc");
+            File.WriteAllText(blueprint, "{}");
+            var entry = Assert.Single(service.ScanDetectedModEntries());
+            Assert.Contains(blueprint, new ModConfigService(service).Discover(entry));
+            var clientRoot = Path.Combine(root, "client");
+            Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
+            Assert.True(File.Exists(Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods",
+                "PalSchema", "mods", "Example", "blueprints", "Rules.jsonc")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Reinstalling_a_legacy_palschema_package_places_it_in_the_runtime_folder()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-reinstall-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-reinstall-{Guid.NewGuid():N}.zip");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var legacy = Path.Combine(service.PalSchemaContentDir, "Example", "blueprints");
+            Directory.CreateDirectory(legacy);
+            File.WriteAllText(Path.Combine(legacy, "Rules.json"), "old");
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                CreateEntry(archive, "Example/blueprints/Rules.json", "new");
+
+            Assert.NotNull(service.InstallLocalModZip(zip));
+            Assert.Equal("new", File.ReadAllText(Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods",
+                "Example", "blueprints", "Rules.json")));
+            Assert.Equal("old", File.ReadAllText(Path.Combine(legacy, "Rules.json")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Theory]
+    [InlineData("ExampleRar4.rar")]
+    [InlineData("ExampleRar5Solid.rar")]
+    public void Installs_loose_pak_files_from_a_nexus_rar(string fixture)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-rar-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var archive = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", fixture));
+
+            var entry = service.InstallNexusArchive(archive, fixture, 4242);
+
+            Assert.NotNull(entry);
+            Assert.Equal("Nexus", entry.Source);
+            Assert.Equal("Example", entry.FolderName);
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")).Trim());
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc")).Trim());
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("ExampleRar4.rar")]
+    [InlineData("ExampleRar5Solid.rar")]
+    public void Installs_loose_pak_files_from_a_local_rar(string fixture)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-local-rar-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var archive = Path.Combine(AppContext.BaseDirectory, "TestData", fixture);
+
+            var entry = service.InstallLocalModZip(archive);
+
+            Assert.NotNull(entry);
+            Assert.Equal("Example", entry.FolderName);
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")).Trim());
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc")).Trim());
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Rejects_rar_entries_that_escape_the_staging_directory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-rar-traversal-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var archive = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "TraversalRar4.rar"));
+
+            var error = Assert.Throws<InvalidDataException>(() => service.InstallNexusArchive(archive, "mod.rar", 4242));
+            Assert.Contains("unsafe path", error.Message);
+            Assert.False(File.Exists(Path.Combine(root, "evil.pak")));
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "Example.utoc")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Reports_a_corrupt_rar_as_an_invalid_archive()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-invalid-rar-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Assert.Throws<InvalidDataException>(() => service.InstallNexusArchive([1, 2, 3], "broken.rar", 4242));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Detects_zip_content_even_when_nexus_filename_has_a_rar_extension()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-misnamed-archive-{Guid.NewGuid():N}");
+        try
+        {
+            using var buffer = new MemoryStream();
+            using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+                CreateEntry(archive, "Example.pak", "zip content");
+            var service = new ModService(root, new Logger(verbose: false));
+
+            var entry = service.InstallNexusArchive(buffer.ToArray(), "example.rar", 4242);
+
+            Assert.NotNull(entry);
+            Assert.Equal("zip content", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Removing_a_missing_bundle_clears_its_registration_before_a_pak_is_reinstalled()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-missing-bundle-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"missing-bundle-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "Pal/Content/Paks/~mods/Glass_P.pak", "pak");
+                CreateEntry(archive, "Glass/blueprints/Feature.jsonc", "{}");
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = Assert.IsType<ModEntry>(service.InstallLocalModZip(zip));
+            File.Delete(Path.Combine(service.LoosePaksDir, "Glass_P.pak"));
+            Directory.Delete(Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods", "Glass"), recursive: true);
+
+            Assert.True(service.MoveModEntrySourceToRecycleBin(entry));
+
+            File.WriteAllText(Path.Combine(service.LoosePaksDir, "Glass_P.pak"), "reinstalled");
+            var detected = Assert.Single(service.ScanDetectedModEntries());
+            Assert.True(string.IsNullOrEmpty(detected.BundleId));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Removing_a_missing_loose_pak_succeeds_without_touching_other_mods()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-missing-pak-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var unrelated = Path.Combine(service.LoosePaksDir, "Other.pak");
+            File.WriteAllText(unrelated, "other");
+
+            Assert.True(service.MoveModEntrySourceToRecycleBin(new ModEntry
+            {
+                Source = "LoosePak", FolderName = "Glass_P", PackageName = "Glass_P",
+            }));
+            Assert.True(File.Exists(unrelated));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Removing_a_locked_loose_pak_reports_failure()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-locked-pak-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Glass_P.pak");
+            File.WriteAllText(pak, "pak");
+            using (File.Open(pak, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Assert.False(service.MoveModEntrySourceToRecycleBin(new ModEntry
+                {
+                    Source = "LoosePak", FolderName = "Glass_P",
+                }));
+                Assert.True(File.Exists(pak));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void Nexus_bundles_keep_pak_and_framework_content_available(bool ue4ss)
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-bundle-{Guid.NewGuid():N}");
@@ -45,7 +510,7 @@ public class FrameworkInstallTests
             Assert.True(File.Exists(Path.Combine(clientRoot, "Pal", "Content", "Paks", "~mods", "DifferentPak_P.pak")));
             var frameworkFile = ue4ss
                 ? Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "ScriptFolder", "Scripts", "main.lua")
-                : Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "PalSchema", "Content", "SchemaFolder", "blueprints", "Feature.jsonc");
+                : Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "PalSchema", "mods", "SchemaFolder", "blueprints", "Feature.jsonc");
             Assert.True(File.Exists(frameworkFile));
 
             Assert.True(service.MoveModEntrySourceToRecycleBin(entry));
@@ -57,7 +522,7 @@ public class FrameworkInstallTests
             }
             else
             {
-                Assert.False(Directory.Exists(Path.Combine(service.PalSchemaContentDir, "SchemaFolder")));
+                Assert.False(Directory.Exists(Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods", "SchemaFolder")));
             }
         }
         finally
@@ -196,10 +661,9 @@ public class FrameworkInstallTests
             Assert.Equal("BaseCampItemStacker", entry.PackageName);
             Assert.True(entry.TimeInstalled > 0);
             Assert.True(File.Exists(Path.Combine(
-                LauncherConfig.ServerDir(root),
-                "Mods",
+                service.CustomUe4ssModsDir,
                 "PalSchema",
-                "Content",
+                "mods",
                 "BaseCampItemStacker",
                 "blueprints",
                 "BaseCampItemStacker.jsonc")));
@@ -280,7 +744,7 @@ public class FrameworkInstallTests
             var clientRoot = Path.Combine(root, "client");
             Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
             Assert.True(File.Exists(Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods",
-                "PalSchema", "Content", "BaseCampItemStacker", "blueprints", "BaseCampItemStacker.jsonc")));
+                "PalSchema", "mods", "BaseCampItemStacker", "blueprints", "BaseCampItemStacker.jsonc")));
         }
         finally
         {
@@ -317,7 +781,7 @@ public class FrameworkInstallTests
                 "ue4ss",
                 "Mods",
                 "PalSchema",
-                "Content",
+                "mods",
                 "BaseCampItemStacker",
                 "blueprints",
                 "BaseCampItemStacker.jsonc")));
@@ -574,10 +1038,9 @@ public class FrameworkInstallTests
             Assert.True(service.MoveModEntrySourceToRecycleBin(entry!));
 
             Assert.False(Directory.Exists(Path.Combine(
-                LauncherConfig.ServerDir(root),
-                "Mods",
+                service.CustomUe4ssModsDir,
                 "PalSchema",
-                "Content",
+                "mods",
                 "BaseCampItemStacker")));
         }
         finally

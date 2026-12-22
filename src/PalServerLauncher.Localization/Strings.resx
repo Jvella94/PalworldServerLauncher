@@ -1019,6 +1019,18 @@ Full details in:
   <data name="Mods_RemoteSteamUnavailable" xml:space="preserve"><value>Steam Workshop updating is unavailable.</value></data>
   <data name="Mods_RemoteCheckTip" xml:space="preserve"><value>Check linked Steam Workshop, Nexus, and GitHub sources for updates without downloading mods.</value></data>
   <data name="Mods_NexusInstallTip" xml:space="preserve"><value>Download and install a Nexus Mods Palworld mod by ID or URL. Choose a file when the release has multiple variants.</value></data>
+  <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / Archives</value></data>
+  <data name="Mods_InstallArchive" xml:space="preserve"><value>Install archive</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Install a mod from a local ZIP or RAR archive.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP or RAR mod archives (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Mod archive install failed</value></data>
+  <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Mod archive installed</value></data>
+  <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>The selected archive could not be recognized as a Palworld mod.</value></data>
+  <data name="Mods_ArchiveInstalledBody" xml:space="preserve"><value>{0} was installed. Enable it and save to apply it.</value></data>
+  <data name="Mods_NexusUnsupportedFile" xml:space="preserve"><value>Received file: {0}
+File type from filename: {1}
+
+The file could not be installed. Only ZIP/RAR archives and loose .pak/.utoc/.ucas files are supported.</value></data>
   <data name="Mods_Title" xml:space="preserve">
     <value>Mods</value>
   </data>
@@ -1171,6 +1183,12 @@ Full details in:
   </data>
   <data name="Mods_DeleteModTip" xml:space="preserve">
     <value>Delete this mod (removes it from the list and deletes its downloaded files).</value>
+  </data>
+  <data name="Mods_RemoveFilesFailedBody" xml:space="preserve">
+    <value>Could not remove the mod files. The mod is still in the list.</value>
+  </data>
+  <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve">
+    <value>Could not remove the mod files. The mod is still in the list: {0}</value>
   </data>
   <data name="Mods_EmptyList" xml:space="preserve">
     <value>No mods yet. Add a Workshop id above, or drop mod folders into the mods folder and Scan.</value>
@@ -2906,5 +2924,14 @@ Import it that way?</value>
   </data>
   <data name="ModLog_NoMatches" xml:space="preserve">
     <value>No log lines match the selected filters.</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeTitle" xml:space="preserve">
+    <value>Local client mod cleanup</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeMessage" xml:space="preserve">
+    <value>These client files or folders were added, changed, or could not be removed. They were kept:</value>
+  </data>
+  <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
+    <value>Local client sync failed or no client folder was configured. Check the launcher log for details.</value>
   </data>
 </root>

@@ -1070,6 +1070,20 @@ Alle Details unter:
   <data name="Mods_LocalLabel" xml:space="preserve">
     <value>lokal</value>
   </data>
+  <data name="Mods_RemoveFilesFailedBody" xml:space="preserve"><value>Die Mod-Dateien konnten nicht entfernt werden. Der Mod bleibt in der Liste.</value></data>
+  <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>Die Mod-Dateien konnten nicht entfernt werden. Der Mod bleibt in der Liste: {0}</value></data>
+  <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / Archive</value></data>
+  <data name="Mods_InstallArchive" xml:space="preserve"><value>Archiv installieren</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Eine Mod aus einem lokalen ZIP- oder RAR-Archiv installieren.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>ZIP- oder RAR-Modarchive (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Modarchiv-Installation fehlgeschlagen</value></data>
+  <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Modarchiv installiert</value></data>
+  <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>Das ausgewählte Archiv wurde nicht als Palworld-Mod erkannt.</value></data>
+  <data name="Mods_ArchiveInstalledBody" xml:space="preserve"><value>{0} wurde installiert. Zum Anwenden aktivieren und speichern.</value></data>
+  <data name="Mods_NexusUnsupportedFile" xml:space="preserve"><value>Empfangene Datei: {0}
+Dateityp laut Dateiname: {1}
+
+Die Datei konnte nicht installiert werden. Nur ZIP-/RAR-Archive und einzelne .pak-/ .utoc-/ .ucas-Dateien werden unterstützt.</value></data>
   <data name="Mods_DeleteModTip" xml:space="preserve">
     <value>Löscht diesen Mod (entfernt ihn aus der Liste und löscht seine heruntergeladenen Dateien).</value>
   </data>
@@ -2937,5 +2951,14 @@ So importieren?</value>
   </data>
   <data name="ModLog_NoMatches" xml:space="preserve">
     <value>Keine Protokollzeilen entsprechen den Filtern.</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeTitle" xml:space="preserve">
+    <value>Bereinigung lokaler Client-Mods</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeMessage" xml:space="preserve">
+    <value>Diese Dateien oder Ordner wurden hinzugefügt, geändert oder konnten nicht entfernt werden. Sie wurden beibehalten:</value>
+  </data>
+  <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
+    <value>Die Synchronisierung ist fehlgeschlagen oder es wurde kein Client-Ordner festgelegt. Details stehen im Launcher-Protokoll.</value>
   </data>
 </root>

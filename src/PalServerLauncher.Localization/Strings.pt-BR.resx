@@ -1055,6 +1055,20 @@ Detalhes completos em:
   <data name="Mods_LocalLabel" xml:space="preserve">
     <value>local</value>
   </data>
+  <data name="Mods_RemoveFilesFailedBody" xml:space="preserve"><value>Não foi possível remover os arquivos do mod. O mod permanece na lista.</value></data>
+  <data name="Mods_RemoveFilesFailedDetail" xml:space="preserve"><value>Não foi possível remover os arquivos do mod. O mod permanece na lista: {0}</value></data>
+  <data name="Mods_ArchiveSources" xml:space="preserve"><value>Nexus / Arquivos</value></data>
+  <data name="Mods_InstallArchive" xml:space="preserve"><value>Instalar arquivo</value></data>
+  <data name="Mods_InstallArchiveTip" xml:space="preserve"><value>Instalar um mod de um arquivo ZIP ou RAR local.</value></data>
+  <data name="Mods_ArchiveFilter" xml:space="preserve"><value>Arquivos de mods ZIP ou RAR (*.zip;*.rar)|*.zip;*.rar</value></data>
+  <data name="Mods_ArchiveInstallFailed" xml:space="preserve"><value>Falha ao instalar o arquivo do mod</value></data>
+  <data name="Mods_ArchiveInstallSucceeded" xml:space="preserve"><value>Arquivo do mod instalado</value></data>
+  <data name="Mods_ArchiveUnrecognized" xml:space="preserve"><value>O arquivo selecionado não foi reconhecido como um mod de Palworld.</value></data>
+  <data name="Mods_ArchiveInstalledBody" xml:space="preserve"><value>{0} foi instalado. Ative e salve para aplicar.</value></data>
+  <data name="Mods_NexusUnsupportedFile" xml:space="preserve"><value>Arquivo recebido: {0}
+Tipo pelo nome do arquivo: {1}
+
+Não foi possível instalar o arquivo. Apenas arquivos ZIP/RAR e arquivos individuais .pak/.utoc/.ucas são compatíveis.</value></data>
   <data name="Mods_DeleteModTip" xml:space="preserve">
     <value>Excluir este mod (remove-o da lista e exclui seus arquivos baixados).</value>
   </data>
@@ -2912,5 +2926,14 @@ Importar dessa forma?</value>
   </data>
   <data name="ModLog_NoMatches" xml:space="preserve">
     <value>Nenhuma linha corresponde aos filtros.</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeTitle" xml:space="preserve">
+    <value>Limpeza de mods do cliente</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeMessage" xml:space="preserve">
+    <value>Estes arquivos ou pastas foram adicionados, alterados ou não puderam ser removidos. Eles foram mantidos:</value>
+  </data>
+  <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
+    <value>A sincronização falhou ou a pasta do cliente não foi configurada. Consulte o registro do launcher para obter detalhes.</value>
   </data>
 </root>
