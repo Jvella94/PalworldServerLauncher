@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
 using System.IO.Compression;
@@ -30,7 +31,9 @@ internal static class ModsPageTestAssertions
         };
         var modService = new ModService(config.ServerRoot, logger);
         var cancelled = false;
-        var editor = new ModsDialog(new Window(), config, logger, modService,
+        var owner = new Window();
+        new System.Windows.Interop.WindowInteropHelper(owner).EnsureHandle();
+        var editor = new ModsDialog(owner, config, logger, modService,
             (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
             () => Task.CompletedTask, () => { }, () => cancelled = true);
 
@@ -89,6 +92,20 @@ internal static class ModsPageTestAssertions
         AssertRemoteSourceIcons(logger);
         AssertModLogAction(editor, logger, modService.CustomUe4ssDir);
         AssertFrameworkLogViewer(editor, modService);
+        var benchmarkLines = Enumerable.Range(0, 20000)
+            .Select(index => new ModLogLine("large.log", $"[info] line {index}")).ToArray();
+        var benchmarkSnapshot = new ModLogSnapshot(["large.log"], benchmarkLines, []);
+        var benchmark = new ModLogViewer(owner, "benchmark", "", "", "", benchmarkSnapshot,
+            () => Task.FromResult(benchmarkSnapshot), logger);
+        try
+        {
+            var largeOutput = Descendants(benchmark).OfType<RichTextBox>().Single();
+            var largeText = new TextRange(largeOutput.Document.ContentStart, largeOutput.Document.ContentEnd).Text;
+            Assert.Contains("[info] line 0", largeText);
+            Assert.Contains("[info] line 19999", largeText);
+            Assert.InRange(largeOutput.Document.Blocks.OfType<Paragraph>().Single().Inlines.Count, 1, 5);
+        }
+        finally { benchmark.Close(); }
         Assert.False(editor.HasUnsavedChanges);
 
         var enable = Descendants(editor).OfType<CheckBox>()
@@ -202,6 +219,7 @@ internal static class ModsPageTestAssertions
         AssertLoosePakShowsLatestModification(logger);
         AssertLoosePakSelectionIsAppliedOnSave(logger);
         AssertNexusKeyModalEditsPendingSettings(logger);
+        owner.Close();
     }
 
     private static void AssertModLogAction(ModsDialog editor, Logger logger, string ue4ssDirectory)
@@ -214,17 +232,22 @@ internal static class ModsPageTestAssertions
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var frame = new DispatcherFrame();
         string? details = null;
+        Exception? inspectionError = null;
         var deadline = DateTime.UtcNow.AddSeconds(5);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
         timer.Tick += (_, _) =>
         {
-            var dialog = Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault();
+            var dialog = Application.Current.Windows.OfType<ModLogViewer>().FirstOrDefault(window => window.IsLoaded);
             if (dialog is not null)
             {
-                Assert.Equal(0d, dialog.Opacity);
-                details = Descendants(dialog).OfType<TextBox>().Single().Text;
-                dialog.Close();
-                frame.Continue = false;
+                try
+                {
+                    Assert.Equal(0d, dialog.Opacity);
+                    var output = Descendants(dialog).OfType<RichTextBox>().Single();
+                    details = new TextRange(output.Document.ContentStart, output.Document.ContentEnd).Text;
+                }
+                catch (Exception ex) { inspectionError = ex; }
+                finally { dialog.Close(); frame.Continue = false; }
             }
             if (DateTime.UtcNow > deadline)
                 frame.Continue = false;
@@ -236,9 +259,11 @@ internal static class ModsPageTestAssertions
                 .First(button => Equals(button.Content, PalServerLauncher.Localization.Strings.Mods_LogButton))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.PushFrame(frame);
+            if (inspectionError is not null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(inspectionError).Throw();
             Assert.NotNull(details);
             Assert.Contains("First: test mod error", details);
-            Assert.Contains("UE4SS.log: [Lua] [First] runtime mod loaded", details);
+            Assert.Contains("[Lua] [First] runtime mod loaded", details);
         }
         finally
         {
@@ -256,15 +281,69 @@ internal static class ModsPageTestAssertions
         var workshopLog = Path.Combine(workshopUe4ssDirectory, "UE4SS.log");
         Directory.CreateDirectory(modService.CustomUe4ssDir);
         Directory.CreateDirectory(workshopUe4ssDirectory);
-        File.WriteAllText(customLog, "[PalSchema] custom framework line");
-        File.WriteAllText(workshopLog, "[PalSchema] Workshop framework line");
+        File.WriteAllText(customLog, "[error] custom framework line\n[info] custom ready");
+        File.WriteAllText(workshopLog, "[warning] Workshop framework line");
         try
         {
-            var detail = CaptureFrameworkLogDialog(editor);
+            var detail = CaptureFrameworkLogDialog(editor, dialog =>
+            {
+                var output = Descendants(dialog).OfType<RichTextBox>().Single();
+                var source = Descendants(dialog).OfType<ComboBox>()
+                    .Single(box => Equals(box.Tag, "source"));
+                var level = Descendants(dialog).OfType<ComboBox>()
+                    .Single(box => Equals(box.Tag, "level"));
+                var search = Descendants(dialog).OfType<TextBox>()
+                    .Single(box => Equals(box.Tag, "search"));
+                var runs = output.Document.Blocks.OfType<Paragraph>().Single().Inlines.OfType<Run>().ToArray();
+                Assert.Same(Theme.Error, runs.Single(run => run.Text.Contains("custom framework line")).Foreground);
+                Assert.Same(Theme.Warning, runs.Single(run => run.Text.Contains("Workshop framework line")).Foreground);
+                source.SelectedIndex = 1;
+                var filtered = new TextRange(output.Document.ContentStart, output.Document.ContentEnd).Text;
+                Assert.Contains("custom framework line", filtered);
+                Assert.DoesNotContain("Workshop framework line", filtered);
+                level.SelectedIndex = 1;
+                filtered = new TextRange(output.Document.ContentStart, output.Document.ContentEnd).Text;
+                Assert.Contains("custom framework line", filtered);
+                Assert.DoesNotContain("custom ready", filtered);
+                search.Text = "not";
+                search.Text = "not present";
+                WaitForLogText(output, PalServerLauncher.Localization.Strings.ModLog_NoMatches);
+                filtered = new TextRange(output.Document.ContentStart, output.Document.ContentEnd).Text;
+                Assert.DoesNotContain("custom framework line", filtered);
+                Assert.Contains(PalServerLauncher.Localization.Strings.ModLog_NoMatches, filtered);
+                search.Text = "";
+                WaitForLogText(output, "custom framework line");
+
+                File.AppendAllText(customLog, "\n[error] newly added");
+                var refresh = Descendants(dialog).OfType<Button>().Single(button =>
+                    Equals(button.Content, PalServerLauncher.Localization.Strings.ServerCmd_Refresh));
+                var wait = new DispatcherFrame();
+                var timeout = DateTime.UtcNow.AddSeconds(5);
+                var poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+                poll.Tick += (_, _) =>
+                {
+                    if (refresh.IsEnabled || DateTime.UtcNow > timeout)
+                        wait.Continue = false;
+                };
+                try
+                {
+                    refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    poll.Start();
+                    Dispatcher.PushFrame(wait);
+                    filtered = new TextRange(output.Document.ContentStart, output.Document.ContentEnd).Text;
+                    Assert.Contains("newly added", filtered);
+                    Assert.DoesNotContain("Workshop framework line", filtered);
+                    Assert.Equal(1, source.SelectedIndex);
+                    Assert.Equal(1, level.SelectedIndex);
+                }
+                finally { poll.Stop(); }
+                source.SelectedIndex = 0;
+                level.SelectedIndex = 0;
+            });
             Assert.Contains(customLog, detail);
-            Assert.Contains("[PalSchema] custom framework line", detail);
+            Assert.Contains("[error] custom framework line", detail);
             Assert.Contains(workshopLog, detail);
-            Assert.Contains("[PalSchema] Workshop framework line", detail);
+            Assert.Contains("[warning] Workshop framework line", detail);
 
             File.Delete(customLog);
             File.Delete(workshopLog);
@@ -285,24 +364,47 @@ internal static class ModsPageTestAssertions
         }
     }
 
-    private static string CaptureFrameworkLogDialog(ModsDialog editor)
+    private static void WaitForLogText(RichTextBox output, string text)
+    {
+        var frame = new DispatcherFrame();
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            var actual = new TextRange(output.Document.ContentStart, output.Document.ContentEnd).Text;
+            if (actual.Contains(text, StringComparison.Ordinal) || DateTime.UtcNow > deadline)
+                frame.Continue = false;
+        };
+        try { timer.Start(); Dispatcher.PushFrame(frame); }
+        finally { timer.Stop(); }
+        Assert.Contains(text, new TextRange(output.Document.ContentStart, output.Document.ContentEnd).Text);
+    }
+
+    private static string CaptureFrameworkLogDialog(ModsDialog editor, Action<ModLogViewer>? inspect = null)
     {
         var oldContext = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var frame = new DispatcherFrame();
         string? details = null;
+        Exception? inspectionError = null;
         var deadline = DateTime.UtcNow.AddSeconds(5);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
         timer.Tick += (_, _) =>
         {
-            var dialog = Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault();
+            var dialog = Application.Current.Windows.OfType<ModLogViewer>().FirstOrDefault(window => window.IsLoaded);
             if (dialog is not null)
             {
-                details = string.Join(Environment.NewLine,
-                    Descendants(dialog).OfType<TextBlock>().Select(text => text.Text)
-                        .Concat(Descendants(dialog).OfType<TextBox>().Select(text => text.Text)));
-                dialog.Close();
-                frame.Continue = false;
+                try
+                {
+                    inspect?.Invoke(dialog);
+                    details = string.Join(Environment.NewLine,
+                        Descendants(dialog).OfType<TextBlock>().Select(text => text.Text)
+                            .Concat(Descendants(dialog).OfType<TextBox>().Select(text => text.Text))
+                            .Concat(Descendants(dialog).OfType<RichTextBox>()
+                                .Select(box => new TextRange(box.Document.ContentStart, box.Document.ContentEnd).Text)));
+                }
+                catch (Exception ex) { inspectionError = ex; }
+                finally { dialog.Close(); frame.Continue = false; }
             }
             if (DateTime.UtcNow > deadline)
                 frame.Continue = false;
@@ -315,6 +417,8 @@ internal static class ModsPageTestAssertions
                     PalServerLauncher.Localization.Strings.Mods_FrameworkLogsButton))
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Dispatcher.PushFrame(frame);
+            if (inspectionError is not null)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(inspectionError).Throw();
             Assert.NotNull(details);
             return details!;
         }

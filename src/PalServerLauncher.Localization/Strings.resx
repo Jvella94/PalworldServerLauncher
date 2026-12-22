@@ -2883,4 +2883,28 @@ Import it that way?</value>
   <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
     <value>Could not read the framework logs.</value>
   </data>
+  <data name="ModLog_AllSources" xml:space="preserve">
+    <value>All sources</value>
+  </data>
+  <data name="ModLog_AllLevels" xml:space="preserve">
+    <value>All levels</value>
+  </data>
+  <data name="ModLog_Error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="ModLog_Warning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="ModLog_Info" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="ModLog_Other" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="ModLog_Search" xml:space="preserve">
+    <value>Search log text</value>
+  </data>
+  <data name="ModLog_NoMatches" xml:space="preserve">
+    <value>No log lines match the selected filters.</value>
+  </data>
 </root>

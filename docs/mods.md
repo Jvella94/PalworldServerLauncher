@@ -40,9 +40,14 @@ controls, individual local-client sync settings, and an unsaved-change summary. 
 source layout: Workshop/Nexus/ZIP folders, loose Pak-family files, or a PalSchema content package.
 
 The Overview shows configured enabled and tracked mod counts, not whether the game loaded each mod. In the
-library, **Logs** searches retained launcher session logs for the mod's name, package, folder, or Workshop ID
+library, **Logs** searches retained launcher session logs and available UE4SS logs for the mod's name, package, folder, or Workshop ID
 and shows up to the latest 500 matching lines. Errors that do not identify the mod can be missed; consult the
 full logs when investigating. The displayed installed date updates after a successful mod replacement.
+
+Both the mod and framework log viewers let you filter by source file and recognized severity, search text,
+select and copy output, and refresh from disk. Severity highlighting recognizes common level markers; lines
+without one appear under **Other**, so check those too. Refresh is manual and the mod viewer's 500-line limit
+still applies before filtering. Read errors are shown alongside any available output.
 
 ## Steam Workshop mods
 

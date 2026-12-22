@@ -2889,4 +2889,28 @@ REST API на этом сервере пока не включён, поэтом
   <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
     <value>Не удалось прочитать журналы фреймворка.</value>
   </data>
+  <data name="ModLog_AllSources" xml:space="preserve">
+    <value>Все источники</value>
+  </data>
+  <data name="ModLog_AllLevels" xml:space="preserve">
+    <value>Все уровни</value>
+  </data>
+  <data name="ModLog_Error" xml:space="preserve">
+    <value>Ошибка</value>
+  </data>
+  <data name="ModLog_Warning" xml:space="preserve">
+    <value>Предупреждение</value>
+  </data>
+  <data name="ModLog_Info" xml:space="preserve">
+    <value>Информация</value>
+  </data>
+  <data name="ModLog_Other" xml:space="preserve">
+    <value>Другое</value>
+  </data>
+  <data name="ModLog_Search" xml:space="preserve">
+    <value>Поиск по тексту журнала</value>
+  </data>
+  <data name="ModLog_NoMatches" xml:space="preserve">
+    <value>Нет строк журнала, соответствующих фильтрам.</value>
+  </data>
 </root>

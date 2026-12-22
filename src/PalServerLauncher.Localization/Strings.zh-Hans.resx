@@ -2813,4 +2813,28 @@
   <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
     <value>无法读取框架日志。</value>
   </data>
+  <data name="ModLog_AllSources" xml:space="preserve">
+    <value>所有来源</value>
+  </data>
+  <data name="ModLog_AllLevels" xml:space="preserve">
+    <value>所有级别</value>
+  </data>
+  <data name="ModLog_Error" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="ModLog_Warning" xml:space="preserve">
+    <value>警告</value>
+  </data>
+  <data name="ModLog_Info" xml:space="preserve">
+    <value>信息</value>
+  </data>
+  <data name="ModLog_Other" xml:space="preserve">
+    <value>其他</value>
+  </data>
+  <data name="ModLog_Search" xml:space="preserve">
+    <value>搜索日志文本</value>
+  </data>
+  <data name="ModLog_NoMatches" xml:space="preserve">
+    <value>没有日志行符合筛选条件。</value>
+  </data>
 </root>

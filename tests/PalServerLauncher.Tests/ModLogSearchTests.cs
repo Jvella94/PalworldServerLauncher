@@ -6,6 +6,61 @@ namespace PalServerLauncher.Tests;
 public class ModLogSearchTests
 {
     [Fact]
+    public void Viewer_keeps_readable_mod_matches_when_another_source_cannot_be_read()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var good = Path.Combine(root, "good.log");
+            var bad = Path.Combine(root, "bad.log");
+            File.WriteAllText(good, "[Lua] Example is ready");
+            Directory.CreateDirectory(bad);
+            var result = ModLogSearch.FindForViewer(root, new ModEntry { ModName = "Example" }, [bad, good]);
+            Assert.Contains(result.Lines, line => line.Path == good && line.Text == "[Lua] Example is ready");
+            Assert.Contains(result.Errors, error => error.Path == bad && error.ReadFailed);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Matched_lines_keep_their_full_source_paths_when_filenames_are_identical()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var first = Path.Combine(root, "first", "UE4SS.log");
+        var second = Path.Combine(root, "second", "UE4SS.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(first)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(second)!);
+        try
+        {
+            File.WriteAllText(first, "[Lua] Example first");
+            File.WriteAllText(second, "[Lua] Example second");
+            var matches = ModLogSearch.FindEntries(root, new ModEntry { ModName = "Example" }, [first, second]);
+            Assert.Contains(matches, match => match.Path == first && match.Text == "[Lua] Example first");
+            Assert.Contains(matches, match => match.Path == second && match.Text == "[Lua] Example second");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("[2026-01-01 10:00:00.000] [ERROR] failed", "Error")]
+    [InlineData("[12:00:00][warning] a warning", "Warning")]
+    [InlineData("[12:00:00][info] loaded", "Info")]
+    [InlineData("[2026-12-22 01:11:38.472] [Lua] [BlueprintsdDropBoost] ERROR scanning data", "Error")]
+    [InlineData("[2026-12-22 01:11:43.573] [Lua] [Example] CHEST: ERROR writing file", "Error")]
+    [InlineData("[Lua] [IncubatorIVs][diagnostics] registration_failed path=x error=not found", "Error")]
+    [InlineData("[INFO] [Lua] [Example] WARNING signature missing", "Warning")]
+    [InlineData("[2026-12-22 01:11:38] Error: bad conversion", "Error")]
+    [InlineData("[2026-12-22 01:11:38] Warning: signature not found", "Warning")]
+    [InlineData("[Lua] Example error handler loaded", "Other")]
+    [InlineData("  stack frame", "Other")]
+    public void Classifies_explicit_log_level_markers_without_guessing_from_message_text(
+        string text, string expected)
+    {
+        Assert.Equal(expected, ModLogSearch.Classify(text).ToString());
+    }
+
+    [Fact]
     public void Searches_retained_logs_for_nonempty_mod_identifiers()
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

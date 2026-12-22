@@ -2889,4 +2889,28 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
     <value>프레임워크 로그를 읽을 수 없습니다.</value>
   </data>
+  <data name="ModLog_AllSources" xml:space="preserve">
+    <value>모든 소스</value>
+  </data>
+  <data name="ModLog_AllLevels" xml:space="preserve">
+    <value>모든 수준</value>
+  </data>
+  <data name="ModLog_Error" xml:space="preserve">
+    <value>오류</value>
+  </data>
+  <data name="ModLog_Warning" xml:space="preserve">
+    <value>경고</value>
+  </data>
+  <data name="ModLog_Info" xml:space="preserve">
+    <value>정보</value>
+  </data>
+  <data name="ModLog_Other" xml:space="preserve">
+    <value>기타</value>
+  </data>
+  <data name="ModLog_Search" xml:space="preserve">
+    <value>로그 텍스트 검색</value>
+  </data>
+  <data name="ModLog_NoMatches" xml:space="preserve">
+    <value>필터와 일치하는 로그 줄이 없습니다.</value>
+  </data>
 </root>

@@ -2889,4 +2889,28 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
   <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
     <value>No se pudieron leer los registros del framework.</value>
   </data>
+  <data name="ModLog_AllSources" xml:space="preserve">
+    <value>Todas las fuentes</value>
+  </data>
+  <data name="ModLog_AllLevels" xml:space="preserve">
+    <value>Todos los niveles</value>
+  </data>
+  <data name="ModLog_Error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="ModLog_Warning" xml:space="preserve">
+    <value>Advertencia</value>
+  </data>
+  <data name="ModLog_Info" xml:space="preserve">
+    <value>Información</value>
+  </data>
+  <data name="ModLog_Other" xml:space="preserve">
+    <value>Otros</value>
+  </data>
+  <data name="ModLog_Search" xml:space="preserve">
+    <value>Buscar texto en el registro</value>
+  </data>
+  <data name="ModLog_NoMatches" xml:space="preserve">
+    <value>Ninguna línea coincide con los filtros.</value>
+  </data>
 </root>

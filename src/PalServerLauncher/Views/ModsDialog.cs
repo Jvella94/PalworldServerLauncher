@@ -1617,11 +1617,15 @@ public sealed class ModsDialog : UserControl
         try
         {
             var directory = Path.GetDirectoryName(_logger.FilePath)!;
-            var lines = await Task.Run(() => ModLogSearch.Find(directory, entry, GetFrameworkLogPaths()));
-            ChoiceDialog.ShowWithDetail(_owner, Strings.Mods_LogButton,
-                string.Format(Strings.Mods_LogResults, ModLabel(entry)),
-                lines.Count == 0 ? Strings.Mods_LogNoResults : string.Join(Environment.NewLine, lines),
-                null, Strings.Common_OK);
+            async Task<ModLogSnapshot> Load()
+            {
+                var result = await Task.Run(() => ModLogSearch.FindForViewer(directory, entry, GetFrameworkLogPaths()));
+                return new ModLogSnapshot(result.Lines.Select(line => line.Path).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                    result.Lines, result.Errors);
+            }
+            var snapshot = await Load();
+            new ModLogViewer(_owner, Strings.Mods_LogButton, string.Format(Strings.Mods_LogResults, ModLabel(entry)),
+                Strings.Mods_LogNoResults, Strings.Mods_LogFailed, snapshot, Load, _logger).ShowDialog();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1640,25 +1644,23 @@ public sealed class ModsDialog : UserControl
     {
         try
         {
-            var logs = await Task.Run(() => ModLogSearch.ReadFrameworkLogs(GetFrameworkLogPaths()));
-            if (logs.Count == 0)
+            async Task<ModLogSnapshot> Load()
             {
-                ChoiceDialog.Show(_owner, Strings.Mods_FrameworkLogsButton,
-                    Strings.Mods_FrameworkLogsNoResults, Strings.Common_OK);
-                return;
-            }
-
-            ChoiceDialog.ShowWithDetail(_owner, Strings.Mods_FrameworkLogsButton,
-                Strings.Mods_FrameworkLogsResults,
-                string.Join($"{Environment.NewLine}{Environment.NewLine}", logs.Select(log =>
+                var logs = await Task.Run(() => ModLogSearch.ReadFrameworkLogs(GetFrameworkLogPaths()));
+                var lines = new List<ModLogLine>();
+                foreach (var log in logs.Where(log => !log.ReadFailed))
                 {
-                    var heading = $"--- {Path.GetFullPath(log.Path)} ---";
-                    var content = log.ReadFailed
-                        ? $"{Strings.Mods_FrameworkLogsFailed} {log.Content}"
-                        : log.Content;
-                    return $"{heading}{Environment.NewLine}{content}";
-                })),
-                null, Strings.Common_OK);
+                    using var reader = new StringReader(log.Content);
+                    while (reader.ReadLine() is { } line)
+                        lines.Add(new ModLogLine(log.Path, line));
+                }
+                return new ModLogSnapshot(logs.Where(log => !log.ReadFailed).Select(log => log.Path).ToArray(),
+                    lines, logs.Where(log => log.ReadFailed).ToArray());
+            }
+            var snapshot = await Load();
+            new ModLogViewer(_owner, Strings.Mods_FrameworkLogsButton, Strings.Mods_FrameworkLogsResults,
+                Strings.Mods_FrameworkLogsNoResults, Strings.Mods_FrameworkLogsFailed, snapshot, Load, _logger)
+                .ShowDialog();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -2914,4 +2914,28 @@ So importieren?</value>
   <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
     <value>Frameworkprotokolle konnten nicht gelesen werden.</value>
   </data>
+  <data name="ModLog_AllSources" xml:space="preserve">
+    <value>Alle Quellen</value>
+  </data>
+  <data name="ModLog_AllLevels" xml:space="preserve">
+    <value>Alle Stufen</value>
+  </data>
+  <data name="ModLog_Error" xml:space="preserve">
+    <value>Fehler</value>
+  </data>
+  <data name="ModLog_Warning" xml:space="preserve">
+    <value>Warnung</value>
+  </data>
+  <data name="ModLog_Info" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="ModLog_Other" xml:space="preserve">
+    <value>Sonstige</value>
+  </data>
+  <data name="ModLog_Search" xml:space="preserve">
+    <value>Protokolltext suchen</value>
+  </data>
+  <data name="ModLog_NoMatches" xml:space="preserve">
+    <value>Keine Protokollzeilen entsprechen den Filtern.</value>
+  </data>
 </root>

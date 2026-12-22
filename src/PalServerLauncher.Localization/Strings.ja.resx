@@ -2822,4 +2822,28 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
     <value>フレームワークログを読み込めませんでした。</value>
   </data>
+  <data name="ModLog_AllSources" xml:space="preserve">
+    <value>すべてのソース</value>
+  </data>
+  <data name="ModLog_AllLevels" xml:space="preserve">
+    <value>すべてのレベル</value>
+  </data>
+  <data name="ModLog_Error" xml:space="preserve">
+    <value>エラー</value>
+  </data>
+  <data name="ModLog_Warning" xml:space="preserve">
+    <value>警告</value>
+  </data>
+  <data name="ModLog_Info" xml:space="preserve">
+    <value>情報</value>
+  </data>
+  <data name="ModLog_Other" xml:space="preserve">
+    <value>その他</value>
+  </data>
+  <data name="ModLog_Search" xml:space="preserve">
+    <value>ログテキストを検索</value>
+  </data>
+  <data name="ModLog_NoMatches" xml:space="preserve">
+    <value>フィルターに一致するログ行はありません。</value>
+  </data>
 </root>

@@ -2889,4 +2889,28 @@ L'importer de cette façon ?</value>
   <data name="Mods_FrameworkLogsFailed" xml:space="preserve">
     <value>Impossible de lire les journaux du framework.</value>
   </data>
+  <data name="ModLog_AllSources" xml:space="preserve">
+    <value>Toutes les sources</value>
+  </data>
+  <data name="ModLog_AllLevels" xml:space="preserve">
+    <value>Tous les niveaux</value>
+  </data>
+  <data name="ModLog_Error" xml:space="preserve">
+    <value>Erreur</value>
+  </data>
+  <data name="ModLog_Warning" xml:space="preserve">
+    <value>Avertissement</value>
+  </data>
+  <data name="ModLog_Info" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="ModLog_Other" xml:space="preserve">
+    <value>Autres</value>
+  </data>
+  <data name="ModLog_Search" xml:space="preserve">
+    <value>Rechercher dans le journal</value>
+  </data>
+  <data name="ModLog_NoMatches" xml:space="preserve">
+    <value>Aucune ligne ne correspond aux filtres.</value>
+  </data>
 </root>
