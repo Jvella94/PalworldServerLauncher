@@ -2954,4 +2954,10 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
 
 Error: {1}</value>
   </data>
+  <data name="Mods_ClientOnly" xml:space="preserve">
+    <value>Solo cliente</value>
+  </data>
+  <data name="Mods_ClientOnlyTip" xml:space="preserve">
+    <value>Sincroniza este mod con el cliente local de Palworld sin activarlo en el servidor dedicado.</value>
+  </data>
 </root>

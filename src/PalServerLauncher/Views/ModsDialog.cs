@@ -79,12 +79,14 @@ public sealed class ModsDialog : UserControl
     internal Func<string, NexusModsClient> NexusClientFactory { get; set; } = key => new NexusModsClient(key);
     internal Action? SaveRemoteUpdate { get; set; }
     internal Action? SaveSettings { get; set; }
+    internal Func<string, bool>? ConfirmUnsavedChanges { get; set; }
 
     private sealed class ModRow
     {
         public required ModEntry Entry;
         public required CheckBox Enabled;
         public required CheckBox SyncLocal;
+        public required CheckBox ClientOnly;
         public required TextBlock Name;
         public required TextBlock Installed;
         public required FrameworkElement Panel;
@@ -439,7 +441,7 @@ public sealed class ModsDialog : UserControl
         SpaceButtons(bulk);
         stack.Children.Add(bulk);
 
-        var library = new StackPanel { MinWidth = 700 };
+        var library = new StackPanel { MinWidth = 720 };
         library.Children.Add(ListHeader());
         _modListPanel = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
         library.Children.Add(_modListPanel);
@@ -1036,12 +1038,16 @@ public sealed class ModsDialog : UserControl
                 "Enter a Palworld install folder or direct ~mods folder first.", Strings.Common_OK);
             return;
         }
-        var enabled = _rows
-            .Where(row => row.Enabled.IsChecked == true)
-            .Where(row => row.SyncLocal.IsChecked == true)
-            .Select(row => row.Entry)
-            .ToList();
-        var ok = _modService.SyncToLocalClientPaks(enabled, directory);
+        var mods = _rows.Select(row =>
+        {
+            var mod = row.Entry.Clone();
+            mod.Enabled = row.Enabled.IsChecked == true;
+            mod.SyncToLocalClient = row.SyncLocal.IsChecked == true;
+            mod.ClientOnly = row.ClientOnly.IsChecked == true;
+            return mod;
+        });
+        var selected = ModService.SelectLocalClientMods(mods);
+        var ok = _modService.SyncToLocalClientPaks(selected, directory);
         ChoiceDialog.Show(_owner, ok ? "Local client sync complete" : "Local client sync skipped",
             ok
                 ? $"Enabled Pak-family mods were synced to {ModService.ResolveLocalClientPaksDirectory(directory)}."
@@ -1388,6 +1394,7 @@ public sealed class ModsDialog : UserControl
         {
             var row = _rows[i];
             row.Entry.Enabled = row.Enabled.IsChecked == true;
+            row.Entry.ClientOnly = row.ClientOnly.IsChecked == true;
             var current = _config.Mods.FirstOrDefault(mod => ReferenceIdsMatch(mod, row.Entry));
             if (current is not null)
                 row.Entry.ForceServerInstall = current.ForceServerInstall;
@@ -1408,10 +1415,11 @@ public sealed class ModsDialog : UserControl
 
         if (_pendingStatus.Text.StartsWith("Unsaved changes:", StringComparison.Ordinal))
         {
-            var choice = ChoiceDialog.Show(_owner, "Review mod changes",
-                $"{_pendingStatus.Text}\n\nSave these changes now?",
-                Strings.Common_Save, Strings.Common_Cancel);
-            if (choice != 0)
+            var confirmed = ConfirmUnsavedChanges?.Invoke(_pendingStatus.Text)
+                ?? (ChoiceDialog.Show(_owner, "Review mod changes",
+                    $"{_pendingStatus.Text}\n\nSave these changes now?",
+                    Strings.Common_Save, Strings.Common_Cancel) == 0);
+            if (!confirmed)
                 return;
         }
 
@@ -1514,6 +1522,17 @@ public sealed class ModsDialog : UserControl
         };
         syncLocal.Checked += (_, _) => RefreshPendingStatus();
         syncLocal.Unchecked += (_, _) => RefreshPendingStatus();
+        var clientOnly = new CheckBox
+        {
+            IsChecked = entry.ClientOnly,
+            Foreground = Fg,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = Strings.Mods_ClientOnlyTip,
+        };
+        AutomationProperties.SetName(clientOnly, Strings.Mods_ClientOnly);
+        clientOnly.Checked += (_, _) => RefreshPendingStatus();
+        clientOnly.Unchecked += (_, _) => RefreshPendingStatus();
 
         var configFiles = _modConfigService.Discover(entry);
         var editConfig = MakeButton("Cfg", () => OpenModConfig(entry));
@@ -1595,6 +1614,7 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });                       // id
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });                       // order
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });                       // local sync
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });                       // client only
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });                       // installed
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });                       // config
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });                       // source
@@ -1606,17 +1626,19 @@ public sealed class ModsDialog : UserControl
         Grid.SetColumn(idCell, 2);
         Grid.SetColumn(order, 3);
         Grid.SetColumn(syncLocal, 4);
-        Grid.SetColumn(installed, 5);
-        Grid.SetColumn(editConfig, 6);
-        Grid.SetColumn(remoteSource, 7);
-        Grid.SetColumn(remoteUpdate, 8);
-        Grid.SetColumn(logs, 9);
-        Grid.SetColumn(remove, 10);
+        Grid.SetColumn(clientOnly, 5);
+        Grid.SetColumn(installed, 6);
+        Grid.SetColumn(editConfig, 7);
+        Grid.SetColumn(remoteSource, 8);
+        Grid.SetColumn(remoteUpdate, 9);
+        Grid.SetColumn(logs, 10);
+        Grid.SetColumn(remove, 11);
         grid.Children.Add(enabled);
         grid.Children.Add(name);
         grid.Children.Add(idCell);
         grid.Children.Add(order);
         grid.Children.Add(syncLocal);
+        grid.Children.Add(clientOnly);
         grid.Children.Add(installed);
         grid.Children.Add(editConfig);
         grid.Children.Add(remoteSource);
@@ -1634,6 +1656,7 @@ public sealed class ModsDialog : UserControl
             Entry = entry,
             Enabled = enabled,
             SyncLocal = syncLocal,
+            ClientOnly = clientOnly,
             Name = name,
             Installed = installed,
             Panel = border,
@@ -2001,7 +2024,7 @@ public sealed class ModsDialog : UserControl
                 return false;
             if (state == "Disabled" && row.Enabled.IsChecked == true)
                 return false;
-            if (state == "Client sync" && row.SyncLocal.IsChecked != true)
+            if (state == "Client sync" && row.SyncLocal.IsChecked != true && row.ClientOnly.IsChecked != true)
                 return false;
             return true;
         }).ToList();
@@ -2021,7 +2044,7 @@ public sealed class ModsDialog : UserControl
         if (_pendingStatus is null)
             return;
         var enabled = _rows.Count(row => row.Enabled.IsChecked == true);
-        var clientSync = _rows.Count(row => row.SyncLocal.IsChecked == true);
+        var clientSync = _rows.Count(row => row.SyncLocal.IsChecked == true || row.ClientOnly.IsChecked == true);
         var pending = new List<string>();
 
         if (_modsEnabled?.IsChecked != _config.ModsEnabled)
@@ -2051,6 +2074,8 @@ public sealed class ModsDialog : UserControl
                 pending.Add($"{ModLabel(row.Entry)} enable state");
             if (original.SyncToLocalClient != (row.SyncLocal.IsChecked == true))
                 pending.Add($"{ModLabel(row.Entry)} client sync");
+            if (original.ClientOnly != (row.ClientOnly.IsChecked == true))
+                pending.Add($"{ModLabel(row.Entry)} client only");
             if (!string.Equals(original.RemoteSourceUrl, row.Entry.RemoteSourceUrl, StringComparison.Ordinal))
                 pending.Add($"{ModLabel(row.Entry)} {Strings.Mods_RemoteChanged}");
         }
@@ -2311,6 +2336,7 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
@@ -2339,11 +2365,21 @@ public sealed class ModsDialog : UserControl
         };
         Grid.SetColumn(syncHeader, 4);
         grid.Children.Add(syncHeader);
-        AddHeaderCell(grid, 5, "Installed");
-        AddHeaderCell(grid, 6, "Config");
-        AddHeaderCell(grid, 7, Strings.Mods_RemoteSourceButton);
-        AddHeaderCell(grid, 8, Strings.Mods_RemoteUpdateButton);
-        AddHeaderCell(grid, 9, Strings.Mods_LogButton);
+        var clientOnlyHeader = new TextBlock
+        {
+            Text = Strings.Mods_ClientOnly,
+            Foreground = Muted,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            ToolTip = Strings.Mods_ClientOnlyTip,
+        };
+        Grid.SetColumn(clientOnlyHeader, 5);
+        grid.Children.Add(clientOnlyHeader);
+        AddHeaderCell(grid, 6, "Installed");
+        AddHeaderCell(grid, 7, "Config");
+        AddHeaderCell(grid, 8, Strings.Mods_RemoteSourceButton);
+        AddHeaderCell(grid, 9, Strings.Mods_RemoteUpdateButton);
+        AddHeaderCell(grid, 10, Strings.Mods_LogButton);
         return grid;
     }
 

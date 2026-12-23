@@ -2954,4 +2954,10 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
 
 Error: {1}</value>
   </data>
+  <data name="Mods_ClientOnly" xml:space="preserve">
+    <value>클라이언트 전용</value>
+  </data>
+  <data name="Mods_ClientOnlyTip" xml:space="preserve">
+    <value>이 모드를 로컬 Palworld 클라이언트에 동기화하고 전용 서버에서는 활성화하지 않습니다.</value>
+  </data>
 </root>

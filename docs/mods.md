@@ -422,8 +422,11 @@ In **Local client mods directory**, enter either:
 C:\SteamLibrary\steamapps\common\Palworld\Pal\Content\Paks\~mods\
 ```
 
-Each tracked mod has a **Client** checkbox. Enable it for mods that should be copied locally, then click
-**Sync local client**.
+Each tracked mod has a **Client** checkbox. Enable it for a server-enabled mod that should also be copied
+locally, then click **Sync local client**. Mark a mod **Client only** to keep it out of dedicated-server
+activation and sync it to the local client even when the **Client** checkbox is clear or server mods are off.
+Client-only Workshop mods are downloaded when Workshop launch sync is enabled. Local-client synchronization
+must still be enabled in the mod settings.
 
 The launcher also recognizes UE4SS and PalSchema files and routes them to the corresponding client folders.
 Synced files are temporary: when the server stops, unchanged files created by the launcher are removed.

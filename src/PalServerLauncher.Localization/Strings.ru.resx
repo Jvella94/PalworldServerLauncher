@@ -2954,4 +2954,10 @@ REST API на этом сервере пока не включён, поэтом
 
 Error: {1}</value>
   </data>
+  <data name="Mods_ClientOnly" xml:space="preserve">
+    <value>Только для клиента</value>
+  </data>
+  <data name="Mods_ClientOnlyTip" xml:space="preserve">
+    <value>Синхронизировать этот мод с локальным клиентом Palworld, не активируя его на выделенном сервере.</value>
+  </data>
 </root>

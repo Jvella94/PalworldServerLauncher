@@ -2954,4 +2954,10 @@ Importar dessa forma?</value>
 
 Error: {1}</value>
   </data>
+  <data name="Mods_ClientOnly" xml:space="preserve">
+    <value>Somente para o cliente</value>
+  </data>
+  <data name="Mods_ClientOnlyTip" xml:space="preserve">
+    <value>Sincroniza este mod com o cliente local do Palworld sem ativá-lo no servidor dedicado.</value>
+  </data>
 </root>

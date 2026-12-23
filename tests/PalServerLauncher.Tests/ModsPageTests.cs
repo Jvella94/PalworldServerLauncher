@@ -119,6 +119,21 @@ internal static class ModsPageTestAssertions
         enable.IsChecked = config.ModsEnabled;
         Assert.False(editor.HasUnsavedChanges);
 
+        var firstModName = Descendants(editor).OfType<TextBlock>()
+            .Single(text => text.Text.StartsWith("First", StringComparison.Ordinal));
+        var firstModRow = (Grid)firstModName.Parent;
+        var clientOnly = firstModRow.Children.OfType<CheckBox>()
+            .Single(box => Equals(box.ToolTip, PalServerLauncher.Localization.Strings.Mods_ClientOnlyTip));
+        Assert.False(clientOnly.IsChecked);
+        clientOnly.IsChecked = true;
+        Assert.True(editor.HasUnsavedChanges);
+        editor.ConfirmUnsavedChanges = _ => true;
+        editor.SaveSettings = () => { };
+        Descendants(editor).OfType<Button>()
+            .Single(button => Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(config.Mods[0].ClientOnly);
+
         Assert.DoesNotContain(Descendants(editor).OfType<CheckBox>(),
             box => Equals(box.ToolTip, PalServerLauncher.Localization.Strings.Mods_ForceHeaderTip));
         Assert.DoesNotContain(Descendants(editor).OfType<TextBox>(),
@@ -161,8 +176,8 @@ internal static class ModsPageTestAssertions
             else
                 Assert.InRange(libraryViewer.ScrollableWidth, 0, 0.1);
             var library = (FrameworkElement)libraryViewer.Content;
-            Assert.InRange(library.ActualWidth, Math.Max(700, libraryViewer.ViewportWidth) - 0.1,
-                Math.Max(700, libraryViewer.ViewportWidth) + 0.1);
+            Assert.InRange(library.ActualWidth, Math.Max(720, libraryViewer.ViewportWidth) - 0.1,
+                Math.Max(720, libraryViewer.ViewportWidth) + 0.1);
             foreach (TabItem tab in sourceTabs.Items)
             {
                 var position = tab.TranslatePoint(new Point(), sourceTabs);
