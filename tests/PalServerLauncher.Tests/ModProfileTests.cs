@@ -18,6 +18,7 @@ public class ModProfileTests
                 PackageName = "ExamplePackage",
                 LoadOrder = 2,
                 Dependencies = new List<string> { "Framework" },
+                ClientOnly = true,
             },
         };
 
@@ -28,6 +29,7 @@ public class ModProfileTests
         Assert.Equal("ExamplePackage", profile.Mods.Single().PackageName);
         Assert.Equal(0, profile.Mods.Single().LoadOrder);
         Assert.Equal(new[] { "Framework" }, profile.Mods.Single().Dependencies);
+        Assert.True(profile.Mods.Single().ClientOnly);
     }
 
     [Fact]
@@ -99,10 +101,12 @@ public class ModProfileTests
     }
 
     [Fact]
-    public void Per_mod_local_sync_is_preserved_by_clone()
+    public void Client_only_and_local_sync_are_preserved_by_clone()
     {
-        var mod = new ModEntry { SyncToLocalClient = true };
-        Assert.True(mod.Clone().SyncToLocalClient);
+        var mod = new ModEntry { ClientOnly = true, SyncToLocalClient = true };
+        var clone = mod.Clone();
+        Assert.True(clone.ClientOnly);
+        Assert.True(clone.SyncToLocalClient);
     }
 
     [Fact]

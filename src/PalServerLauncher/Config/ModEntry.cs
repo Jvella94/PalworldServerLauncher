@@ -106,6 +106,9 @@ public sealed class ModEntry
     /// <summary>Include this mod when synchronizing selected mods to a local Palworld client.</summary>
     public bool SyncToLocalClient { get; set; } = false;
 
+    /// <summary>Synchronize this mod to a local client without activating it on the dedicated server.</summary>
+    public bool ClientOnly { get; set; } = false;
+
     /// <summary>A field-for-field copy, so the Mods dialog can edit a working copy and discard it on Cancel.</summary>
     public ModEntry Clone() => new()
     {
@@ -132,5 +135,6 @@ public sealed class ModEntry
         RemoteFileName = RemoteFileName,
         RemoteUpdated = RemoteUpdated,
         SyncToLocalClient = SyncToLocalClient,
+        ClientOnly = ClientOnly,
     };
 }

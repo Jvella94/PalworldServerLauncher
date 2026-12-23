@@ -2878,4 +2878,10 @@
 
 Error: {1}</value>
   </data>
+  <data name="Mods_ClientOnly" xml:space="preserve">
+    <value>仅限客户端</value>
+  </data>
+  <data name="Mods_ClientOnlyTip" xml:space="preserve">
+    <value>将此模组同步到本地 Palworld 客户端，但不在专用服务器上启用。</value>
+  </data>
 </root>

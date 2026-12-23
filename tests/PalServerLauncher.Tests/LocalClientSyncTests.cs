@@ -7,6 +7,31 @@ namespace PalServerLauncher.Tests;
 public class LocalClientSyncTests
 {
     [Fact]
+    public void Client_only_mod_is_selected_for_local_sync_without_server_or_client_flags()
+    {
+        var clientOnly = new ModEntry
+        {
+            ModName = "ClientOnly", Enabled = false, ClientOnly = true, SyncToLocalClient = false,
+        };
+        var shared = new ModEntry
+        {
+            ModName = "Shared", Enabled = true, SyncToLocalClient = true,
+        };
+        var serverOnly = new ModEntry
+        {
+            ModName = "ServerOnly", Enabled = false, SyncToLocalClient = true,
+        };
+        var notSelected = new ModEntry
+        {
+            ModName = "NotSelected", Enabled = true, SyncToLocalClient = false,
+        };
+
+        var selected = ModService.SelectLocalClientMods([clientOnly, shared, serverOnly, notSelected]);
+
+        Assert.Equal(new[] { "ClientOnly", "Shared" }, selected.Select(mod => mod.ModName));
+    }
+
+    [Fact]
     public void Client_sync_skips_server_logs_and_does_not_report_new_client_logs()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-sync-logs-{Guid.NewGuid():N}");

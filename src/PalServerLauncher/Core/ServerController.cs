@@ -102,7 +102,9 @@ public sealed class ServerController : IDisposable
 
     private async Task UpdateWorkshopModsCoreAsync(CancellationToken ct)
     {
-        foreach (var mod in _config.Mods.Where(mod => mod.Enabled && RemoteModSource.UsesWorkshopSync(mod)))
+        foreach (var mod in _config.Mods.Where(mod => ((mod.Enabled && !mod.ClientOnly)
+                     || (mod.ClientOnly && _config.SyncModsToLocalClient))
+                     && RemoteModSource.UsesWorkshopSync(mod)))
             ModService.CreateModRollback(mod.WorkshopId);
         await SyncModsAsync(ct, forceWorkshopSync: true).ConfigureAwait(false);
     }
@@ -1759,16 +1761,33 @@ public sealed class ServerController : IDisposable
     }
 
     /// <summary>
-    /// Bring the server's mods in line with config just before launch (a restart routes through StartAsync, so
-    /// it re-syncs). Mods on: download enabled Workshop mods, restore previously forced metadata when possible,
-    /// and write PalModSettings.ini with server-compatible packages. Mods off: turn the ini's master flag off if a previous run left it
-    /// on. A failed sync never blocks launch, it logs and continues, same posture as the update step. SteamCMD
-    /// work runs under <see cref="_steamGate"/>.
+    /// Bring mods in line with config just before launch (a restart routes through StartAsync, so it re-syncs).
+    /// Download enabled server mods and client-only Workshop mods, then activate only server-compatible entries.
+    /// A failed sync never blocks launch, it logs and continues, same posture as the update step. SteamCMD work
+    /// runs under <see cref="_steamGate"/>.
     /// </summary>
     private async Task SyncModsAsync(CancellationToken ct, bool forceWorkshopSync = false)
     {
         try
         {
+            var downloadCandidates = _config.Mods
+                .Where(mod => (mod.ClientOnly && _config.SyncModsToLocalClient)
+                    || (_config.ModsEnabled && mod.Enabled && !mod.ClientOnly))
+                .Where(RemoteModSource.UsesWorkshopSync)
+                .ToList();
+            var shouldSyncWorkshop = forceWorkshopSync || _config.SyncWorkshopModsOnLaunch;
+            if (shouldSyncWorkshop)
+            {
+                if (downloadCandidates.Count > 0 && string.IsNullOrWhiteSpace(_config.SteamUsername))
+                    _logger.Info("Workshop launch sync is enabled, but no Steam account is connected. Skipping Workshop downloads; existing server and local cache files will still be reconciled.");
+                else if (downloadCandidates.Count > 0)
+                    await DownloadModsAsync(downloadCandidates, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                _logger.Info("Workshop launch sync is off; using the currently installed server mods without contacting Steam.");
+            }
+
             if (!_config.ModsEnabled)
             {
                 // Unchecking "Enable mods" should take effect on the next start, so turn the ini master flag off
@@ -1779,25 +1798,13 @@ public sealed class ServerController : IDisposable
                     _logger.Info("Mods are off, disabled them in PalModSettings.ini.");
                 }
                 if (_config.SyncModsToLocalClient)
-                    ModService.SyncToLocalClientPaks(Array.Empty<ModEntry>(), _config.LocalClientModsDirectory);
+                    ModService.SyncToLocalClientPaks(
+                        ModService.SelectLocalClientMods(_config.Mods.Where(mod => mod.ClientOnly)),
+                        _config.LocalClientModsDirectory);
                 return;
             }
 
-            var enabled = _config.Mods.Where(m => m.Enabled).ToList();
-            var toDownload = enabled.Where(RemoteModSource.UsesWorkshopSync).ToList();
-
-            var shouldSyncWorkshop = forceWorkshopSync || _config.SyncWorkshopModsOnLaunch;
-            if (shouldSyncWorkshop)
-            {
-                if (toDownload.Count > 0 && string.IsNullOrWhiteSpace(_config.SteamUsername))
-                    _logger.Info("Mods are on and launch sync is enabled, but no Steam account is connected. Skipping Workshop downloads; existing server and local cache files will still be reconciled.");
-                else if (toDownload.Count > 0)
-                    await DownloadModsAsync(toDownload, ct).ConfigureAwait(false);
-            }
-            else
-            {
-                _logger.Info("Workshop launch sync is off; using the currently installed server mods without contacting Steam.");
-            }
+            var enabled = _config.Mods.Where(mod => mod.Enabled && !mod.ClientOnly).ToList();
 
             // A previously forced Info.json may still contain injected flags. Restore the original under the
             // Steam gate, and leave the mod inactive if the original isn't available.
@@ -1851,7 +1858,7 @@ public sealed class ServerController : IDisposable
             ModService.ApplyPalModSettings(globalEnable: true, active);
             if (_config.SyncModsToLocalClient)
                 ModService.SyncToLocalClientPaks(
-                    enabled.Where(mod => mod.SyncToLocalClient).ToList(),
+                    ModService.SelectLocalClientMods(_config.Mods),
                     _config.LocalClientModsDirectory);
         }
         catch (Exception ex)

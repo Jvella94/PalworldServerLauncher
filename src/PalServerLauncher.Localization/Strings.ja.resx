@@ -2887,4 +2887,10 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
 
 Error: {1}</value>
   </data>
+  <data name="Mods_ClientOnly" xml:space="preserve">
+    <value>クライアント専用</value>
+  </data>
+  <data name="Mods_ClientOnlyTip" xml:space="preserve">
+    <value>この mod をローカルの Palworld クライアントに同期し、専用サーバーでは有効化しません。</value>
+  </data>
 </root>

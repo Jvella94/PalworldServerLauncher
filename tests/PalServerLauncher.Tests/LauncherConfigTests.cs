@@ -93,6 +93,7 @@ public class LauncherConfigTests
                 SyncModsToLocalClient = true,
                 LocalClientModsDirectory = @"C:\Palworld",
                 NavigationSection = "Logs",
+                Mods = [new ModEntry { ModName = "Client only", ClientOnly = true }],
             };
             original.Save(path);
 
@@ -123,6 +124,25 @@ public class LauncherConfigTests
             Assert.True(loaded.SyncModsToLocalClient);
             Assert.Equal(@"C:\Palworld", loaded.LocalClientModsDirectory);
             Assert.Equal("Logs", loaded.NavigationSection);
+            Assert.True(Assert.Single(loaded.Mods).ClientOnly);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Load_mod_without_client_only_flag_defaults_to_false()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"launcher_legacy_mod_{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """{"Mods":[{"ModName":"Legacy"}]}""");
+
+            var loaded = LauncherConfig.Load(path);
+
+            Assert.False(Assert.Single(loaded.Mods).ClientOnly);
         }
         finally
         {

@@ -2952,4 +2952,10 @@ Import it that way?</value>
 
 Error: {1}</value>
   </data>
+  <data name="Mods_ClientOnly" xml:space="preserve">
+    <value>Client only</value>
+  </data>
+  <data name="Mods_ClientOnlyTip" xml:space="preserve">
+    <value>Sync this mod to the local Palworld client without activating it on the dedicated server.</value>
+  </data>
 </root>

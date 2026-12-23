@@ -1692,6 +1692,9 @@ public sealed class ModService
     public event Action<IReadOnlyList<string>>? LocalClientSyncNotice;
     private string ClientSyncRegistryPath => Path.Combine(_serverRoot, ".palworld-client-sync.json");
 
+    internal static List<ModEntry> SelectLocalClientMods(IEnumerable<ModEntry> mods) =>
+        mods.Where(mod => mod.ClientOnly || (mod.Enabled && mod.SyncToLocalClient)).ToList();
+
     private List<string> LoadClientSyncDirectories() =>
         File.Exists(ClientSyncRegistryPath)
             ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ClientSyncRegistryPath))
