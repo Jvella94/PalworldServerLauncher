@@ -6,6 +6,7 @@ using System.Text.Json;
 namespace PalServerLauncher.Rest;
 
 public sealed record NexusModDetails(long ModId, string Name, string Summary, string PictureUrl);
+public sealed record NexusModUpdate(long ModId, long LatestFileUpdate);
 public sealed record NexusModFile(long FileId, string Name, string Version, bool IsPrimary, long UploadedTimestamp, IReadOnlyList<string> CategoryNames, string FileName = "");
 public sealed record NexusModDownload(NexusModFile File, string FileName, byte[] Archive);
 
@@ -73,6 +74,18 @@ public sealed class NexusModsClient : IDisposable
 
     public static bool IsUpdateAvailable(long installedFileId, long latestFileId) =>
         installedFileId > 0 && latestFileId > 0 && installedFileId != latestFileId;
+
+    public static bool ShouldFetchModFiles(
+        long modId, long checkedModId, long checkedAt, long? latestFileUpdate, DateTimeOffset now)
+    {
+        if (modId <= 0 || checkedModId != modId || checkedAt <= 0 || checkedAt > now.ToUnixTimeSeconds())
+            return true;
+
+        if (checkedAt <= now.AddDays(-28).ToUnixTimeSeconds())
+            return true;
+
+        return latestFileUpdate > checkedAt;
+    }
 
     public static IReadOnlyList<NexusModFile> SelectActiveFiles(IReadOnlyList<NexusModFile> files) =>
         files.Where(file => !file.CategoryNames.Any(category =>
@@ -171,6 +184,35 @@ public sealed class NexusModsClient : IDisposable
             root.TryGetProperty("name", out var name) ? name.GetString() ?? "" : "",
             root.TryGetProperty("summary", out var summary) ? summary.GetString() ?? "" : "",
             root.TryGetProperty("picture_url", out var picture) ? picture.GetString() ?? "" : "");
+    }
+
+    public async Task<IReadOnlyList<NexusModUpdate>> GetRecentlyUpdatedModsAsync(CancellationToken ct = default)
+    {
+        using var response = await GetApiAsync(
+            "https://api.nexusmods.com/v1/games/palworld/mods/updated.json?period=1m", ct).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            throw new JsonException("Nexus updated mods response must be a JSON array.");
+
+        var result = new List<NexusModUpdate>();
+        foreach (var mod in doc.RootElement.EnumerateArray())
+        {
+            if (mod.ValueKind != JsonValueKind.Object
+                || !mod.TryGetProperty("mod_id", out var id)
+                || id.ValueKind != JsonValueKind.Number
+                || !id.TryGetInt64(out var modId)
+                || modId <= 0
+                || !mod.TryGetProperty("latest_file_update", out var update)
+                || update.ValueKind != JsonValueKind.Number
+                || !update.TryGetInt64(out var latestFileUpdate)
+                || latestFileUpdate < 0)
+                throw new JsonException("Nexus updated mods response contains an invalid mod entry.");
+
+            result.Add(new NexusModUpdate(modId, latestFileUpdate));
+        }
+        return result;
     }
 
     public async Task<IReadOnlyList<NexusModFile>> GetFilesAsync(long modId, CancellationToken ct = default)

@@ -2960,4 +2960,16 @@ Error: {1}</value>
   <data name="Mods_ClientOnlyTip" xml:space="preserve">
     <value>Synchronise ce mod avec le client Palworld local sans l'activer sur le serveur dédié.</value>
   </data>
+  <data name="Mods_ClientOnlyServerWarningTitle" xml:space="preserve">
+    <value>Mod réservé au client</value>
+  </data>
+  <data name="Mods_ClientOnlyServerWarningBody" xml:space="preserve">
+    <value>Ce mod UE4SS natif est réservé au client et ne peut pas être activé sur le serveur dédié. Laissez {0} coché.</value>
+  </data>
+  <data name="Mods_NexusUpdateFeedFailed" xml:space="preserve">
+    <value>Nexus update feed unavailable; checked mods individually: {0}</value>
+  </data>
+  <data name="Mods_NexusUpdateCacheSaveFailed" xml:space="preserve">
+    <value>Could not save Nexus update check results: {0}</value>
+  </data>
 </root>

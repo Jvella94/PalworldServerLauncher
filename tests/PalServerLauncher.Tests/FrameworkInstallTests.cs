@@ -100,6 +100,37 @@ public class FrameworkInstallTests
     }
 
     [Fact]
+    public void Client_only_entries_do_not_reconcile_server_mod_components()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-client-only-reconcile-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var active = Path.Combine(service.CustomUe4ssModsDir, "PalpediaEnhancer");
+            var disabled = Path.Combine(ModService.DisabledComponentRoot(service.CustomUe4ssModsDir), "PalpediaEnhancer");
+            Directory.CreateDirectory(active);
+            File.WriteAllText(Path.Combine(active, "server-mod.txt"), "keep");
+            var entry = new ModEntry
+            {
+                ModName = "PalpediaEnhancer",
+                PackageName = "PalpediaEnhancer",
+                FolderName = "PalpediaEnhancer",
+                Source = "ZIP",
+                InstallLayout = "UE4SSClientOnly",
+                Enabled = false,
+                ClientOnly = true,
+            };
+
+            service.ReconcileManagedModComponents([entry]);
+
+            Assert.True(File.Exists(Path.Combine(active, "server-mod.txt")));
+            Assert.Equal("keep", File.ReadAllText(Path.Combine(active, "server-mod.txt")));
+            Assert.False(Directory.Exists(disabled));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Additional_nexus_files_are_separate_and_existing_files_are_not_overwritten()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-files-{Guid.NewGuid():N}");
@@ -1225,6 +1256,153 @@ public class FrameworkInstallTests
                 "BiggerBackpack",
                 "Scripts",
                 "main.lua")));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (File.Exists(zip))
+                File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Installs_native_ue4ss_archive_as_client_only_without_server_install()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-native-ue4ss-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"native-ue4ss-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/PalpediaEnhancer/enabled.txt", "");
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/PalpediaEnhancer/dlls/main.dll", "main");
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/PalpediaEnhancer/Assets/icon.png", "icon");
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = Assert.IsType<ModEntry>(service.InstallLocalModZip(zip));
+
+            Assert.Equal("PalpediaEnhancer", entry.ModName);
+            Assert.Equal("UE4SSClientOnly", entry.InstallLayout);
+            Assert.True(entry.ClientOnly);
+            Assert.True(entry.Enabled);
+            var source = Path.Combine(root, "client-only-ue4ss-mods", "PalpediaEnhancer");
+            Assert.Equal("main", File.ReadAllText(Path.Combine(source, "dlls", "main.dll")));
+            Assert.Equal("icon", File.ReadAllText(Path.Combine(source, "Assets", "icon.png")));
+            Assert.True(File.Exists(Path.Combine(source, "enabled.txt")));
+            Assert.False(Directory.Exists(Path.Combine(service.CustomUe4ssModsDir, "PalpediaEnhancer")));
+            Assert.False(Directory.Exists(Path.Combine(service.Ue4ssModsDir, "PalpediaEnhancer")));
+
+            var unrelatedServerMod = Path.Combine(service.CustomUe4ssModsDir, "ExistingServerMod");
+            Directory.CreateDirectory(unrelatedServerMod);
+            File.WriteAllText(Path.Combine(unrelatedServerMod, "keep.txt"), "keep");
+
+            Assert.True(service.MoveModEntrySourceToRecycleBin(entry));
+            Assert.False(Directory.Exists(source));
+            Assert.Equal("keep", File.ReadAllText(Path.Combine(unrelatedServerMod, "keep.txt")));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (File.Exists(zip))
+                File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Reimporting_native_ue4ss_mod_does_not_overwrite_managed_source()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-native-ue4ss-duplicate-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"native-ue4ss-duplicate-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/Example/enabled.txt", "");
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/Example/dlls/main.dll", "original");
+            }
+            var service = new ModService(root, new Logger(verbose: false));
+            Assert.NotNull(service.InstallLocalModZip(zip));
+            var source = Path.Combine(service.ClientOnlyUe4ssModsDir, "Example", "dlls", "main.dll");
+            File.WriteAllText(source, "existing");
+
+            var error = Assert.Throws<IOException>(() => service.InstallLocalModZip(zip));
+
+            Assert.Contains("Example", error.Message);
+            Assert.Equal("existing", File.ReadAllText(source));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (File.Exists(zip))
+                File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Syncs_native_ue4ss_client_only_mod_with_conflict_protection_and_cleanup()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-native-ue4ss-sync-{Guid.NewGuid():N}");
+        var client = Path.Combine(Path.GetTempPath(), $"pal-native-ue4ss-client-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"native-ue4ss-sync-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/PalpediaEnhancer/enabled.txt", "");
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/PalpediaEnhancer/dlls/main.dll", "main");
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/PalpediaEnhancer/Assets/icon.png", "mod icon");
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = Assert.IsType<ModEntry>(service.InstallLocalModZip(zip));
+            var clientMod = Path.Combine(client, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "PalpediaEnhancer");
+            var existingAsset = Path.Combine(clientMod, "Assets", "icon.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(existingAsset)!);
+            File.WriteAllText(existingAsset, "client icon");
+
+            Assert.True(service.SyncToLocalClientPaks([entry], client));
+            Assert.True(File.Exists(Path.Combine(clientMod, "enabled.txt")));
+            Assert.Equal("main", File.ReadAllText(Path.Combine(clientMod, "dlls", "main.dll")));
+            Assert.Equal("client icon", File.ReadAllText(existingAsset));
+
+            Assert.True(service.SyncToLocalClientPaks([], client));
+            Assert.False(File.Exists(Path.Combine(clientMod, "enabled.txt")));
+            Assert.False(File.Exists(Path.Combine(clientMod, "dlls", "main.dll")));
+            Assert.Equal("client icon", File.ReadAllText(existingAsset));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+            if (Directory.Exists(client))
+                Directory.Delete(client, recursive: true);
+            if (File.Exists(zip))
+                File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Rejects_native_ue4ss_archive_without_main_dll()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-native-ue4ss-invalid-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"native-ue4ss-invalid-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/PalpediaEnhancer/enabled.txt", "");
+                CreateEntry(archive, "Pal/Binaries/Win64/ue4ss/Mods/PalpediaEnhancer/Assets/icon.png", "icon");
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+
+            Assert.Null(service.InstallLocalModZip(zip));
+            Assert.False(Directory.Exists(Path.Combine(root, "client-only-ue4ss-mods")));
+            Assert.False(Directory.Exists(Path.Combine(service.CustomUe4ssModsDir, "PalpediaEnhancer")));
         }
         finally
         {

@@ -12,6 +12,8 @@
 
 - Start with the [codebase map](docs/codebase-map.md) for runtime flow, source ownership, data paths, and change
   routes. Verify implementation details in the linked source before changing behavior.
+- Before implementing a change, follow the complete-slice workflow and project-specific checks in the
+  [agent development guide](docs/agent-development-guide.md).
 - Use the focused user guide for product workflows: [FAQ](docs/FAQ.md), [mods](docs/mods.md),
   [Discord](docs/discord-bot-setup.md), or [advanced usage](docs/advanced-usage.md).
 - Use [building from source](docs/building.md) for local build/test commands. Keep this file focused on

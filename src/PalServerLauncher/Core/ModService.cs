@@ -53,6 +53,9 @@ public sealed class ModService
     /// <summary>Where the server looks for Workshop mods by default (no -workshopdir): <c>Mods\Workshop</c>.</summary>
     public string WorkshopDir => Path.Combine(ModsDir, "Workshop");
 
+    /// <summary>Launcher-managed source for native UE4SS mods that are synchronized only to local Palworld clients.</summary>
+    public string ClientOnlyUe4ssModsDir => Path.Combine(_serverRoot, "client-only-ue4ss-mods");
+
     /// <summary>Where the server writes each deployed mod's <c>InstallManifest.json</c> after a restart:
     /// <c>Mods\ManagedMods\&lt;PackageName&gt;</c>. Deleting a mod's folder here makes the server redeploy it from
     /// the current source on its next start.</summary>
@@ -124,6 +127,7 @@ public sealed class ModService
             return false;
         if (mod.EffectiveLayout.Equals("LoosePak", StringComparison.OrdinalIgnoreCase)
             || mod.EffectiveLayout.Equals("UE4SS", StringComparison.OrdinalIgnoreCase)
+            || mod.EffectiveLayout.Equals("UE4SSClientOnly", StringComparison.OrdinalIgnoreCase)
             || mod.EffectiveLayout.Equals("PalSchema", StringComparison.OrdinalIgnoreCase))
             return true;
 
@@ -183,7 +187,7 @@ public sealed class ModService
         var schemaRoots = PalSchemaPackageRoots.ToArray();
         var moves = new Dictionary<string, (string Destination, bool Enabled)>(StringComparer.OrdinalIgnoreCase);
         var pakStates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        foreach (var mod in mods.Where(mod => string.IsNullOrWhiteSpace(mod.WorkshopId)))
+        foreach (var mod in mods.Where(mod => string.IsNullOrWhiteSpace(mod.WorkshopId) && !mod.ClientOnly))
         {
             var identifiers = string.IsNullOrWhiteSpace(mod.BundleId)
                 ? new[] { mod.FolderName, mod.PackageName }
@@ -694,6 +698,9 @@ public sealed class ModService
             else
                 ZipFile.ExtractToDirectory(zipPath, staging, overwriteFiles: true);
             var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var nativeUe4ssEntry = TryInstallNativeUe4ssClientMod(staging, archiveSource, now);
+            if (nativeUe4ssEntry is not null)
+                return nativeUe4ssEntry;
             var infoPath = Directory.EnumerateFiles(staging, "Info.json", SearchOption.AllDirectories)
                 .FirstOrDefault();
             var pakFiles = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories)
@@ -777,6 +784,58 @@ public sealed class ModService
             if (Directory.Exists(staging))
                 Directory.Delete(staging, recursive: true);
         }
+    }
+
+    private ModEntry? TryInstallNativeUe4ssClientMod(string staging, string archiveSource, long installedTimestamp)
+    {
+        var modDirectories = Directory.EnumerateDirectories(staging, "*", SearchOption.AllDirectories)
+            .Where(dir =>
+                IsNativeUe4ssModPath(staging, dir)
+                && File.Exists(Path.Combine(dir, "enabled.txt"))
+                && File.Exists(Path.Combine(dir, "dlls", "main.dll")))
+            .Take(2)
+            .ToList();
+        if (modDirectories.Count != 1)
+            return null;
+
+        var modDirectory = modDirectories[0];
+        var modName = Path.GetFileName(modDirectory);
+        if (string.IsNullOrWhiteSpace(modName))
+            return null;
+
+        var destination = Path.Combine(ClientOnlyUe4ssModsDir, modName);
+        if (Directory.Exists(destination) || File.Exists(destination))
+            throw new IOException($"The client-only UE4SS mod '{modName}' already exists. Remove it before importing it again.");
+        CopyDirectory(modDirectory, destination);
+        _logger.Info($"Installed client-only UE4SS mod '{modName}' to managed source.");
+        return new ModEntry
+        {
+            ModName = modName,
+            PackageName = modName,
+            FolderName = modName,
+            Source = archiveSource,
+            InstallLayout = "UE4SSClientOnly",
+            Enabled = true,
+            ClientOnly = true,
+            TimeInstalled = installedTimestamp,
+        };
+    }
+
+    private static bool IsNativeUe4ssModPath(string staging, string modDirectory)
+    {
+        var segments = Path.GetRelativePath(staging, modDirectory)
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        for (var index = 0; index + 5 < segments.Length; index++)
+        {
+            if (segments[index].Equals("Pal", StringComparison.OrdinalIgnoreCase)
+                && segments[index + 1].Equals("Binaries", StringComparison.OrdinalIgnoreCase)
+                && segments[index + 2].Equals("Win64", StringComparison.OrdinalIgnoreCase)
+                && segments[index + 3].Equals("ue4ss", StringComparison.OrdinalIgnoreCase)
+                && segments[index + 4].Equals("Mods", StringComparison.OrdinalIgnoreCase)
+                && index + 5 == segments.Length - 1)
+                return true;
+        }
+        return false;
     }
 
     public bool ImportPalSchemaJson(string sourcePath)
@@ -1847,6 +1906,14 @@ public sealed class ModService
                 return ResolvePalSchemaPackage(packageName);
         }
 
+        if (mod.EffectiveLayout.Equals("UE4SSClientOnly", StringComparison.OrdinalIgnoreCase))
+        {
+            var clientOnlyFolder = !string.IsNullOrWhiteSpace(mod.FolderName) ? mod.FolderName : mod.PackageName;
+            return clientOnlyFolder.Length > 0
+                ? Path.Combine(ClientOnlyUe4ssModsDir, clientOnlyFolder)
+                : "";
+        }
+
         var folder = !string.IsNullOrWhiteSpace(mod.WorkshopId) ? mod.WorkshopId : mod.FolderName;
         if (folder.Length == 0)
             return "";
@@ -1867,6 +1934,20 @@ public sealed class ModService
         if (root.Length == 0)
             return;
         var win64 = Path.Combine(root, "Pal", "Binaries", "Win64");
+        if (mod.EffectiveLayout.Equals("UE4SSClientOnly", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Directory.Exists(source))
+            {
+                var modName = Path.GetFileName(source);
+                var modTarget = Path.Combine(win64, "ue4ss", "Mods", modName);
+                session.WatchDirectory(modTarget);
+                foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                    session.Copy(file, Path.Combine(modTarget, Path.GetRelativePath(source, file)));
+                _logger.Info($"Synced client-only UE4SS mod '{modName}' to local client.");
+            }
+            return;
+        }
+
         var scriptName = "";
         var scriptSource = ResolveUe4ssScriptSource(mod, out scriptName);
         if (scriptSource.Length > 0)
@@ -2270,6 +2351,15 @@ public sealed class ModService
                 }
             }
             return true;
+        }
+
+        if (entry.EffectiveLayout.Equals("UE4SSClientOnly", StringComparison.OrdinalIgnoreCase))
+        {
+            var modName = !string.IsNullOrWhiteSpace(entry.FolderName) ? entry.FolderName : entry.PackageName;
+            if (string.IsNullOrWhiteSpace(modName))
+                return false;
+            var source = Path.Combine(ClientOnlyUe4ssModsDir, modName);
+            return !Directory.Exists(source) || MoveToRecycleBin(source);
         }
 
         if (entry.EffectiveLayout.Equals("UE4SS", StringComparison.OrdinalIgnoreCase))

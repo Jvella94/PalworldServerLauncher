@@ -18,6 +18,70 @@ namespace PalServerLauncher.Tests;
 
 internal static class ModsPageTestAssertions
 {
+    internal static void AssertUncheckingClientOnlyForNativeUe4ssShowsWarning(Logger logger)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-ui-client-only-{Guid.NewGuid():N}");
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            Mods =
+            [
+                new ModEntry
+                {
+                    ModName = "PalpediaEnhancer",
+                    FolderName = "PalpediaEnhancer",
+                    Source = "ZIP",
+                    InstallLayout = "UE4SSClientOnly",
+                    ClientOnly = true,
+                },
+            ],
+        };
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, new ModService(root, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        owner.Content = editor;
+        owner.Show();
+
+        var clientOnly = Descendants(editor).OfType<CheckBox>()
+            .Single(box => Equals(box.ToolTip, PalServerLauncher.Localization.Strings.Mods_ClientOnlyTip));
+        var frame = new DispatcherFrame();
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        string? warning = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            if (Application.Current.Windows.OfType<ChoiceDialog>().FirstOrDefault() is { } dialog)
+            {
+                warning = Descendants(dialog).OfType<TextBlock>().First().Text;
+                dialog.Close();
+                frame.Continue = false;
+            }
+            if (DateTime.UtcNow > deadline)
+                frame.Continue = false;
+        };
+        try
+        {
+            timer.Start();
+            clientOnly.IsChecked = false;
+            if (warning is null)
+                Dispatcher.PushFrame(frame);
+            Assert.Equal(
+                string.Format(
+                    PalServerLauncher.Localization.Strings.Mods_ClientOnlyServerWarningBody,
+                    PalServerLauncher.Localization.Strings.Mods_ClientOnly),
+                warning);
+            Assert.True(clientOnly.IsChecked);
+        }
+        finally
+        {
+            timer.Stop();
+            owner.Close();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
     internal static void AssertEmbeddedEditor(Logger logger)
     {
         var config = new LauncherConfig
@@ -176,8 +240,8 @@ internal static class ModsPageTestAssertions
             else
                 Assert.InRange(libraryViewer.ScrollableWidth, 0, 0.1);
             var library = (FrameworkElement)libraryViewer.Content;
-            Assert.InRange(library.ActualWidth, Math.Max(720, libraryViewer.ViewportWidth) - 0.1,
-                Math.Max(720, libraryViewer.ViewportWidth) + 0.1);
+            Assert.InRange(library.ActualWidth, Math.Max(842, libraryViewer.ViewportWidth) - 0.1,
+                Math.Max(842, libraryViewer.ViewportWidth) + 0.1);
             foreach (TabItem tab in sourceTabs.Items)
             {
                 var position = tab.TranslatePoint(new Point(), sourceTabs);
@@ -241,6 +305,10 @@ internal static class ModsPageTestAssertions
         AssertLoosePakSelectionIsAppliedOnSave(logger);
         AssertMissingPakCanBeRemovedAndSaved(logger);
         AssertNexusKeyModalEditsPendingSettings(logger);
+        AssertNexusRemoteUpdateFeedIsUsed(logger);
+        AssertNexusRemoteUpdateFeedCachesThirtyMods(logger);
+        AssertNexusRemoteUpdateFeedFallback(logger, HttpStatusCode.ServiceUnavailable, "{}");
+        AssertNexusRemoteUpdateFeedFallback(logger, HttpStatusCode.OK, "{");
         owner.Close();
     }
 
@@ -1261,9 +1329,12 @@ internal static class ModsPageTestAssertions
 
     private static void AssertUnavailableUpdatesAreNamed(Logger logger)
     {
+        var handler = new NexusRemoteCheckHandler(HttpStatusCode.OK, "[]");
+        using var http = new HttpClient(handler);
         var config = new LauncherConfig
         {
             ServerRoot = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            NexusApiKey = "test-key",
             Mods =
             [
                 new ModEntry { ModName = "LooseOnly", FolderName = "LooseOnly", Source = "LoosePak" },
@@ -1274,7 +1345,10 @@ internal static class ModsPageTestAssertions
         var owner = new Window { ShowInTaskbar = false };
         var editor = new ModsDialog(owner, config, logger, new ModService(config.ServerRoot, logger),
             (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
-            () => Task.CompletedTask, () => { }, () => { });
+            () => Task.CompletedTask, () => { }, () => { })
+        {
+            NexusClientFactory = key => new NexusModsClient(key, http, http),
+        };
         owner.Content = editor;
         owner.Show();
         try
@@ -1296,8 +1370,202 @@ internal static class ModsPageTestAssertions
             Assert.Contains("no remote source available", message);
             Assert.DoesNotContain("API key required", message);
             Assert.Contains("No mods could be checked", message);
+            Assert.Empty(handler.RequestedPaths);
         }
         finally { owner.Close(); }
+    }
+
+    private static void AssertNexusRemoteUpdateFeedIsUsed(Logger logger)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-feed-{Guid.NewGuid():N}");
+        var now = DateTimeOffset.UtcNow;
+        var checkedAt = now.AddMinutes(-5).ToUnixTimeSeconds();
+        var feedUpdateAt = now.AddMinutes(1).ToUnixTimeSeconds();
+        var feedJson = $"[{{\"mod_id\":124,\"latest_file_update\":{feedUpdateAt}}}]";
+        var handler = new NexusRemoteCheckHandler(HttpStatusCode.OK, feedJson, new Dictionary<long, string>
+        {
+            [124] = $$"""{"files":[{"file_id":22,"name":"Main.zip","version":"2.0","is_primary":true,"uploaded_timestamp":{{feedUpdateAt}},"category_name":"MAIN"}]}""",
+            [125] = """{"files":[{"file_id":30,"name":"Main.zip","version":"1.0","is_primary":true,"uploaded_timestamp":1700000000,"category_name":"MAIN"}]}""",
+        });
+        using var http = new HttpClient(handler);
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            NexusApiKey = "test-key",
+            Mods =
+            [
+                NexusRemoteEntry("UnchangedMod", 123, 123, checkedAt, 11, "1.0"),
+                NexusRemoteEntry("ChangedMod", 124, 124, checkedAt, 11, "1.0"),
+                NexusRemoteEntry("InitialMod", 125, 0, 0, 30, "1.0"),
+            ],
+        };
+        var saved = false;
+
+        try
+        {
+            var message = RunNexusRemoteUpdateCheck(config, logger, http, () => saved = true);
+
+            Assert.Equal(1, handler.FeedRequestCount);
+            Assert.Equal(new long[] { 124, 125 }, handler.FileRequests);
+            Assert.Contains("ChangedMod", message);
+            Assert.DoesNotContain("UnchangedMod (Nexus", message);
+            Assert.True(saved);
+            Assert.Equal(123, config.Mods[0].NexusUpdateCheckedModId);
+            Assert.Equal(checkedAt, config.Mods[0].NexusUpdateCheckedAt);
+            Assert.Equal(124, config.Mods[1].NexusUpdateCheckedModId);
+            Assert.Equal(0, config.Mods[1].NexusUpdateCheckedAt);
+            Assert.Equal(125, config.Mods[2].NexusUpdateCheckedModId);
+            Assert.True(config.Mods[2].NexusUpdateCheckedAt > 0);
+
+            var repeated = RunNexusRemoteUpdateCheck(config, logger, http, () => saved = true);
+            Assert.Contains("ChangedMod", repeated);
+            Assert.Equal(new long[] { 124, 125, 124 }, handler.FileRequests);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void AssertNexusRemoteUpdateFeedFallback(Logger logger, HttpStatusCode feedStatus, string feedJson)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-feed-fallback-{Guid.NewGuid():N}");
+        var checkedAt = DateTimeOffset.UtcNow.AddMinutes(-5).ToUnixTimeSeconds();
+        var handler = new NexusRemoteCheckHandler(feedStatus, feedJson, new Dictionary<long, string>
+        {
+            [126] = """{"files":[{"file_id":31,"name":"Main.zip","version":"1.0","is_primary":true,"uploaded_timestamp":1700000000,"category_name":"MAIN"}]}""",
+        });
+        using var http = new HttpClient(handler);
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            NexusApiKey = "test-key",
+            Mods = [NexusRemoteEntry("FallbackMod", 126, 126, checkedAt, 31, "1.0")],
+        };
+
+        try
+        {
+            var message = RunNexusRemoteUpdateCheck(config, logger, http);
+
+            Assert.Equal(1, handler.FeedRequestCount);
+            Assert.Equal(new long[] { 126 }, handler.FileRequests);
+            Assert.Contains("Nexus update feed", message);
+            Assert.True(config.Mods[0].NexusUpdateCheckedAt > checkedAt);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void AssertNexusRemoteUpdateFeedCachesThirtyMods(Logger logger)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-nexus-feed-many-{Guid.NewGuid():N}");
+        var configPath = Path.Combine(root, "launcher.json");
+        var entries = Enumerable.Range(1, 30)
+            .Select(id => NexusRemoteEntry($"Mod{id}", id, 0, 0, id, "1.0"))
+            .ToList();
+        var responses = Enumerable.Range(1, 30).ToDictionary(
+            id => (long)id,
+            id => $$"""{"files":[{"file_id":{{id}},"name":"Main.zip","version":"1.0","is_primary":true,"uploaded_timestamp":1700000000,"category_name":"MAIN"}]}""");
+        var handler = new NexusRemoteCheckHandler(HttpStatusCode.OK, "[]", responses);
+        using var http = new HttpClient(handler);
+        var config = new LauncherConfig { ServerRoot = root, NexusApiKey = "test-key", Mods = entries };
+
+        try
+        {
+            RunNexusRemoteUpdateCheck(config, logger, http, () => config.SaveOrThrow(configPath));
+            Assert.Equal(30, handler.FileRequests.Count);
+            Assert.Equal(1, handler.FeedRequestCount);
+            var reloaded = LauncherConfig.Load(configPath);
+            Assert.Equal(30, reloaded.Mods.Count);
+            RunNexusRemoteUpdateCheck(reloaded, logger, http, () => reloaded.SaveOrThrow(configPath));
+            Assert.Equal(30, handler.FileRequests.Count);
+            Assert.Equal(2, handler.FeedRequestCount);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string RunNexusRemoteUpdateCheck(
+        LauncherConfig config, Logger logger, HttpClient http, Action? save = null)
+    {
+        var owner = new Window { ShowInTaskbar = false };
+        var editor = new ModsDialog(owner, config, logger, new ModService(config.ServerRoot, logger),
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { })
+        {
+            NexusClientFactory = key => new NexusModsClient(key, http, http),
+            SaveRemoteUpdate = save ?? (() => { }),
+        };
+        owner.Content = editor;
+        owner.Show();
+
+        try
+        {
+            string? message = null;
+            Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
+            {
+                var dialog = Application.Current.Windows.OfType<ChoiceDialog>().Single();
+                message = Descendants(dialog).OfType<TextBlock>().First().Text;
+                dialog.Close();
+            }));
+            Descendants(editor).OfType<Button>()
+                .Single(button => Equals(button.Content, "Check remote updates"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.NotNull(message);
+            return message!;
+        }
+        finally { owner.Close(); }
+    }
+
+    private static ModEntry NexusRemoteEntry(
+        string name, long modId, long checkedModId, long checkedAt, long fileId, string version) => new()
+    {
+        ModName = name,
+        FolderName = name,
+        Source = "Nexus",
+        ExternalId = modId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        RemoteSourceUrl = $"https://www.nexusmods.com/palworld/mods/{modId}",
+        NexusFileId = fileId,
+        NexusVersion = version,
+        NexusUpdateCheckedModId = checkedModId,
+        NexusUpdateCheckedAt = checkedAt,
+        NexusUpdateCheckedFileId = fileId,
+        NexusUpdateCheckedVersion = version,
+    };
+
+    private sealed class NexusRemoteCheckHandler(
+        HttpStatusCode feedStatus,
+        string feedJson,
+        IReadOnlyDictionary<long, string>? fileResponses = null) : HttpMessageHandler
+    {
+        public readonly List<string> RequestedPaths = new();
+        public readonly List<long> FileRequests = new();
+        public int FeedRequestCount => RequestedPaths.Count(path => path.EndsWith("/mods/updated.json", StringComparison.Ordinal));
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            RequestedPaths.Add(path);
+            if (path.EndsWith("/mods/updated.json", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(feedStatus) { Content = new StringContent(feedJson) });
+            if (path.EndsWith("/files.json", StringComparison.Ordinal))
+            {
+                var modId = long.Parse(path.Split('/')[^2], System.Globalization.CultureInfo.InvariantCulture);
+                FileRequests.Add(modId);
+                var json = fileResponses is not null && fileResponses.TryGetValue(modId, out var response)
+                    ? response
+                    : """{"files":[]}""";
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)

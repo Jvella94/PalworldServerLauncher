@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using PalServerLauncher.Config;
+using PalServerLauncher.Core;
 using PalServerLauncher.Localization;
 using PalServerLauncher.Logging;
 using PalServerLauncher.State;
@@ -15,6 +16,76 @@ namespace PalServerLauncher.Tests;
 
 public class MainWindowLayoutTests
 {
+    private static void AssertModLibraryReadability()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var logger = new Logger(verbose: false, logDirectory: Path.Combine(root, "logs"));
+        var longName = "keep " + new string('W', 500);
+        var config = new LauncherConfig
+        {
+            ServerRoot = Path.Combine(root, "server"),
+            Mods =
+            [
+                new ModEntry { ModName = "keep first", WorkshopId = "1" },
+                new ModEntry { ModName = "other", WorkshopId = "2" },
+                new ModEntry { ModName = longName, WorkshopId = "3" },
+            ],
+        };
+        var owner = new Window();
+        try
+        {
+            var editor = new ModsDialog(owner, config, logger, new ModService(config.ServerRoot, logger),
+                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+                () => Task.CompletedTask, () => { }, () => { });
+            var search = Descendants(editor).OfType<TextBox>()
+                .Single(box => Equals(box.ToolTip, "Search mod name, package, source, or id."));
+            var name = Descendants(editor).OfType<TextBlock>().Single(text => text.Text == longName);
+            var row = (Grid)name.Parent;
+            var panel = (StackPanel)((Border)row.Parent).Parent;
+            var header = Descendants(editor).OfType<Grid>()
+                .Single(grid => grid.Children.OfType<TextBlock>()
+                    .Any(text => text.Text == PalServerLauncher.Localization.Strings.Mods_ColName));
+
+            void AssertStripes()
+            {
+                var rows = panel.Children.OfType<Border>().ToArray();
+                Assert.True(rows.Length >= 2);
+                Assert.NotEqual(rows[0].Background, rows[1].Background);
+                if (rows.Length > 2)
+                    Assert.Equal(rows[0].Background, rows[2].Background);
+            }
+
+            AssertStripes();
+            search.Text = "keep";
+            Assert.Equal(2, panel.Children.Count);
+            AssertStripes();
+            search.Text = "";
+            var firstRow = (Grid)((Border)panel.Children[0]).Child;
+            firstRow.Children.OfType<StackPanel>().Single().Children.OfType<Button>()
+                .Single(button => Equals(button.Content, "▼"))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Contains(Descendants(panel.Children[0]).OfType<TextBlock>(), text => text.Text == "other");
+            AssertStripes();
+
+            foreach (var width in new[] { 600d, 1600d })
+            {
+                editor.Measure(new Size(width, 600));
+                editor.Arrange(new Rect(0, 0, width, 600));
+                editor.UpdateLayout();
+                Assert.InRange(row.ColumnDefinitions[1].ActualWidth, 180, 320);
+                Assert.Equal(header.ColumnDefinitions[1].ActualWidth, row.ColumnDefinitions[1].ActualWidth, 1);
+            }
+            Assert.Equal(TextTrimming.CharacterEllipsis, name.TextTrimming);
+            Assert.Equal(longName, name.ToolTip);
+        }
+        finally
+        {
+            owner.Close();
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public void Nexus_file_picker_allows_multiple_independent_selections()
     {
@@ -65,6 +136,8 @@ public class MainWindowLayoutTests
 
             try
             {
+                AssertModLibraryReadability();
+                ModsPageTestAssertions.AssertUncheckingClientOnlyForNativeUe4ssShowsWarning(logger);
                 Assert.Equal(0d, window.Opacity);
                 var failures = new List<string>();
                 var modsMetric = (TextBlock)window.FindName("ConfiguredModsMetric")!;
@@ -487,6 +560,7 @@ public class MainWindowLayoutTests
             var basedOn = app.TryFindResource(windowType) as Style;
             var style = new Style(windowType, basedOn);
             style.Setters.Add(new Setter(Window.OpacityProperty, 0d));
+            style.Setters.Add(new Setter(Window.ShowActivatedProperty, false));
             app.Resources[windowType] = style;
         }
     }

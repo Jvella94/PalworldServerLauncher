@@ -2960,4 +2960,16 @@ Error: {1}</value>
   <data name="Mods_ClientOnlyTip" xml:space="preserve">
     <value>이 모드를 로컬 Palworld 클라이언트에 동기화하고 전용 서버에서는 활성화하지 않습니다.</value>
   </data>
+  <data name="Mods_ClientOnlyServerWarningTitle" xml:space="preserve">
+    <value>클라이언트 전용 모드</value>
+  </data>
+  <data name="Mods_ClientOnlyServerWarningBody" xml:space="preserve">
+    <value>이 네이티브 UE4SS 모드는 클라이언트 전용이므로 전용 서버에서 활성화할 수 없습니다. {0}을(를) 선택된 상태로 유지하세요.</value>
+  </data>
+  <data name="Mods_NexusUpdateFeedFailed" xml:space="preserve">
+    <value>Nexus update feed unavailable; checked mods individually: {0}</value>
+  </data>
+  <data name="Mods_NexusUpdateCacheSaveFailed" xml:space="preserve">
+    <value>Could not save Nexus update check results: {0}</value>
+  </data>
 </root>

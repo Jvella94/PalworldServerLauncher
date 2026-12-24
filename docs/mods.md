@@ -83,6 +83,8 @@ mod remains inactive until it can be restored.
 
 The Mods panel checks tracked Steam Workshop, Nexus, and GitHub release sources and lists mods it cannot
 check by name. Direct download URLs can be updated manually, but cannot be checked for a new version.
+The first Nexus check retrieves each mod's files; subsequent checks use Nexus's recent-update feed to skip
+unchanged mods. A full file check is repeated after 28 days, or when the feed is unavailable.
 UE4SS and PalSchema also show whether
 their framework files are detected and provide a dedicated **Check for updates** button.
 
@@ -159,6 +161,10 @@ archive. Nexus downloads and remote mod updates also support ZIP, RAR, and 7z. I
   `Pal/Binaries/Win64/ue4ss/Mods/<mod>` scripts into the active server UE4SS Mods folder
 - standalone UE4SS script packages containing `enabled.txt` and `Scripts`, which are copied into the active
   UE4SS Mods folder
+- native UE4SS client mods laid out under `Pal/Binaries/Win64/ue4ss/Mods/<mod>` with `enabled.txt` and
+  `dlls/main.dll`, which are tracked as **Client only** and synchronized to the configured local Palworld client;
+  these DLL mods are not installed into server-active UE4SS folders. Remove an existing tracked native UE4SS
+  mod before importing it again
 - PalSchema content packages containing `.json` or `.jsonc` files below a `blueprints` directory, which are
   identified automatically and copied into the active UE4SS PalSchema `mods` folder
 - standalone PalSchema JSON/JSONC files below `raw`, which are normalized to the runtime `blueprints` folder
@@ -429,7 +435,10 @@ Client-only Workshop mods are downloaded when Workshop launch sync is enabled. L
 must still be enabled in the mod settings.
 
 The launcher also recognizes UE4SS and PalSchema files and routes them to the corresponding client folders.
-Synced files are temporary: when the server stops, unchanged files created by the launcher are removed.
+Native UE4SS client mods imported from an archive are marked **Client only** automatically. They are excluded
+from dedicated-server activation and use the local-client sync setting and configured client folder like other
+client-only mods. Clearing **Client only** for these DLL mods shows a warning and leaves them client-only. Synced
+files are temporary: when the server stops, unchanged files created by the launcher are removed.
 Existing client files are never overwritten, and changed files are kept. A message lists conflicts and files
 or folders added under `~mods` or a synced mod folder. If the launcher was closed when the server stopped,
 cleanup runs when it next starts and finds no running server. The launcher remembers synced client locations

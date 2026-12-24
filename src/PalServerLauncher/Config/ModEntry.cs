@@ -61,6 +61,10 @@ public sealed class ModEntry
     public long NexusFileId { get; set; }
     public string NexusVersion { get; set; } = "";
     public long NexusUploadTimestamp { get; set; }
+    public long NexusUpdateCheckedModId { get; set; }
+    public long NexusUpdateCheckedAt { get; set; }
+    public long NexusUpdateCheckedFileId { get; set; }
+    public string NexusUpdateCheckedVersion { get; set; } = "";
 
     /// <summary>Optional identifier linking one logical mod across loose-Pak, UE4SS, or PalSchema layouts.</summary>
     public string BundleId { get; set; } = "";
@@ -123,6 +127,10 @@ public sealed class ModEntry
         NexusFileId = NexusFileId,
         NexusVersion = NexusVersion,
         NexusUploadTimestamp = NexusUploadTimestamp,
+        NexusUpdateCheckedModId = NexusUpdateCheckedModId,
+        NexusUpdateCheckedAt = NexusUpdateCheckedAt,
+        NexusUpdateCheckedFileId = NexusUpdateCheckedFileId,
+        NexusUpdateCheckedVersion = NexusUpdateCheckedVersion,
         BundleId = BundleId,
         LoadOrder = LoadOrder,
         Dependencies = new List<string>(Dependencies),

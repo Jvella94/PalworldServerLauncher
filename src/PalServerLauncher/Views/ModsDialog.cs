@@ -89,7 +89,7 @@ public sealed class ModsDialog : UserControl
         public required CheckBox ClientOnly;
         public required TextBlock Name;
         public required TextBlock Installed;
-        public required FrameworkElement Panel;
+        public required Border Panel;
     }
 
     public ModsDialog(Window owner, LauncherConfig config, Logger logger, ModService modService, Func<string, string, Task<bool>> connectSteam, Func<string, Task<bool>> checkLogin, Func<Task> updateWorkshopMods, Action saved, Action cancelled, Func<ModEntry, string, Task>? updateLinkedWorkshopMod = null)
@@ -441,7 +441,7 @@ public sealed class ModsDialog : UserControl
         SpaceButtons(bulk);
         stack.Children.Add(bulk);
 
-        var library = new StackPanel { MinWidth = 720 };
+        var library = new StackPanel { MinWidth = 842 };
         library.Children.Add(ListHeader());
         _modListPanel = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
         library.Children.Add(_modListPanel);
@@ -883,6 +883,51 @@ public sealed class ModsDialog : UserControl
         var available = new List<string>();
         var unavailable = new List<string>();
         var checkedCount = 0;
+        var hasNexus = !string.IsNullOrWhiteSpace(_nexusApiKey) && _rows.Any(row =>
+            RemoteModSource.TryParse(RemoteModSource.GetUrl(row.Entry), out var source)
+            && source.Kind == RemoteModSourceKind.Nexus);
+        using var nexus = hasNexus ? NexusClientFactory(_nexusApiKey) : null;
+        Dictionary<long, long>? nexusUpdates = null;
+        var nexusFiles = new Dictionary<long, (IReadOnlyList<NexusModFile> Files, long CheckedAt)>();
+        var cacheChanged = false;
+        if (nexus is not null)
+        {
+            try
+            {
+                var updates = await nexus.GetRecentlyUpdatedModsAsync();
+                nexusUpdates = updates.GroupBy(update => update.ModId)
+                    .ToDictionary(group => group.Key, group => group.Max(update => update.LatestFileUpdate));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or TaskCanceledException)
+            {
+                var warning = string.Format(Strings.Mods_NexusUpdateFeedFailed, ex.Message);
+                _logger.Info(warning);
+                unavailable.Add(warning);
+            }
+        }
+
+        void SetNexusCheckpoint(ModEntry entry, long modId, long checkedAt)
+        {
+            entry.NexusUpdateCheckedModId = modId;
+            entry.NexusUpdateCheckedAt = checkedAt;
+            entry.NexusUpdateCheckedFileId = entry.NexusFileId;
+            entry.NexusUpdateCheckedVersion = entry.NexusVersion;
+            var original = _config.Mods.FirstOrDefault(mod => ReferenceIdsMatch(mod, entry));
+            if (original is null
+                || !RemoteModSource.TryParse(RemoteModSource.GetUrl(original), out var originalSource)
+                || originalSource.Kind != RemoteModSourceKind.Nexus
+                || !NexusModsClient.TryParseModId(originalSource.Url.AbsoluteUri, out var originalModId)
+                || originalModId != modId
+                || original.NexusFileId != entry.NexusFileId
+                || !string.Equals(original.NexusVersion, entry.NexusVersion, StringComparison.Ordinal))
+                return;
+            original.NexusUpdateCheckedModId = entry.NexusUpdateCheckedModId;
+            original.NexusUpdateCheckedAt = entry.NexusUpdateCheckedAt;
+            original.NexusUpdateCheckedFileId = entry.NexusUpdateCheckedFileId;
+            original.NexusUpdateCheckedVersion = entry.NexusUpdateCheckedVersion;
+            cacheChanged = true;
+        }
+
         foreach (var row in _rows)
         {
             var entry = row.Entry;
@@ -926,8 +971,26 @@ public sealed class ModsDialog : UserControl
                             break;
                         }
                         NexusModsClient.TryParseModId(source.Url.AbsoluteUri, out var modId);
-                        using var nexus = NexusClientFactory(_nexusApiKey);
-                        var files = await nexus.GetFilesAsync(modId);
+                        var now = DateTimeOffset.UtcNow;
+                        var latestUpdate = nexusUpdates is not null && nexusUpdates.TryGetValue(modId, out var latest)
+                            ? latest : (long?)null;
+                        var sameInstalledFile = entry.NexusFileId > 0
+                            && entry.NexusUpdateCheckedFileId == entry.NexusFileId
+                            && string.Equals(entry.NexusUpdateCheckedVersion, entry.NexusVersion, StringComparison.Ordinal);
+                        if (nexusUpdates is not null && sameInstalledFile
+                            && !NexusModsClient.ShouldFetchModFiles(modId, entry.NexusUpdateCheckedModId,
+                                entry.NexusUpdateCheckedAt, latestUpdate, now))
+                        {
+                            checkedCount++;
+                            break;
+                        }
+                        if (!nexusFiles.TryGetValue(modId, out var cachedFiles))
+                        {
+                            var checkedAt = now.ToUnixTimeSeconds() - 1;
+                            cachedFiles = (await nexus!.GetFilesAsync(modId), checkedAt);
+                            nexusFiles[modId] = cachedFiles;
+                        }
+                        var files = cachedFiles.Files;
                         var release = NexusModsClient.SelectReleaseFiles(files);
                         if (release.Count == 0)
                         {
@@ -936,9 +999,17 @@ public sealed class ModsDialog : UserControl
                         }
                         checkedCount++;
                         if (entry.NexusFileId == 0)
+                        {
                             available.Add($"{name} (Nexus: {Strings.Mods_RemoteUnversioned})");
+                            SetNexusCheckpoint(entry, modId, 0);
+                        }
                         else if (NexusModsClient.IsReleaseUpdateAvailable(entry.NexusFileId, entry.NexusVersion, files))
+                        {
                             available.Add($"{name} (Nexus: {entry.NexusVersion} -> {release[0].Version})");
+                            SetNexusCheckpoint(entry, modId, 0);
+                        }
+                        else
+                            SetNexusCheckpoint(entry, modId, cachedFiles.CheckedAt);
                         break;
                     }
                     case RemoteModSourceKind.GitHub:
@@ -962,6 +1033,23 @@ public sealed class ModsDialog : UserControl
             catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or JsonException or TaskCanceledException)
             {
                 unavailable.Add($"{string.Format(Strings.Mods_RemoteCheckUnavailable, name)} {ex.Message}");
+            }
+        }
+
+        if (cacheChanged)
+        {
+            try
+            {
+                if (SaveRemoteUpdate is null)
+                    _config.SaveOrThrow();
+                else
+                    SaveRemoteUpdate();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                var warning = string.Format(Strings.Mods_NexusUpdateCacheSaveFailed, ex.Message);
+                _logger.Error(warning, ex);
+                unavailable.Add(warning);
             }
         }
 
@@ -1531,6 +1619,16 @@ public sealed class ModsDialog : UserControl
             ToolTip = Strings.Mods_ClientOnlyTip,
         };
         AutomationProperties.SetName(clientOnly, Strings.Mods_ClientOnly);
+        clientOnly.Unchecked += (_, _) =>
+        {
+            if (!entry.EffectiveLayout.Equals("UE4SSClientOnly", StringComparison.OrdinalIgnoreCase))
+                return;
+            clientOnly.IsChecked = true;
+            ChoiceDialog.Show(_owner,
+                Strings.Mods_ClientOnlyServerWarningTitle,
+                string.Format(Strings.Mods_ClientOnlyServerWarningBody, Strings.Mods_ClientOnly),
+                Strings.Common_OK);
+        };
         clientOnly.Checked += (_, _) => RefreshPendingStatus();
         clientOnly.Unchecked += (_, _) => RefreshPendingStatus();
 
@@ -1610,7 +1708,7 @@ public sealed class ModsDialog : UserControl
         // All columns except name are fixed so the header Grid and the row Grids compute identical column
         // positions (an Auto column that differs between them, like the remove button, would misalign the rest).
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });                      // checkbox
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star) });  // name
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star), MinWidth = 180, MaxWidth = 320 }); // name
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });                       // id
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });                       // order
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });                       // local sync
@@ -1985,8 +2083,12 @@ public sealed class ModsDialog : UserControl
             });
             return;
         }
-        foreach (var row in visible)
+        for (var index = 0; index < visible.Count; index++)
+        {
+            var row = visible[index];
+            row.Panel.Background = index % 2 == 1 ? Theme.Inset : Brushes.Transparent;
             _modListPanel.Children.Add(row.Panel);
+        }
         RefreshDependencyStatus();
         RefreshPendingStatus();
     }
@@ -2332,7 +2434,7 @@ public sealed class ModsDialog : UserControl
         var grid = new Grid { Margin = new Thickness(0, 12, 0, 0) };
         // Column widths MUST match BuildRow's grid exactly, so the headers line up over the row cells.
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.7, GridUnitType.Star), MinWidth = 180, MaxWidth = 320 });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });

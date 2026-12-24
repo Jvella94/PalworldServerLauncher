@@ -1,6 +1,7 @@
 using PalServerLauncher.Rest;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 
 namespace PalServerLauncher.Tests;
 
@@ -21,6 +22,49 @@ public class NexusModIdTests
         Assert.Equal("test-key", handler.Key);
         if (!expected)
             Assert.NotEmpty(client.LastError);
+    }
+
+    [Fact]
+    public async Task Reads_recently_updated_mods_and_sends_api_key()
+    {
+        var handler = new RecentlyUpdatedHandler(HttpStatusCode.OK,
+            """[{"mod_id":123,"latest_file_update":1700000000,"latest_mod_activity":1700000001},{"mod_id":456,"latest_file_update":1800000000,"latest_mod_activity":1800000001}]""");
+        using var http = new HttpClient(handler);
+        using var client = new NexusModsClient("test-key", http);
+
+        var mods = await client.GetRecentlyUpdatedModsAsync();
+
+        Assert.Equal("https://api.nexusmods.com/v1/games/palworld/mods/updated.json?period=1m", handler.Url);
+        Assert.Equal("test-key", handler.Key);
+        Assert.Equal(new[]
+        {
+            new NexusModUpdate(123, 1700000000),
+            new NexusModUpdate(456, 1800000000),
+        }, mods);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task Rejects_failed_recently_updated_mods_response(HttpStatusCode status)
+    {
+        using var http = new HttpClient(new RecentlyUpdatedHandler(status, "[]"));
+        using var client = new NexusModsClient("test-key", http);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetRecentlyUpdatedModsAsync());
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("[{\"mod_id\":\"123\",\"latest_file_update\":100}]")]
+    [InlineData("[{\"mod_id\":123,\"latest_file_update\":null}]")]
+    public async Task Rejects_malformed_recently_updated_mods_response(string json)
+    {
+        using var http = new HttpClient(new RecentlyUpdatedHandler(HttpStatusCode.OK, json));
+        using var client = new NexusModsClient("test-key", http);
+
+        await Assert.ThrowsAnyAsync<JsonException>(() => client.GetRecentlyUpdatedModsAsync());
     }
 
     [Theory]
@@ -45,6 +89,19 @@ public class NexusModIdTests
             Url = request.RequestUri?.AbsoluteUri;
             Key = request.Headers.TryGetValues("apikey", out var values) ? values.Single() : null;
             return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("{}") });
+        }
+    }
+
+    private sealed class RecentlyUpdatedHandler(HttpStatusCode status, string json) : HttpMessageHandler
+    {
+        public string? Url;
+        public string? Key;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Url = request.RequestUri?.AbsoluteUri;
+            Key = request.Headers.TryGetValues("apikey", out var values) ? values.Single() : null;
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(json) });
         }
     }
 
@@ -100,6 +157,45 @@ public class NexusModIdTests
     public void Compares_installed_and_latest_nexus_file_ids(long installed, long latest, bool expected)
     {
         Assert.Equal(expected, NexusModsClient.IsUpdateAvailable(installed, latest));
+    }
+
+    [Fact]
+    public void Requires_files_for_missing_or_mismatched_update_checkpoint()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var checkedAt = now.AddDays(-1).ToUnixTimeSeconds();
+
+        Assert.True(NexusModsClient.ShouldFetchModFiles(123, 0, checkedAt, null, now));
+        Assert.True(NexusModsClient.ShouldFetchModFiles(123, 456, checkedAt, null, now));
+        Assert.True(NexusModsClient.ShouldFetchModFiles(123, 123, 0, null, now));
+    }
+
+    [Fact]
+    public void Requires_files_when_update_checkpoint_is_at_least_one_month_old()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var monthAgo = now.AddDays(-28).ToUnixTimeSeconds();
+
+        Assert.True(NexusModsClient.ShouldFetchModFiles(123, 123, monthAgo, null, now));
+        Assert.False(NexusModsClient.ShouldFetchModFiles(123, 123, monthAgo + 1, null, now));
+    }
+
+    [Fact]
+    public void Requires_files_before_the_shortest_possible_month_window_expires()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        Assert.True(NexusModsClient.ShouldFetchModFiles(123, 123, now.AddDays(-28).ToUnixTimeSeconds(), null, now));
+    }
+
+    [Fact]
+    public void Fetches_files_only_when_feed_has_a_newer_file_update_or_checkpoint_is_uncached()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var checkedAt = now.AddDays(-1).ToUnixTimeSeconds();
+
+        Assert.True(NexusModsClient.ShouldFetchModFiles(123, 123, checkedAt, checkedAt + 1, now));
+        Assert.False(NexusModsClient.ShouldFetchModFiles(123, 123, checkedAt, checkedAt, now));
+        Assert.False(NexusModsClient.ShouldFetchModFiles(123, 123, checkedAt, null, now));
     }
 
     [Fact]
