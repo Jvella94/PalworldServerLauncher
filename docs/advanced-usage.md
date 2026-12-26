@@ -7,6 +7,20 @@ Back to the [README](../README.md).
 
 ---
 
+## Log recording level
+
+On the **Logs** page, choose a **Recording level** to control future launcher messages in the window, session
+log file, and console. **Error** records errors only; **Info** also records normal messages; **Debug** and
+**Trace** add progressively more diagnostic detail. Server, SteamCMD, chat, and player streams are unaffected.
+
+The change takes effect immediately and lasts until the launcher closes. Earlier messages that were not
+recorded cannot be recovered, and changing the level does not hide existing entries; use the log filter for
+that. The default is **Info**, or **Trace** when starting with `--debug` or `--verbose`.
+
+For update-check troubleshooting, **Debug** records the installed and published build IDs and whether an
+automatic update is held after an earlier failure. **Trace** adds the update-monitor interval and SteamCMD
+gate and query timings.
+
 ## Running more than one server
 
 Each copy of the exe runs one server, installed next to it. To run several on the same machine, drop a copy

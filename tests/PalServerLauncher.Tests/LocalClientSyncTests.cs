@@ -7,6 +7,147 @@ namespace PalServerLauncher.Tests;
 public class LocalClientSyncTests
 {
     [Fact]
+    public void Existing_client_config_is_preserved_without_a_conflict_notice()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-sync-config-{Guid.NewGuid():N}");
+        try
+        {
+            var client = Path.Combine(root, "client");
+            var service = new ModService(root, new Logger(verbose: false, logDirectory: Path.Combine(root, "logs")));
+            var source = Path.Combine(service.CustomUe4ssModsDir, "Example");
+            var target = Path.Combine(client, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "Example");
+            Directory.CreateDirectory(source);
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(source, "config.lua"), "server config");
+            File.WriteAllText(Path.Combine(source, "main.lua"), "server script");
+            var config = Path.Combine(target, "config.lua");
+            var script = Path.Combine(target, "main.lua");
+            File.WriteAllText(config, "client config");
+            File.WriteAllText(script, "client script");
+            var notices = new List<string>();
+            service.LocalClientSyncNotice += paths => notices.AddRange(paths);
+            var mod = new ModEntry { Source = "UE4SS", FolderName = "Example", PackageName = "Example" };
+
+            Assert.True(service.SyncToLocalClientPaks([mod], client));
+            Assert.True(service.SyncToLocalClientPaks([], client));
+
+            Assert.Equal("client config", File.ReadAllText(config));
+            Assert.DoesNotContain(config, notices);
+            Assert.Contains(script, notices);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Changed_or_added_client_configs_are_kept_without_cleanup_notices()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-sync-config-{Guid.NewGuid():N}");
+        try
+        {
+            var client = Path.Combine(root, "client");
+            var service = new ModService(root, new Logger(verbose: false, logDirectory: Path.Combine(root, "logs")));
+            var source = Path.Combine(service.CustomUe4ssModsDir, "Example");
+            Directory.CreateDirectory(source);
+            File.WriteAllText(Path.Combine(source, "CONFIG.LUA"), "server config");
+            var mod = new ModEntry { Source = "UE4SS", FolderName = "Example", PackageName = "Example" };
+            Assert.True(service.SyncToLocalClientPaks([mod], client));
+
+            var target = Path.Combine(client, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "Example");
+            var changed = Path.Combine(target, "CONFIG.LUA");
+            var addedDirectory = Path.Combine(target, "nested");
+            Directory.CreateDirectory(addedDirectory);
+            var added = Path.Combine(addedDirectory, "config.lua");
+            var other = Path.Combine(target, "settings.lua");
+            File.WriteAllText(changed, "changed config");
+            File.WriteAllText(added, "added config");
+            File.WriteAllText(other, "added settings");
+            var notices = new List<string>();
+            service.LocalClientSyncNotice += paths => notices.AddRange(paths);
+
+            Assert.True(service.SyncToLocalClientPaks([], client));
+
+            Assert.Equal("changed config", File.ReadAllText(changed));
+            Assert.Equal("added config", File.ReadAllText(added));
+            Assert.DoesNotContain(changed, notices);
+            Assert.DoesNotContain(added, notices);
+            Assert.Contains(other, notices);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Sync_logs_manifest_write_failure_with_the_affected_path()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-sync-{Guid.NewGuid():N}");
+        try
+        {
+            var client = Path.Combine(root, "client");
+            var target = Path.Combine(client, "Pal", "Content", "Paks", "~mods");
+            var temporary = Path.Combine(target, ".palworld-launcher-mods.json.tmp");
+            Directory.CreateDirectory(temporary);
+            var logger = new Logger(verbose: false, logDirectory: Path.Combine(root, "logs"));
+            var service = new ModService(root, logger);
+            var mod = new ModEntry { Source = "LoosePak", FolderName = "Example" };
+
+            Assert.False(service.SyncToLocalClientPaks([mod], client));
+
+            var failure = File.ReadLines(logger.FilePath).Single(line => line.Contains("sync or cleanup failed"));
+            Assert.Contains(temporary, failure, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("writ", failure, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Cleanup_logs_the_client_file_it_could_not_remove()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-sync-{Guid.NewGuid():N}");
+        try
+        {
+            var client = Path.Combine(root, "client");
+            var logger = new Logger(verbose: false, logDirectory: Path.Combine(root, "logs"));
+            var service = new ModService(root, logger);
+            Directory.CreateDirectory(service.LoosePaksDir);
+            File.WriteAllText(Path.Combine(service.LoosePaksDir, "Example.pak"), "server");
+            var mod = new ModEntry { Source = "LoosePak", FolderName = "Example", PackageName = "Example" };
+            Assert.True(service.SyncToLocalClientPaks([mod], client));
+            var target = Path.Combine(client, "Pal", "Content", "Paks", "~mods", "Example.pak");
+
+            using (File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.False(service.SyncToLocalClientPaks([], client));
+
+            var failure = File.ReadLines(logger.FilePath).Single(line => line.Contains("sync or cleanup failed"));
+            Assert.Contains(target, failure, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("delet", failure, StringComparison.OrdinalIgnoreCase);
+            Assert.True(File.Exists(target));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Manifest_replacement_failure_identifies_both_paths()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-sync-move-error-{Guid.NewGuid():N}");
+        try
+        {
+            var client = Path.Combine(root, "client");
+            var target = Path.Combine(client, "Pal", "Content", "Paks", "~mods");
+            var manifest = Path.Combine(target, ".palworld-launcher-mods.json");
+            var session = LocalClientSyncSession.Start(client, target, root);
+            var source = Path.Combine(root, "Example.pak");
+            File.WriteAllText(source, "server");
+            using var locked = File.Open(manifest, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+            var error = Assert.ThrowsAny<IOException>(() => session.Copy(source, Path.Combine(target, "Example.pak")));
+
+            Assert.Contains(manifest + ".tmp", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains($"to '{manifest}'", error.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("mov", error.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void Client_only_mod_is_selected_for_local_sync_without_server_or_client_flags()
     {
         var clientOnly = new ModEntry

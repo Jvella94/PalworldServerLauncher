@@ -18,6 +18,7 @@ Traditional Chinese, and Korean. See [Languages](#languages).
 ## Contents
 
 - [Features](#features)
+- [What’s new in this fork](#whats-new-in-this-fork)
 - [Getting started](#getting-started)
 - [Screenshots](#screenshots)
 - [FAQ and troubleshooting](#faq-and-troubleshooting)
@@ -75,6 +76,19 @@ Traditional Chinese, and Korean. See [Languages](#languages).
 ### Languages
 - Ten languages: English, Deutsch, Español, Français, Português (Brasil), Русский, 日本語, 简体中文, 繁體中文, 한국어.
 - Everything but English is machine-translated, so corrections via an issue or pull request are welcome.
+
+## What’s new in this fork
+
+Since branching from upstream 1.5.1, this fork has added:
+
+- **More ways to install and manage mods.** Use Workshop, Nexus Mods, GitHub releases, or other remote sources;
+  install ZIP and 7z archives, multi-file Nexus releases, loose Pak mods, UE4SS, and PalSchema content.
+- **Mod configuration and sharing.** Edit mod config files, organize load order, save profiles, and optionally
+  sync mods to a local Palworld client.
+- **Better mod updates and diagnostics.** Check Nexus mods for updates, inspect framework-specific logs, and
+  search mod output to diagnose installation and runtime issues.
+- **A refreshed launcher experience.** Navigate an updated interface, monitor server metrics over time, and
+  use server commands directly from the launcher.
 
 ---
 

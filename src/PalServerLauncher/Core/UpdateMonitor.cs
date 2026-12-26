@@ -78,7 +78,11 @@ public sealed class UpdateMonitor : IDisposable
         IsUpdateAvailable(installed, latest) &&
         !string.Equals(latest?.Trim(), failedBuildId?.Trim(), StringComparison.Ordinal);
 
-    public void Start() => _ = LoopAsync(_cts.Token);
+    public void Start()
+    {
+        _logger.Trace($"Automatic update monitor started: interval={_config.UpdateCheckInterval}.");
+        _ = LoopAsync(_cts.Token);
+    }
 
     private async Task LoopAsync(CancellationToken ct)
     {
@@ -92,7 +96,7 @@ public sealed class UpdateMonitor : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Monitor stopped.
+            _logger.Trace("Automatic update monitor stopped.");
         }
     }
 
@@ -103,13 +107,17 @@ public sealed class UpdateMonitor : IDisposable
 
         var installed = _readInstalledBuildId();
         if (string.IsNullOrWhiteSpace(installed))
+        {
+            _logger.Trace("Update check skipped: installed build id is unavailable.");
             return; // not installed (shouldn't happen while running) - nothing to compare
+        }
 
         // Respect live config changes: while the pin/master/auto-update policy says no, don't poll SteamCMD.
         // The monitor isn't created when these are already off at launch, this covers flipping one mid-run
         // (e.g. pinning a running server), which stops the polling without a restart.
         if (!UpdatePolicy.ShouldRunUpdateMonitor(_config.VersionPinEnabled, _config.AutoUpdateEnabled))
         {
+            _logger.Trace($"Update check skipped: pinEnabled={_config.VersionPinEnabled}, autoUpdateEnabled={_config.AutoUpdateEnabled}.");
             StatusChanged?.Invoke(_config.VersionPinEnabled
                 ? string.Format(Strings.Update_Pinned, _buildDisplay(_config.PinnedBuildId.Length > 0 ? _config.PinnedBuildId : installed))
                 : string.Format(Strings.Update_AutoUpdateOff, _buildDisplay(installed)));
@@ -117,23 +125,29 @@ public sealed class UpdateMonitor : IDisposable
         }
 
         StatusChanged?.Invoke(Strings.Update_Checking);
+        _logger.Trace($"Update check: querying latest build (installed={installed}).");
         var latest = await _queryLatestBuildId(ct).ConfigureAwait(false);
 
         if (string.IsNullOrWhiteSpace(latest))
         {
-            _logger.Debug("Update check: could not read latest build id (will retry next interval).");
+            _logger.Debug($"Automatic update check: could not read published build id (installed={installed.Trim()}); will retry next interval.");
             StatusChanged?.Invoke(string.Format(Strings.Update_CheckFailed, _buildDisplay(installed)));
             return;
         }
 
-        if (ShouldOfferUpdate(installed, latest, _config.FailedUpdateBuildId))
+        var updateAvailable = IsUpdateAvailable(installed, latest);
+        var shouldOffer = ShouldOfferUpdate(installed, latest, _config.FailedUpdateBuildId);
+        _logger.Debug($"Automatic update check: installed={installed.Trim()}, published={latest.Trim()}, " +
+                      $"updateAvailable={updateAvailable}, heldAfterFailure={updateAvailable && !shouldOffer}.");
+
+        if (shouldOffer)
         {
             _fired = true;
             _logger.Info($"New server build {latest} found (installed {installed}), starting update restart.");
             StatusChanged?.Invoke(string.Format(Strings.Update_Found, latest));
             UpdateFound?.Invoke(latest.Trim());
         }
-        else if (IsUpdateAvailable(installed, latest))
+        else if (updateAvailable)
         {
             // Only the log line is suppressed, not the polling: latching _fired here would disable update
             // checking for the rest of the server's uptime, missing any build published after this one.
@@ -147,7 +161,6 @@ public sealed class UpdateMonitor : IDisposable
         }
         else
         {
-            _logger.Debug($"Update check: up to date (build {installed}).");
             StatusChanged?.Invoke(string.Format(Strings.Update_UpToDate, _buildDisplay(installed)));
         }
     }

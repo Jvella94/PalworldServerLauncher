@@ -209,6 +209,7 @@ public sealed class BackupService
     /// </summary>
     public async Task<string?> BackupNowAsync(BackupReason reason, PalworldRestClient? rest, bool serverRunning, CancellationToken ct = default)
     {
+        _logger.Debug($"Backup ({reason}): serverRunning={serverRunning}, restAvailable={rest is not null}.");
         if (!Directory.Exists(SaveGamesDir))
         {
             _logger.Info($"Backup ({reason}) skipped, no save data yet.");
@@ -278,6 +279,7 @@ public sealed class BackupService
             return null;
         zipPath = finalPath;
 
+        _logger.Trace($"Backup ({reason}): archive promoted, skipped={skipped}.");
         var size = $"{new FileInfo(zipPath).Length / 1024d:F0} KB";
         _logger.Info(skipped == 0
             ? $"Backup ({reason}) written: {Path.GetFileName(zipPath)} ({size})."

@@ -1756,7 +1756,8 @@ public sealed class ModService
 
     private List<string> LoadClientSyncDirectories() =>
         File.Exists(ClientSyncRegistryPath)
-            ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ClientSyncRegistryPath))
+            ? JsonSerializer.Deserialize<List<string>>(LocalClientSyncSession.FileOperation($"read '{ClientSyncRegistryPath}'",
+                    () => File.ReadAllText(ClientSyncRegistryPath)))
                 ?? throw new InvalidDataException("The client sync location registry is empty.")
             : [];
 
@@ -1764,10 +1765,11 @@ public sealed class ModService
     {
         if (directories.Count == 0 && !File.Exists(ClientSyncRegistryPath))
             return;
-        Directory.CreateDirectory(_serverRoot);
+        LocalClientSyncSession.FileOperation($"create directory '{_serverRoot}'", () => Directory.CreateDirectory(_serverRoot));
         var temporary = ClientSyncRegistryPath + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(directories));
-        File.Move(temporary, ClientSyncRegistryPath, overwrite: true);
+        LocalClientSyncSession.FileOperation($"write '{temporary}'", () => File.WriteAllText(temporary, JsonSerializer.Serialize(directories)));
+        LocalClientSyncSession.FileOperation($"move '{temporary}' to '{ClientSyncRegistryPath}'",
+            () => File.Move(temporary, ClientSyncRegistryPath, overwrite: true));
     }
 
     public void CleanupSyncedLocalClients(string configuredDirectory, long? expectedGeneration = null)
@@ -1787,7 +1789,7 @@ public sealed class ModService
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             {
-                _logger.Info($"Couldn't read local client sync locations: {ex.Message}");
+                _logger.Error($"Couldn't read local client sync locations: {ex.Message}", ex);
                 LocalClientSyncNotice?.Invoke([ex.Message]);
             }
         }
@@ -1874,7 +1876,8 @@ public sealed class ModService
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or NotSupportedException)
             {
-                _logger.Info($"Local client mod sync or cleanup failed: {ex.Message}");
+                var operation = enabledMods.Count == 0 ? "cleanup" : "sync";
+                _logger.Error($"Local client mod sync or cleanup failed during {operation} for '{target}': {ex.Message}", ex);
                 LocalClientSyncNotice?.Invoke([ex.Message]);
                 return false;
             }
@@ -1883,9 +1886,12 @@ public sealed class ModService
 
     private void ReportClientSyncNotice(string clientRoot, IReadOnlyList<string> paths)
     {
-        if (paths.Count == 0)
+        var absolutePaths = paths.Select(path => Path.GetFullPath(Path.Combine(clientRoot, path)))
+            .Where(path => !Path.GetFileName(path).Equals("config.lua", StringComparison.OrdinalIgnoreCase)
+                || Directory.Exists(path))
+            .ToArray();
+        if (absolutePaths.Length == 0)
             return;
-        var absolutePaths = paths.Select(path => Path.GetFullPath(Path.Combine(clientRoot, path))).ToArray();
         _logger.Info($"Local client files preserved or added: {string.Join(", ", absolutePaths)}");
         LocalClientSyncNotice?.Invoke(absolutePaths);
     }

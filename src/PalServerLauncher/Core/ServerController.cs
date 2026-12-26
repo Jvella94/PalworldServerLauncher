@@ -1125,11 +1125,13 @@ public sealed class ServerController : IDisposable
     public async Task<(UpdateCheckResult Result, string? LatestBuildId)> CheckForUpdateAsync(CancellationToken ct = default)
     {
         var installed = _steamCmd.ReadInstalledBuildId();
+        _logger.Debug($"Manual update check: installed={(string.IsNullOrWhiteSpace(installed) ? "unknown" : installed.Trim())}.");
         UpdateStatusChanged?.Invoke(Strings.Update_Checking);
         var latest = await QueryLatestBuildIdGatedAsync(ct).ConfigureAwait(false);
 
         if (string.IsNullOrWhiteSpace(latest))
         {
+            _logger.Debug("Manual update check: published build id is unavailable.");
             UpdateStatusChanged?.Invoke(string.Format(Strings.Update_CheckFailed, BuildDisplay(installed)));
             return (UpdateCheckResult.CheckFailed, null);
         }
@@ -1137,11 +1139,14 @@ public sealed class ServerController : IDisposable
         // that hides the real problem. Validate rebuilds the manifest from the files already on disk.
         if (string.IsNullOrWhiteSpace(installed))
         {
+            _logger.Debug($"Manual update check: published={latest.Trim()}, installed build id is unavailable.");
             _logger.Info("Steam's app manifest is missing or unreadable. Installed build unknown.");
             UpdateStatusChanged?.Invoke(Strings.Update_BuildUnknown);
             return (UpdateCheckResult.InstalledBuildUnknown, latest);
         }
-        if (UpdateMonitor.IsUpdateAvailable(installed, latest))
+        var updateAvailable = UpdateMonitor.IsUpdateAvailable(installed, latest);
+        _logger.Debug($"Manual update check: installed={installed.Trim()}, published={latest.Trim()}, updateAvailable={updateAvailable}.");
+        if (updateAvailable)
         {
             // Whatever the user does next is aimed at this build, so the update that follows can tell whether it
             // landed. Deliberately IsUpdateAvailable rather than ShouldOfferUpdate: a build being held after a
@@ -2589,12 +2594,18 @@ public sealed class ServerController : IDisposable
     private async Task<string?> QueryLatestBuildIdGatedAsync(CancellationToken ct)
     {
         var steamLog = new Progress<string>(_logger.SteamCmd);
+        var waiting = Stopwatch.GetTimestamp();
+        _logger.Trace("Update check: waiting for the SteamCMD gate.");
         await _steamGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            _logger.Trace($"Update check: SteamCMD gate acquired after {Stopwatch.GetElapsedTime(waiting).TotalMilliseconds:F0} ms.");
             // Self-heal a missing SteamCMD before the build-id query, hidden so a background check stays silent.
             await _steamCmd.EnsureSteamCmdAsync(steamLog, ct, visible: false).ConfigureAwait(false);
-            return await _steamCmd.QueryLatestBuildIdAsync(null, ct).ConfigureAwait(false);
+            var started = Stopwatch.GetTimestamp();
+            var latest = await _steamCmd.QueryLatestBuildIdAsync(null, ct).ConfigureAwait(false);
+            _logger.Trace($"Update check: SteamCMD query finished in {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms; buildIdFound={!string.IsNullOrWhiteSpace(latest)}.");
+            return latest;
         }
         finally
         {

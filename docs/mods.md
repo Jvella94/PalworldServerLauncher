@@ -444,7 +444,9 @@ or folders added under `~mods` or a synced mod folder. If the launcher was close
 cleanup runs when it next starts and finds no running server. The launcher remembers synced client locations
 even if the configured location changes.
 
-`.log` files are not copied, removed, or included in cleanup notices.
+`.log` files are not copied, removed, or included in cleanup notices. `config.lua` files are omitted from
+conflict and cleanup notices; existing or changed copies are still preserved, and unchanged launcher-created
+copies are still removed during cleanup.
 
 The manifest in `~mods` tracks ownership. If it is missing, damaged, or from an older launcher version that
 did not record enough information, files are left untouched and the launcher reports the problem. Review the

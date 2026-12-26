@@ -2970,4 +2970,22 @@ Error: {1}</value>
   <data name="Mods_NexusUpdateCacheSaveFailed" xml:space="preserve">
     <value>Could not save Nexus update check results: {0}</value>
   </data>
+  <data name="Main_LogLevel" xml:space="preserve">
+    <value>Recording level</value>
+  </data>
+  <data name="Main_LogLevelTip" xml:space="preserve">
+    <value>Choose how much launcher detail to record from now on. Server and other external streams are unaffected.</value>
+  </data>
+  <data name="Main_LogLevelError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Main_LogLevelInfo" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="Main_LogLevelDebug" xml:space="preserve">
+    <value>Debug</value>
+  </data>
+  <data name="Main_LogLevelTrace" xml:space="preserve">
+    <value>Trace</value>
+  </data>
 </root>

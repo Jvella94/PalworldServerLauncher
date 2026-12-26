@@ -6,6 +6,7 @@
         xmlns:local="clr-namespace:PalServerLauncher"
         xmlns:views="clr-namespace:PalServerLauncher.Views"
         xmlns:vm="clr-namespace:PalServerLauncher.ViewModels"
+        xmlns:logging="clr-namespace:PalServerLauncher.Logging"
         xmlns:loc="clr-namespace:PalServerLauncher.Localization;assembly=PalServerLauncher.Localization"
         mc:Ignorable="d"
         Title="{x:Static loc:Strings.Common_AppName}" Height="720" Width="1240" MinWidth="760" MinHeight="480"
@@ -693,8 +694,20 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <TextBlock x:Name="LogResultSummary" Grid.Row="0" Margin="8,4,0,2"
-                   Foreground="{x:Static local:Theme.TextMuted}" FontSize="{x:Static local:Metrics.FontCaption}"/>
+        <DockPanel Grid.Row="0" Margin="8,4,0,2">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" ToolTip="{x:Static loc:Strings.Main_LogLevelTip}">
+                <TextBlock Text="{x:Static loc:Strings.Main_LogLevel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="LogLevelSelector" MinWidth="110" SelectedValuePath="Tag"
+                          SelectedValue="{Binding LogRecordingLevel, Mode=TwoWay}">
+                    <ComboBoxItem Content="{x:Static loc:Strings.Main_LogLevelError}" Tag="{x:Static logging:LogLevel.Error}"/>
+                    <ComboBoxItem Content="{x:Static loc:Strings.Main_LogLevelInfo}" Tag="{x:Static logging:LogLevel.Info}"/>
+                    <ComboBoxItem Content="{x:Static loc:Strings.Main_LogLevelDebug}" Tag="{x:Static logging:LogLevel.Debug}"/>
+                    <ComboBoxItem Content="{x:Static loc:Strings.Main_LogLevelTrace}" Tag="{x:Static logging:LogLevel.Trace}"/>
+                </ComboBox>
+            </StackPanel>
+            <TextBlock x:Name="LogResultSummary" VerticalAlignment="Center"
+                       Foreground="{x:Static local:Theme.TextMuted}" FontSize="{x:Static local:Metrics.FontCaption}"/>
+        </DockPanel>
         <TabControl x:Name="LogTabs" Grid.Row="1" Background="{x:Static local:Theme.Window}" BorderThickness="0" Padding="0,8,0,0">
             <TabControl.Resources>
                 <Style TargetType="TabItem" BasedOn="{StaticResource DarkTabItem}"/>

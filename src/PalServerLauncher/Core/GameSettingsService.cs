@@ -105,6 +105,7 @@ public sealed class GameSettingsService
     /// can name it in an error message.</summary>
     public bool Save(IReadOnlyDictionary<string, string> edits, bool serverRunning, out string? invalidKey)
     {
+        _logger.Debug($"Game settings save requested: edits={edits.Count}, serverRunning={serverRunning}.");
         invalidKey = null;
         if (serverRunning)
         {
@@ -112,11 +113,17 @@ public sealed class GameSettingsService
             return false;
         }
         if (!File.Exists(SettingsPath))
+        {
+            _logger.Debug("Game settings save skipped: settings file is missing.");
             return false;
+        }
 
         var blob = OptionSettingsBlob.Load(ReadOrEmpty(SettingsPath));
         if (!blob.HasOptionSettings)
+        {
+            _logger.Debug("Game settings save skipped: OptionSettings is missing.");
             return false;
+        }
 
         var byKey = GameSettingsCatalog.All.ToDictionary(s => s.Key, StringComparer.OrdinalIgnoreCase);
         var rawEdits = new List<(string Key, string Value)>();

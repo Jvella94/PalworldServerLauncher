@@ -36,7 +36,10 @@ public class BackupServiceTests
         try
         {
             var config = new LauncherConfig { ServerRoot = root };
-            var service = new BackupService(config, new Logger(verbose: false));
+            var logger = new Logger(verbose: true, logDirectory: Path.Combine(root, "logs"));
+            var logEntries = new List<LogEntry>();
+            logger.LineForUi += logEntries.Add;
+            var service = new BackupService(config, logger);
 
             var zipPath = await service.BackupNowAsync(BackupReason.Manual, rest: null, serverRunning: false);
 
@@ -47,6 +50,10 @@ public class BackupServiceTests
             Assert.Contains("Config/WindowsServer/PalWorldSettings.ini", entries);
             Assert.Contains("Config/WindowsServer/GameUserSettings.ini", entries);
             Assert.DoesNotContain("Config/WindowsServer/Engine.ini", entries);
+            Assert.Contains(logEntries, entry => entry.Level == LogLevel.Debug
+                && entry.Text.Contains("serverRunning=False") && entry.Text.Contains("restAvailable=False"));
+            Assert.Contains(logEntries, entry => entry.Level == LogLevel.Trace
+                && entry.Text.Contains("skipped=0"));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

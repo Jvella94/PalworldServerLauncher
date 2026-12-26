@@ -1,9 +1,88 @@
+using System.Collections.Concurrent;
+using PalServerLauncher.Config;
 using PalServerLauncher.Core;
+using PalServerLauncher.Localization;
+using PalServerLauncher.Logging;
 
 namespace PalServerLauncher.Tests;
 
 public class UpdateMonitorTests
 {
+    [Theory]
+    [InlineData("99", "", false, false)]
+    [InlineData("100", "", false, false)]
+    [InlineData("101", "", true, false)]
+    [InlineData("101", "101", true, true)]
+    public async Task Automatic_check_logs_both_builds_and_the_comparison_decision(
+        string published, string failedBuild, bool available, bool held)
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new Logger(verbose: false, logDirectory: root) { MinimumLevel = LogLevel.Debug };
+            var entries = new ConcurrentQueue<LogEntry>();
+            logger.LineForUi += entries.Enqueue;
+            var config = new LauncherConfig
+            {
+                UpdateCheckInterval = TimeSpan.FromMilliseconds(50),
+                AutoUpdateEnabled = true,
+                FailedUpdateBuildId = failedBuild,
+            };
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var monitor = new UpdateMonitor(config, _ => Task.FromResult<string?>(published),
+                () => "100", build => build ?? "?", logger);
+            monitor.StatusChanged += status =>
+            {
+                if (status != Strings.Update_Checking)
+                    finished.TrySetResult();
+            };
+
+            monitor.Start();
+            await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Contains(entries, entry => entry.Level == LogLevel.Debug
+                && entry.Text.Contains("installed=100")
+                && entry.Text.Contains($"published={published}")
+                && entry.Text.Contains($"updateAvailable={available}")
+                && entry.Text.Contains($"heldAfterFailure={held}"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Manual_check_logs_the_installed_build_before_querying()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new Logger(verbose: false, logDirectory: Path.Combine(root, "logs"))
+                { MinimumLevel = LogLevel.Debug };
+            var entries = new List<LogEntry>();
+            logger.LineForUi += entries.Add;
+            var steam = new SteamCmd(root);
+            Directory.CreateDirectory(Path.GetDirectoryName(steam.AppManifestPath)!);
+            File.WriteAllText(steam.AppManifestPath, "\"buildid\" \"100\"");
+            using var controller = new ServerController(new LauncherConfig { ServerRoot = root }, logger);
+            using var cancelled = new CancellationTokenSource();
+            cancelled.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => controller.CheckForUpdateAsync(cancelled.Token));
+
+            Assert.Contains(entries, entry => entry.Level == LogLevel.Debug
+                && entry.Text.Contains("Manual update check") && entry.Text.Contains("installed=100"));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+                Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("22460594", "22460595", true)]   // newer build published
     [InlineData("22460594", "22460594", false)]  // same build

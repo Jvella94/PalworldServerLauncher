@@ -90,6 +90,18 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<LogEntry> LogPlayerJoin { get; } = new();
     public ObservableCollection<LogEntry> LogSteamCmd { get; } = new();
 
+    public LogLevel LogRecordingLevel
+    {
+        get => _logger.MinimumLevel;
+        set
+        {
+            if (_logger.MinimumLevel == value)
+                return;
+            _logger.MinimumLevel = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>Raised on the UI thread after a genuine first install (server went from absent to present),
     /// so the View can offer to enable the REST API. Not raised by re-validate / update on an existing install.</summary>
     public event Action? InstallFinished;

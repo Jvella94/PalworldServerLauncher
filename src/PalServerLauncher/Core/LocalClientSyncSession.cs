@@ -103,7 +103,7 @@ internal sealed class LocalClientSyncSession
         var hash = Hash(source);
         _manifest.Files[key] = null;
         Save();
-        File.Copy(source, destination, overwrite: false);
+        FileOperation($"copy '{source}' to '{destination}'", () => File.Copy(source, destination, overwrite: false));
         _manifest.Files[key] = hash;
         Save();
     }
@@ -115,7 +115,7 @@ internal sealed class LocalClientSyncSession
         session.EnsureSafePath(path);
         if (!File.Exists(path))
             return [];
-        var manifest = JsonSerializer.Deserialize<Manifest>(File.ReadAllText(path))
+        var manifest = JsonSerializer.Deserialize<Manifest>(FileOperation($"read '{path}'", () => File.ReadAllText(path)))
             ?? throw new InvalidDataException("The client sync manifest is empty.");
         if (manifest.Version != 2)
             throw new InvalidDataException($"The old client sync manifest cannot safely identify launcher-owned files. No files were removed. Review and remove the old manifest manually: {path}");
@@ -154,16 +154,17 @@ internal sealed class LocalClientSyncSession
                 notices.Add(relative);
                 continue;
             }
-            File.Delete(file);
+            FileOperation($"delete '{file}'", () => File.Delete(file));
         }
 
-        File.Delete(path);
+        FileOperation($"delete '{path}'", () => File.Delete(path));
         foreach (var directory in manifest.CreatedDirectories.OrderByDescending(item => item.Length))
         {
             var absolute = session.Absolute(directory);
             session.EnsureSafePath(absolute);
-            if (Directory.Exists(absolute) && !Directory.EnumerateFileSystemEntries(absolute).Any())
-                Directory.Delete(absolute);
+            if (Directory.Exists(absolute) && !FileOperation($"list '{absolute}'",
+                    () => Directory.EnumerateFileSystemEntries(absolute).Any()))
+                FileOperation($"delete directory '{absolute}'", () => Directory.Delete(absolute));
         }
         return notices.OrderBy(item => item, StringComparer.OrdinalIgnoreCase).ToArray();
     }
@@ -176,14 +177,14 @@ internal sealed class LocalClientSyncSession
         if (string.Equals(Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar),
                 _root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
         {
-            Directory.CreateDirectory(directory);
+            FileOperation($"create directory '{directory}'", () => Directory.CreateDirectory(directory));
             return;
         }
         var parent = Path.GetDirectoryName(directory);
         if (parent is null)
             throw new InvalidDataException("The client directory has no parent.");
         EnsureDirectory(parent);
-        Directory.CreateDirectory(directory);
+        FileOperation($"create directory '{directory}'", () => Directory.CreateDirectory(directory));
         _manifest.CreatedDirectories.Add(Relative(directory));
     }
 
@@ -192,9 +193,9 @@ internal sealed class LocalClientSyncSession
         EnsureSafePath(directory);
         if (!Directory.Exists(directory))
             yield break;
-        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        foreach (var entry in FileOperation($"list '{directory}'", () => Directory.GetFileSystemEntries(directory)))
         {
-            var attributes = File.GetAttributes(entry);
+            var attributes = FileOperation($"inspect '{entry}'", () => File.GetAttributes(entry));
             if ((attributes & FileAttributes.Directory) != 0 || !IsLogFile(entry))
                 yield return entry;
             if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory)
@@ -224,7 +225,8 @@ internal sealed class LocalClientSyncSession
     {
         var full = Path.GetFullPath(path);
         var clientRoot = _root.TrimEnd(Path.DirectorySeparatorChar);
-        if (Directory.Exists(clientRoot) && (File.GetAttributes(clientRoot) & FileAttributes.ReparsePoint) != 0)
+        if (Directory.Exists(clientRoot) && (FileOperation($"inspect '{clientRoot}'", () => File.GetAttributes(clientRoot))
+                & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException($"Client sync refuses to follow a link: {clientRoot}");
         if (!string.Equals(full.TrimEnd(Path.DirectorySeparatorChar), _root.TrimEnd(Path.DirectorySeparatorChar),
                 StringComparison.OrdinalIgnoreCase))
@@ -233,7 +235,7 @@ internal sealed class LocalClientSyncSession
              current = Path.GetDirectoryName(current)!)
         {
             if ((File.Exists(current) || Directory.Exists(current))
-                && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                && (FileOperation($"inspect '{current}'", () => File.GetAttributes(current)) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException($"Client sync refuses to follow a link: {current}");
         }
     }
@@ -241,14 +243,32 @@ internal sealed class LocalClientSyncSession
     private void Save()
     {
         var temporary = _manifestPath + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(_manifest));
-        File.Move(temporary, _manifestPath, overwrite: true);
+        FileOperation($"write '{temporary}'", () => File.WriteAllText(temporary, JsonSerializer.Serialize(_manifest)));
+        FileOperation($"move '{temporary}' to '{_manifestPath}'", () => File.Move(temporary, _manifestPath, overwrite: true));
     }
 
-    private static string Hash(string path)
+    private static string Hash(string path) => FileOperation($"read '{path}'", () =>
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));
+    });
+
+    internal static void FileOperation(string operation, Action action)
+    {
+        try { action(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"Could not {operation}: {ex.Message}", ex);
+        }
+    }
+
+    internal static T FileOperation<T>(string operation, Func<T> action)
+    {
+        try { return action(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"Could not {operation}: {ex.Message}", ex);
+        }
     }
 
     private static bool IsLogFile(string path) =>

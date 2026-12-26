@@ -4,6 +4,76 @@ namespace PalServerLauncher.Tests;
 
 public class LoggerTests
 {
+    [Theory]
+    [InlineData(LogLevel.Error, false, false, false)]
+    [InlineData(LogLevel.Info, true, false, false)]
+    [InlineData(LogLevel.Debug, true, true, false)]
+    [InlineData(LogLevel.Trace, true, true, true)]
+    public void Recording_level_controls_launcher_messages_but_not_external_streams(
+        LogLevel level, bool info, bool debug, bool trace)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new Logger(verbose: false, logDirectory: directory);
+            var entries = new List<LogEntry>();
+            logger.LineForUi += entries.Add;
+            logger.MinimumLevel = level;
+
+            logger.Error("error");
+            logger.Info("info");
+            logger.Debug("debug");
+            logger.Trace("trace");
+            logger.Server("server");
+            logger.SteamCmd("steam");
+            logger.Chat("chat");
+            logger.PlayerJoin("player");
+
+            var messages = entries.Select(entry => entry.Text).ToArray();
+            Assert.Contains("error", messages);
+            Assert.Equal(info, messages.Contains("info"));
+            Assert.Equal(debug, messages.Contains("debug"));
+            Assert.Equal(trace, messages.Contains("trace"));
+            Assert.Contains("server", messages);
+            Assert.Contains("steam", messages);
+            Assert.Contains("chat", messages);
+            Assert.Contains("player", messages);
+            var file = File.ReadAllText(logger.FilePath);
+            Assert.Equal(info, file.Contains("]   info"));
+            Assert.Equal(debug, file.Contains("]  debug"));
+            Assert.Equal(trace, file.Contains("]  trace"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Changing_recording_level_takes_effect_immediately()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var logger = new Logger(verbose: false, logDirectory: directory);
+            var entries = new List<LogEntry>();
+            logger.LineForUi += entries.Add;
+            logger.Debug("before");
+            logger.MinimumLevel = LogLevel.Debug;
+            logger.Debug("during");
+            logger.MinimumLevel = LogLevel.Info;
+            logger.Debug("after");
+
+            Assert.Equal(new[] { "during" }, entries.Select(entry => entry.Text));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public void Trace_is_verbose_only_and_uses_a_trace_tag()
     {

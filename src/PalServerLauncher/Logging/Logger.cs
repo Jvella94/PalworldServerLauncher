@@ -10,15 +10,27 @@ namespace PalServerLauncher.Logging;
 /// <c>logs/</c> and mirrors lines to the UI via <see cref="LineForUi"/> tagged with a
 /// <see cref="LogChannel"/> (the General tab shows all; SteamCmd/Server tabs filter to their own).
 /// Thread-safe: callbacks come from background threads (SteamCMD/server log tailers, process events).
-/// Debug lines are emitted only in verbose mode.
+/// Launcher-authored lines are emitted according to the current recording level.
 /// </summary>
 public sealed class Logger
 {
     private readonly object _sync = new();
     private readonly bool _echoToConsole;
+    private int _minimumLevel;
 
     public bool Verbose { get; }
     public string FilePath { get; }
+
+    public LogLevel MinimumLevel
+    {
+        get => (LogLevel)Volatile.Read(ref _minimumLevel);
+        set
+        {
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            Volatile.Write(ref _minimumLevel, (int)value);
+        }
+    }
 
     /// <summary>Raised for every line, as a <see cref="LogEntry"/> for the UI tabs.</summary>
     public event Action<LogEntry>? LineForUi;
@@ -32,6 +44,7 @@ public sealed class Logger
     internal Logger(bool verbose, string logDirectory, bool echoToConsole = false)
     {
         Verbose = verbose;
+        MinimumLevel = verbose ? LogLevel.Trace : LogLevel.Info;
         _echoToConsole = echoToConsole;
         Directory.CreateDirectory(logDirectory);
         // Dots rather than colons in the time, since a colon is not legal in a Windows filename.
@@ -47,17 +60,11 @@ public sealed class Logger
     /// action/audit entries are easy to search and the UI does not treat them specially.</summary>
     public void Action(string message) => Emit(LogLevel.Info, $"UI action: {message}", $"UI action: {message}", LogChannel.General);
 
-    /// <summary>Detailed diagnostics, written only when verbose (--debug / --verbose).</summary>
-    public void Debug(string message)
-    {
-        if (Verbose) Emit(LogLevel.Debug, message, message, LogChannel.General);
-    }
+    /// <summary>Detailed diagnostics.</summary>
+    public void Debug(string message) => Emit(LogLevel.Debug, message, message, LogChannel.General);
 
-    /// <summary>Low-level diagnostics for navigation and routine internal state, written only in verbose mode.</summary>
-    public void Trace(string message)
-    {
-        if (Verbose) Emit(LogLevel.Trace, message, message, LogChannel.General);
-    }
+    /// <summary>Low-level diagnostics for navigation and routine internal state.</summary>
+    public void Trace(string message) => Emit(LogLevel.Trace, message, message, LogChannel.General);
 
     public void Error(string message, Exception? ex = null)
     {
@@ -102,6 +109,9 @@ public sealed class Logger
 
     private void Emit(LogLevel level, string fileText, string uiText, LogChannel channel)
     {
+        if (channel == LogChannel.General && Severity(level) < Severity(MinimumLevel))
+            return;
+
         var now = DateTime.Now;
         var line = FileLine(now, channel, level, fileText);
         lock (_sync)
@@ -119,6 +129,15 @@ public sealed class Logger
         if (UiEntry(now, channel, level, uiText) is { } entry)
             LineForUi?.Invoke(entry);
     }
+
+    private static int Severity(LogLevel level) => level switch
+    {
+        LogLevel.Trace => 0,
+        LogLevel.Debug => 1,
+        LogLevel.Info => 2,
+        LogLevel.Error => 3,
+        _ => throw new ArgumentOutOfRangeException(nameof(level)),
+    };
 
     private static void PruneOldLogs(string dir, int keep)
     {
