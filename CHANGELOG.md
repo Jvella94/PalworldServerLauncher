@@ -2,6 +2,11 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.1] - 2026-12-28
+
+### Fixed
+- **Client-only mods are no longer switched on for the server.** 1.7.0 ticked On for a client-only mod, so unticking Client only later quietly enabled it on the server. On and Sync are now cleared and locked while a mod is client-only, and your earlier choices come back if you untick it. Mods saved by 1.7.0 are corrected the next time you save the mods page.
+
 ## [1.7.0] - 2026-12-28
 
 ### Added
