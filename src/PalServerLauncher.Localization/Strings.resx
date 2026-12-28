@@ -991,6 +991,13 @@ Full details in:
   <data name="Mods_CheckRemoteUpdatesButton" xml:space="preserve"><value>Check remote updates</value></data>
   <data name="Mods_RemoteSourceTitle" xml:space="preserve"><value>Remote mod source</value></data>
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve"><value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value></data>
+  <data name="Mods_PalSchemaReplacePrompt" xml:space="preserve"><value>The update for {0} changes these PalSchema files, which differ from your installed copy:
+
+{1}
+
+For PalSchema mods these files are usually the mod itself. Replace them with the downloaded versions? Any edits you made to them will be lost.</value></data>
+  <data name="Mods_PalSchemaReplaceButton" xml:space="preserve"><value>Replace files</value></data>
+  <data name="Mods_PalSchemaReplaceMore" xml:space="preserve"><value>…and {0} more</value></data>
   <data name="Mods_RemoteGitHubFilterHint" xml:space="preserve"><value>GitHub only: for repositories that publish several mods, enter the tag prefix of this mod's releases (for example "BetterCapture-"). Optionally filter the release files by name with wildcards, separating patterns with ";" (for example "BetterCapture*.zip"). Leave both empty to use the latest release.</value></data>
   <data name="Mods_RemoteTagPrefixLabel" xml:space="preserve"><value>Release tag prefix</value></data>
   <data name="Mods_RemoteAssetFilterLabel" xml:space="preserve"><value>Asset name filter</value></data>

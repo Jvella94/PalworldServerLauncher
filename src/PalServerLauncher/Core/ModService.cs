@@ -1255,7 +1255,7 @@ public sealed class ModService
         }
     }
 
-    public void UpdateExistingModArchive(ModEntry entry, byte[] archive, string fileName)
+    public void UpdateExistingModArchive(ModEntry entry, byte[] archive, string fileName, bool replacePalSchemaConfig = false)
     {
         var staging = Path.Combine(Path.GetTempPath(), $"pal-mod-update-{Guid.NewGuid():N}");
         Directory.CreateDirectory(staging);
@@ -1283,7 +1283,7 @@ public sealed class ModService
                 File.WriteAllBytes(Path.Combine(staging, Path.GetFileName(fileName)), archive);
             else
                 throw new InvalidDataException($"The update '{fileName}' must be a ZIP, RAR, or 7z archive or Pak-family file.");
-            UpdateExistingModDirectory(entry, staging);
+            UpdateExistingModDirectory(entry, staging, replacePalSchemaConfig);
         }
         finally
         {
@@ -1292,13 +1292,13 @@ public sealed class ModService
         }
     }
 
-    public void UpdateExistingModDirectory(ModEntry entry, string downloadedDirectory)
+    public void UpdateExistingModDirectory(ModEntry entry, string downloadedDirectory, bool replacePalSchemaConfig = false)
     {
-        ReplaceExistingModDirectory(entry, downloadedDirectory);
+        ReplaceExistingModDirectory(entry, downloadedDirectory, replacePalSchemaConfig);
         entry.TimeInstalled = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     }
 
-    private void ReplaceExistingModDirectory(ModEntry entry, string downloadedDirectory)
+    private void ReplaceExistingModDirectory(ModEntry entry, string downloadedDirectory, bool replacePalSchemaConfig)
     {
         if (!string.IsNullOrWhiteSpace(entry.BundleId))
         {
@@ -1362,14 +1362,16 @@ public sealed class ModService
             if (Directory.Exists(destination) && matches.Length == 1)
             {
                 EnsureNoReparsePoints(destination);
-                foreach (var file in Directory.EnumerateFiles(matches[0], "*", SearchOption.AllDirectories)
-                    .Where(ModConfigService.IsConfigCandidate))
-                {
-                    var existing = Path.Combine(destination, Path.GetRelativePath(matches[0], file));
-                    if (File.Exists(existing) && !FilesEqual(existing, file))
-                        throw new InvalidDataException("The update changes PalSchema configuration files; update it manually to preserve your settings.");
-                }
-                ReplaceModDirectory(matches[0], destination);
+                var changed = Directory.EnumerateFiles(matches[0], "*", SearchOption.AllDirectories)
+                    .Where(ModConfigService.IsConfigCandidate)
+                    .Select(file => Path.GetRelativePath(matches[0], file))
+                    .Where(relative => File.Exists(Path.Combine(destination, relative))
+                        && !FilesEqual(Path.Combine(destination, relative), Path.Combine(matches[0], relative)))
+                    .ToArray();
+                if (changed.Length > 0 && !replacePalSchemaConfig)
+                    throw new PalSchemaConfigChangedException(changed);
+                // When replacing is allowed, files shipped in the download win; installed-only configs are still kept.
+                ReplaceModDirectory(matches[0], destination, keepInstalledConfigs: !replacePalSchemaConfig);
                 return;
             }
         }
@@ -1555,7 +1557,7 @@ public sealed class ModService
         _logger.Info("Bundled mod update failed; restored the previous files.");
     }
 
-    private void ReplaceModDirectory(string source, string destination)
+    private void ReplaceModDirectory(string source, string destination, bool keepInstalledConfigs = true)
     {
         EnsureNoReparsePoints(source);
         EnsureNoReparsePoints(destination);
@@ -1566,7 +1568,8 @@ public sealed class ModService
         {
             CopyDirectory(source, next);
             foreach (var config in Directory.EnumerateFiles(destination, "*", SearchOption.AllDirectories)
-                .Where(ModConfigService.IsConfigCandidate))
+                .Where(ModConfigService.IsConfigCandidate)
+                .Where(config => keepInstalledConfigs || !File.Exists(Path.Combine(next, Path.GetRelativePath(destination, config)))))
             {
                 var relative = Path.GetRelativePath(destination, config);
                 var target = Path.Combine(next, relative);
@@ -2940,4 +2943,14 @@ public sealed class ModService
             File.Copy(file, target, overwrite: true);
         }
     }
+}
+
+/// <summary>
+/// A PalSchema update would overwrite installed JSON files that differ from the download. The caller can ask the
+/// user and retry with <c>replacePalSchemaConfig: true</c>.
+/// </summary>
+public sealed class PalSchemaConfigChangedException(IReadOnlyList<string> changedFiles)
+    : IOException("The update changes PalSchema configuration files; update it manually to preserve your settings.")
+{
+    public IReadOnlyList<string> ChangedFiles { get; } = changedFiles;
 }

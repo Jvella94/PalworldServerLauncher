@@ -2762,6 +2762,13 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve">
     <value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value>
   </data>
+  <data name="Mods_PalSchemaReplacePrompt" xml:space="preserve"><value>{0} 업데이트는 설치된 사본과 다른 다음 PalSchema 파일을 변경합니다:
+
+{1}
+
+PalSchema 모드에서는 이 파일들이 보통 모드 자체입니다. 다운로드한 버전으로 교체할까요? 이 파일에 직접 수정한 내용은 사라집니다.</value></data>
+  <data name="Mods_PalSchemaReplaceButton" xml:space="preserve"><value>파일 교체</value></data>
+  <data name="Mods_PalSchemaReplaceMore" xml:space="preserve"><value>…외 {0}개</value></data>
   <data name="Mods_RemoteGitHubFilterHint" xml:space="preserve"><value>GitHub 전용: 여러 모드를 게시하는 저장소의 경우 이 모드 릴리스의 태그 접두사를 입력하세요(예: "BetterCapture-"). 필요하면 와일드카드로 릴리스 파일 이름을 필터링할 수 있으며, 패턴은 ";"로 구분합니다(예: "BetterCapture*.zip"). 둘 다 비워 두면 최신 릴리스를 사용합니다.</value></data>
   <data name="Mods_RemoteTagPrefixLabel" xml:space="preserve"><value>릴리스 태그 접두사</value></data>
   <data name="Mods_RemoteAssetFilterLabel" xml:space="preserve"><value>파일 이름 필터</value></data>

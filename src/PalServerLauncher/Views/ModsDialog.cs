@@ -1908,6 +1908,32 @@ public sealed class ModsDialog : UserControl
         text.TextWrapping = TextWrapping.NoWrap;
     }
 
+    /// <summary>
+    /// Installs a downloaded update. If a PalSchema update would overwrite JSON files that differ from the installed
+    /// copy, asks before replacing them, because those files are often the mod itself rather than user settings.
+    /// </summary>
+    /// <returns><c>false</c> when the user declined to replace changed PalSchema files.</returns>
+    private async Task<bool> InstallRemoteArchiveAsync(ModEntry entry, byte[] archive, string fileName)
+    {
+        try
+        {
+            await Task.Run(() => _modService.UpdateExistingModArchive(entry, archive, fileName));
+            return true;
+        }
+        catch (PalSchemaConfigChangedException changed)
+        {
+            const int shown = 8;
+            var files = string.Join("\n", changed.ChangedFiles.Take(shown).Select(file => "  " + file));
+            if (changed.ChangedFiles.Count > shown)
+                files += "\n  " + string.Format(Strings.Mods_PalSchemaReplaceMore, changed.ChangedFiles.Count - shown);
+            if (ChoiceDialog.Show(_owner, Strings.Mods_RemoteSourceTitle,
+                    string.Format(Strings.Mods_PalSchemaReplacePrompt, ModLabel(entry), files),
+                    Strings.Mods_PalSchemaReplaceButton, Strings.Common_Cancel) != 0)
+                return false;
+            await Task.Run(() => _modService.UpdateExistingModArchive(entry, archive, fileName, replacePalSchemaConfig: true));
+            return true;
+        }
+    }
     private async Task UpdateRemoteModAsync(ModEntry entry)
     {
         if (HasUnsavedChanges)
@@ -1964,7 +1990,8 @@ public sealed class ModsDialog : UserControl
                     if (archive is null)
                         throw new IOException(client.LastError);
                     var fileName = string.IsNullOrWhiteSpace(file.FileName) ? file.Name : file.FileName;
-                    await Task.Run(() => _modService.UpdateExistingModArchive(entry, archive, fileName));
+                    if (!await InstallRemoteArchiveAsync(entry, archive, fileName))
+                        return;
                     installed = true;
                     entry.NexusFileId = file.FileId;
                     entry.NexusVersion = file.Version;
@@ -1983,7 +2010,8 @@ public sealed class ModsDialog : UserControl
                         return;
                     var file = release.Files[selected.Value];
                     var archive = await DownloadRemoteFileAsync(file.Url);
-                    await Task.Run(() => _modService.UpdateExistingModArchive(entry, archive, file.Name));
+                    if (!await InstallRemoteArchiveAsync(entry, archive, file.Name))
+                        return;
                     installed = true;
                     entry.RemoteVersion = release.Version;
                     entry.RemoteFileName = file.Name;
@@ -1993,7 +2021,8 @@ public sealed class ModsDialog : UserControl
                 {
                     var fileName = Path.GetFileName(Uri.UnescapeDataString(source.Url.AbsolutePath));
                     var archive = await DownloadRemoteFileAsync(source.Url);
-                    await Task.Run(() => _modService.UpdateExistingModArchive(entry, archive, fileName));
+                    if (!await InstallRemoteArchiveAsync(entry, archive, fileName))
+                        return;
                     installed = true;
                     break;
                 }

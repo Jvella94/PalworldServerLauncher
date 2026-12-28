@@ -2,6 +2,11 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.6] - 2026-12-28
+
+### Changed
+- **Updating a PalSchema mod no longer stops when its JSON files changed.** The launcher now lists the PalSchema files that differ from your installed copy and asks before replacing them, since for PalSchema mods those files are usually the mod itself. Choosing **Replace files** installs the downloaded versions; cancelling leaves the mod untouched. Config files that exist only in your install are still kept.
+
 ## [1.7.5] - 2026-12-28
 
 ### Added

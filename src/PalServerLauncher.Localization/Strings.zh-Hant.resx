@@ -2686,6 +2686,13 @@
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve">
     <value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value>
   </data>
+  <data name="Mods_PalSchemaReplacePrompt" xml:space="preserve"><value>{0} 的更新會變更以下與已安裝副本不同的 PalSchema 檔案：
+
+{1}
+
+對於 PalSchema 模組，這些檔案通常就是模組本身。要以下載的版本取代它們嗎？你對這些檔案所做的修改將會遺失。</value></data>
+  <data name="Mods_PalSchemaReplaceButton" xml:space="preserve"><value>取代檔案</value></data>
+  <data name="Mods_PalSchemaReplaceMore" xml:space="preserve"><value>…另有 {0} 個</value></data>
   <data name="Mods_RemoteGitHubFilterHint" xml:space="preserve"><value>僅限 GitHub：對於發布多個模組的儲存庫，請輸入此模組發行版本的標籤前綴（例如 "BetterCapture-"）。可選擇使用萬用字元依名稱篩選發行檔案，多個模式以 ";" 分隔（例如 "BetterCapture*.zip"）。兩項皆留空則使用最新發行版本。</value></data>
   <data name="Mods_RemoteTagPrefixLabel" xml:space="preserve"><value>發行標籤前綴</value></data>
   <data name="Mods_RemoteAssetFilterLabel" xml:space="preserve"><value>檔案名稱篩選</value></data>

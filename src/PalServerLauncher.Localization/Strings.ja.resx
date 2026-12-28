@@ -2695,6 +2695,13 @@ Mod が本当にサーバーに対応していない場合、重大な問題（�
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve">
     <value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value>
   </data>
+  <data name="Mods_PalSchemaReplacePrompt" xml:space="preserve"><value>{0} の更新により、インストール済みのものと異なる次の PalSchema ファイルが変更されます:
+
+{1}
+
+PalSchema MOD では、これらのファイルが通常 MOD 本体です。ダウンロードしたファイルで置き換えますか? これらのファイルへの編集内容は失われます。</value></data>
+  <data name="Mods_PalSchemaReplaceButton" xml:space="preserve"><value>ファイルを置き換え</value></data>
+  <data name="Mods_PalSchemaReplaceMore" xml:space="preserve"><value>…ほか {0} 件</value></data>
   <data name="Mods_RemoteGitHubFilterHint" xml:space="preserve"><value>GitHub のみ: 複数の MOD を公開しているリポジトリでは、この MOD のリリースのタグ接頭辞を入力します (例: "BetterCapture-")。必要に応じて、ワイルドカードでリリースファイル名を絞り込めます。複数のパターンは ";" で区切ります (例: "BetterCapture*.zip")。両方を空にすると最新のリリースを使用します。</value></data>
   <data name="Mods_RemoteTagPrefixLabel" xml:space="preserve"><value>リリースタグの接頭辞</value></data>
   <data name="Mods_RemoteAssetFilterLabel" xml:space="preserve"><value>ファイル名フィルター</value></data>

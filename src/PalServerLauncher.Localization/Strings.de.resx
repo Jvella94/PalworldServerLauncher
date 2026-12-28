@@ -2787,6 +2787,13 @@ So importieren?</value>
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve">
     <value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value>
   </data>
+  <data name="Mods_PalSchemaReplacePrompt" xml:space="preserve"><value>Das Update für {0} ändert diese PalSchema-Dateien, die von deiner installierten Version abweichen:
+
+{1}
+
+Bei PalSchema-Mods sind diese Dateien meist die Mod selbst. Durch die heruntergeladenen Versionen ersetzen? Eigene Änderungen daran gehen verloren.</value></data>
+  <data name="Mods_PalSchemaReplaceButton" xml:space="preserve"><value>Dateien ersetzen</value></data>
+  <data name="Mods_PalSchemaReplaceMore" xml:space="preserve"><value>…und {0} weitere</value></data>
   <data name="Mods_RemoteGitHubFilterHint" xml:space="preserve"><value>Nur GitHub: Bei Repositorys mit mehreren Mods das Tag-Präfix der Releases dieser Mod eingeben (z. B. "BetterCapture-"). Optional die Release-Dateien per Platzhalter nach Namen filtern, Muster mit ";" trennen (z. B. "BetterCapture*.zip"). Beide leer lassen, um das neueste Release zu verwenden.</value></data>
   <data name="Mods_RemoteTagPrefixLabel" xml:space="preserve"><value>Release-Tag-Präfix</value></data>
   <data name="Mods_RemoteAssetFilterLabel" xml:space="preserve"><value>Dateinamenfilter</value></data>

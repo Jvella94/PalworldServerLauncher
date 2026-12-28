@@ -210,11 +210,33 @@ public class RemoteModUpdateTests
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "rules.jsonc"), "old");
         var entry = new ModEntry { Source = "PalSchema", FolderName = "Example" };
-        Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry,
+        Assert.Throws<PalSchemaConfigChangedException>(() => service.UpdateExistingModArchive(entry,
             Archive(("Example/blueprints/rules.jsonc", "new")), "update.zip"));
         Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "rules.jsonc")));
     }
 
+    [Fact]
+    public void Changed_palschema_files_are_reported_and_replaced_only_when_allowed()
+    {
+        using var tempDir = new TempDirectory("pal-remote", create: false);
+        var root = tempDir.Path;
+        var service = TestMods.Service(root);
+        var folder = Path.Combine(service.PalSchemaContentDir, "Example");
+        Directory.CreateDirectory(Path.Combine(folder, "raw"));
+        Directory.CreateDirectory(Path.Combine(folder, "blueprints"));
+        File.WriteAllText(Path.Combine(folder, "raw", "speeds.jsonc"), "old");
+        File.WriteAllText(Path.Combine(folder, "blueprints", "same.jsonc"), "same", Encoding.UTF8);
+        var entry = new ModEntry { Source = "PalSchema", InstallLayout = "PalSchema", FolderName = "Example" };
+        var archive = Archive(("Example/raw/speeds.jsonc", "new"), ("Example/blueprints/same.jsonc", "same"));
+
+        var error = Assert.Throws<PalSchemaConfigChangedException>(() =>
+            service.UpdateExistingModArchive(entry, archive, "update.zip"));
+        Assert.Equal(new[] { Path.Combine("raw", "speeds.jsonc") }, error.ChangedFiles);
+        Assert.Equal("old", File.ReadAllText(Path.Combine(folder, "raw", "speeds.jsonc")));
+
+        service.UpdateExistingModArchive(entry, archive, "update.zip", replacePalSchemaConfig: true);
+        Assert.Equal("new", File.ReadAllText(Path.Combine(folder, "raw", "speeds.jsonc")));
+    }
     private static ModService BundleService(string root, params string[] identifiers)
     {
         Directory.CreateDirectory(root);
