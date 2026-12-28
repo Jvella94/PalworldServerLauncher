@@ -1062,25 +1062,9 @@ public sealed class ModService
             ? Path.GetFileName(topLevel)
             : "PalSchemaMod";
         var target = Path.Combine(PalSchemaRuntimeModsDir, packageName);
-        Directory.CreateDirectory(target);
-        if (hasBlueprints || !contentFiles.All(IsPalSchemaRawContent))
-        {
-            CopyDirectory(topLevel ?? staging, target);
-        }
-        else
-        {
-            foreach (var file in contentFiles)
-            {
-                var segments = Path.GetRelativePath(staging, file)
-                    .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                var rawIndex = Array.FindIndex(segments,
-                    segment => segment.Equals("raw", StringComparison.OrdinalIgnoreCase));
-                var relativeToRaw = Path.Combine(segments.Skip(rawIndex + 1).ToArray());
-                var targetFile = Path.Combine(target, "blueprints", relativeToRaw);
-                Directory.CreateDirectory(Path.GetDirectoryName(targetFile)!);
-                File.Copy(file, targetFile, overwrite: true);
-            }
-        }
+        // Copy the whole package verbatim: PalSchema reads raw/, blueprints/, items/ and translations/
+        // side by side, so remapping or filtering folders drops content the mod depends on.
+        CopyDirectory(topLevel ?? staging, target);
 
         return new ModEntry
         {
@@ -1614,6 +1598,8 @@ public sealed class ModService
                     _logger.Info($"Nexus file '{fileName}' was detected as a ZIP but could not be opened.");
                     return null;
                 }
+                // Remove the downloaded archive so it can't be copied along with a root-level package.
+                File.Delete(zipPath);
             }
             else if (isSevenZip)
             {
@@ -2041,9 +2027,27 @@ public sealed class ModService
             session.WatchDirectory(palSchemaRoot);
             foreach (var dll in palSchemaDlls)
                 session.Copy(dll, Path.Combine(palSchemaRoot, Path.GetFileName(dll)));
-            foreach (var json in Directory.EnumerateFiles(source, "*.json", SearchOption.AllDirectories))
+            var contentRoot = Path.Combine(palSchemaRoot, "Content");
+            var jsonFiles = Directory.EnumerateFiles(source, "*.json", SearchOption.AllDirectories).ToList();
+            // Older launcher versions flattened nested JSON into Content\<name>.json. Remove those leftovers
+            // (only when byte-identical to a nested source file of the same name) before syncing the tree.
+            var staleRemoved = 0;
+            foreach (var group in jsonFiles
+                         .Where(json => Path.GetDirectoryName(Path.GetRelativePath(source, json))!.Length > 0)
+                         .GroupBy(json => Path.GetFileName(json), StringComparer.OrdinalIgnoreCase))
             {
-                var target = Path.Combine(palSchemaRoot, "Content", Path.GetFileName(json));
+                if (jsonFiles.Any(json => Path.GetRelativePath(source, json)
+                        .Equals(group.Key, StringComparison.OrdinalIgnoreCase)))
+                    continue; // a real top-level file maps to the flat path; leave it to the normal copy
+                if (session.RemoveStaleCopy(Path.Combine(contentRoot, group.Key), group))
+                    staleRemoved++;
+            }
+            if (staleRemoved > 0)
+                _logger.Info($"Removed {staleRemoved} stale flattened PalSchema JSON file(s) from the local client.");
+            foreach (var json in jsonFiles)
+            {
+                // Preserve the folder layout (raw/, blueprints/, translations/...) relative to the mod source.
+                var target = Path.Combine(palSchemaRoot, "Content", Path.GetRelativePath(source, json));
                 session.Copy(json, target);
             }
             _logger.Info($"Synced PalSchema framework/files for '{mod.ModName}' to local client.");

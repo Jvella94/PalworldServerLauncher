@@ -297,7 +297,7 @@ public class FrameworkInstallTests
     }
 
     [Fact]
-    public void Installs_palschema_raw_jsonc_archive_to_the_runtime_blueprints_folder()
+    public void Installs_palschema_raw_jsonc_archive_with_raw_folder_preserved()
     {
         var root = Path.Combine(Path.GetTempPath(), $"pal-schema-raw-{Guid.NewGuid():N}");
         var zip = Path.Combine(Path.GetTempPath(), $"schema-raw-{Guid.NewGuid():N}.zip");
@@ -313,9 +313,40 @@ public class FrameworkInstallTests
             Assert.NotNull(entry);
             Assert.Equal("SoloArenaRewardModifier", entry!.PackageName);
             var installedFile = Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods",
-                "SoloArenaRewardModifier", "blueprints", "solo_arena_reward_modifier.jsonc");
+                "SoloArenaRewardModifier", "raw", "solo_arena_reward_modifier.jsonc");
             Assert.Equal(content, File.ReadAllText(installedFile));
             Assert.Contains(installedFile, new ModConfigService(service).Discover(entry));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            if (File.Exists(zip)) File.Delete(zip);
+        }
+    }
+
+    [Fact]
+    public void Installs_palschema_package_with_raw_blueprints_and_translations_verbatim()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-mixed-{Guid.NewGuid():N}");
+        var zip = Path.Combine(Path.GetTempPath(), $"schema-mixed-{Guid.NewGuid():N}.zip");
+        try
+        {
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                CreateEntry(archive, "MixedMod/raw/raw_table.jsonc", "{\"raw\":1}");
+                CreateEntry(archive, "MixedMod/blueprints/bp.json", "{\"bp\":1}");
+                CreateEntry(archive, "MixedMod/translations/en/strings.json", "{\"en\":1}");
+            }
+
+            var service = new ModService(root, new Logger(verbose: false));
+            var entry = service.InstallLocalModZip(zip);
+
+            Assert.NotNull(entry);
+            var package = Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods", "MixedMod");
+            Assert.Equal("{\"raw\":1}", File.ReadAllText(Path.Combine(package, "raw", "raw_table.jsonc")));
+            Assert.Equal("{\"bp\":1}", File.ReadAllText(Path.Combine(package, "blueprints", "bp.json")));
+            Assert.Equal("{\"en\":1}", File.ReadAllText(Path.Combine(package, "translations", "en", "strings.json")));
+            Assert.False(File.Exists(Path.Combine(package, "blueprints", "raw_table.jsonc")));
         }
         finally
         {
@@ -478,6 +509,61 @@ public class FrameworkInstallTests
             Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
             Assert.True(File.Exists(Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods",
                 "PalSchema", "mods", "Example", "blueprints", "Rules.jsonc")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Palschema_framework_json_syncs_to_local_client_with_folder_structure()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-sync-tree-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var source = Path.Combine(service.WorkshopDir, "SchemaFramework");
+            Directory.CreateDirectory(Path.Combine(source, "translations", "en"));
+            Directory.CreateDirectory(Path.Combine(source, "blueprints"));
+            File.WriteAllText(Path.Combine(source, "PalSchema.dll"), "");
+            File.WriteAllText(Path.Combine(source, "translations", "en", "strings.json"), "{\"en\":1}");
+            File.WriteAllText(Path.Combine(source, "blueprints", "strings.json"), "{\"bp\":1}");
+            var entry = new ModEntry { ModName = "SchemaFramework", FolderName = "SchemaFramework", Enabled = true };
+
+            var clientRoot = Path.Combine(root, "client");
+            Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
+
+            var content = Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "PalSchema", "Content");
+            Assert.Equal("{\"en\":1}", File.ReadAllText(Path.Combine(content, "translations", "en", "strings.json")));
+            Assert.Equal("{\"bp\":1}", File.ReadAllText(Path.Combine(content, "blueprints", "strings.json")));
+            Assert.False(File.Exists(Path.Combine(content, "strings.json")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Palschema_sync_removes_only_matching_stale_flat_json(bool matchesSource)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-schema-stale-flat-{Guid.NewGuid():N}");
+        try
+        {
+            var service = new ModService(root, new Logger(verbose: false));
+            var source = Path.Combine(service.WorkshopDir, "SchemaFramework");
+            Directory.CreateDirectory(Path.Combine(source, "translations", "en"));
+            File.WriteAllText(Path.Combine(source, "PalSchema.dll"), "");
+            File.WriteAllText(Path.Combine(source, "translations", "en", "strings.json"), "{\"en\":1}");
+            var entry = new ModEntry { ModName = "SchemaFramework", FolderName = "SchemaFramework", Enabled = true };
+
+            var clientRoot = Path.Combine(root, "client");
+            var content = Path.Combine(clientRoot, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "PalSchema", "Content");
+            Directory.CreateDirectory(content);
+            var flat = Path.Combine(content, "strings.json");
+            File.WriteAllText(flat, matchesSource ? "{\"en\":1}" : "{\"user\":1}");
+
+            Assert.True(service.SyncToLocalClientPaks([entry], clientRoot));
+
+            Assert.Equal(!matchesSource, File.Exists(flat));
+            Assert.True(File.Exists(Path.Combine(content, "translations", "en", "strings.json")));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

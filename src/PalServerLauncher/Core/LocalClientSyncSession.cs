@@ -113,6 +113,26 @@ internal sealed class LocalClientSyncSession
         Save();
     }
 
+    /// <summary>Delete a stale launcher-created file left by an older sync layout. The file is removed only when
+    /// its contents match one of <paramref name="candidateSources"/>, so user-authored files are never touched.
+    /// Returns true when the file was removed.</summary>
+    internal bool RemoveStaleCopy(string destination, IEnumerable<string> candidateSources)
+    {
+        EnsureSafePath(destination);
+        if (!File.Exists(destination))
+            return false;
+        var existing = Hash(destination);
+        if (!candidateSources.Any(source => File.Exists(source)
+                && string.Equals(Hash(source), existing, StringComparison.Ordinal)))
+            return false;
+        FileOperation($"delete stale '{destination}'", () => File.Delete(destination));
+        var key = Relative(destination);
+        _manifest.Files.Remove(key);
+        _manifest.Conflicts.RemoveAll(item => string.Equals(item, key, StringComparison.OrdinalIgnoreCase));
+        Save();
+        return true;
+    }
+
     internal static IReadOnlyList<ClientSyncNotice> Cleanup(string root, string pakDirectory, string serverRoot)
     {
         var path = Path.Combine(pakDirectory, ".palworld-launcher-mods.json");
