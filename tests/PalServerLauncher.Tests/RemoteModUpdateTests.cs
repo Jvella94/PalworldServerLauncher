@@ -299,6 +299,93 @@ public class RemoteModUpdateTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    private static ModService BundleService(string root, params string[] identifiers)
+    {
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "mod-bundles.json"),
+            $$"""[{"Id":"bundle","Identifiers":[{{string.Join(",", identifiers.Select(id => $"\"{id}\""))}}]}]""");
+        return new ModService(root, new Logger(verbose: false));
+    }
+
+    [Fact]
+    public void Updates_every_component_of_a_pak_and_ue4ss_bundle()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = BundleService(root, "Script", "Example");
+            var script = Path.Combine(service.CustomUe4ssModsDir, "Script");
+            Directory.CreateDirectory(Path.Combine(script, "Scripts"));
+            File.WriteAllText(Path.Combine(script, "Scripts", "main.lua"), "old");
+            File.WriteAllText(Path.Combine(script, "settings.ini"), "mine");
+            Directory.CreateDirectory(service.LoosePaksDir);
+            File.WriteAllText(Path.Combine(service.LoosePaksDir, "Example.pak"), "old");
+            var entry = new ModEntry { ModName = "Script", FolderName = "Example", PackageName = "Example",
+                BundleId = "bundle", InstallLayout = "UE4SS" };
+
+            service.UpdateExistingModArchive(entry, Archive(("Example.pak", "new"),
+                ("ue4ss/Mods/Script/Scripts/main.lua", "new"),
+                ("ue4ss/Mods/Script/settings.ini", "default")), "update.zip");
+
+            Assert.Equal("new", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")));
+            Assert.Equal("new", File.ReadAllText(Path.Combine(script, "Scripts", "main.lua")));
+            Assert.Equal("mine", File.ReadAllText(Path.Combine(script, "settings.ini")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Updates_a_pak_and_palschema_bundle()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = BundleService(root, "Schema", "Example");
+            var package = Path.Combine(service.PalSchemaPackageRoots.First(), "Schema");
+            Directory.CreateDirectory(Path.Combine(package, "blueprints"));
+            File.WriteAllText(Path.Combine(package, "blueprints", "Rules.json"), "{\"v\":1}", Encoding.UTF8);
+            Directory.CreateDirectory(service.LoosePaksDir);
+            File.WriteAllText(Path.Combine(service.LoosePaksDir, "Example.pak"), "old");
+            var entry = new ModEntry { ModName = "Schema", FolderName = "Example", PackageName = "Schema",
+                BundleId = "bundle", InstallLayout = "PalSchema" };
+
+            service.UpdateExistingModArchive(entry, Archive(("Example.pak", "new"),
+                ("Schema/blueprints/Rules.json", "{\"v\":1}"), ("Schema/blueprints/Added.json", "{}")), "update.zip");
+
+            Assert.Equal("new", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")));
+            Assert.True(File.Exists(Path.Combine(package, "blueprints", "Added.json")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rejects_bundle_update_that_is_missing_or_adds_components(bool addExtra)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = BundleService(root, "Script", "Example");
+            var script = Path.Combine(service.CustomUe4ssModsDir, "Script", "Scripts");
+            Directory.CreateDirectory(script);
+            File.WriteAllText(Path.Combine(script, "main.lua"), "old");
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak");
+            File.WriteAllText(pak, "old");
+            var entry = new ModEntry { FolderName = "Example", BundleId = "bundle" };
+            var archive = addExtra
+                ? Archive(("Example.pak", "new"), ("Other.pak", "x"), ("ue4ss/Mods/Script/Scripts/main.lua", "new"))
+                : Archive(("Example.pak", "new"));
+
+            Assert.Throws<InvalidDataException>(() => service.UpdateExistingModArchive(entry, archive, "update.zip"));
+
+            Assert.Equal("old", File.ReadAllText(pak));
+            Assert.Equal("old", File.ReadAllText(Path.Combine(script, "main.lua")));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     private static byte[] Archive(params (string Path, string Content)[] files)
     {
         using var buffer = new MemoryStream();

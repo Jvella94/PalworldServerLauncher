@@ -1300,7 +1300,10 @@ public sealed class ModService
     private void ReplaceExistingModDirectory(ModEntry entry, string downloadedDirectory)
     {
         if (!string.IsNullOrWhiteSpace(entry.BundleId))
-            throw new InvalidDataException("Bundled mods cannot be updated automatically.");
+        {
+            UpdateBundledMod(entry, downloadedDirectory);
+            return;
+        }
         var folder = !string.IsNullOrWhiteSpace(entry.WorkshopId) ? entry.WorkshopId : entry.FolderName;
         if (string.IsNullOrWhiteSpace(folder) || Path.GetFileName(folder) != folder || folder is "." or "..")
             throw new InvalidDataException("The existing mod folder cannot be identified safely.");
@@ -1370,6 +1373,182 @@ public sealed class ModService
             }
         }
         throw new InvalidDataException("The downloaded archive could not be matched safely to this mod.");
+    }
+
+    /// <summary>
+    /// Update every component of a cross-layout bundle (loose Paks, UE4SS scripts, PalSchema packages) as one
+    /// unit. The download must contain exactly the components already installed for the bundle; all parts are
+    /// validated before anything changes, and any failure while applying restores the previous files.
+    /// </summary>
+    private void UpdateBundledMod(ModEntry entry, string downloadedDirectory)
+    {
+        var identifiers = GetBundleIdentifiers(entry)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (identifiers.Length == 0)
+            throw new InvalidDataException("The bundle metadata for this mod could not be found.");
+        if (identifiers.Any(name => Path.GetFileName(name) != name || name is "." or ".."))
+            throw new InvalidDataException("The existing bundle components cannot be identified safely.");
+        EnsureNoReparsePoints(downloadedDirectory);
+        if (Directory.EnumerateFiles(downloadedDirectory, "Info.json", SearchOption.AllDirectories).Any())
+            throw new InvalidDataException("The downloaded archive does not match this bundled mod.");
+        var known = new HashSet<string>(identifiers, StringComparer.OrdinalIgnoreCase);
+
+        // Incoming components.
+        var incomingPakFiles = Directory.EnumerateFiles(downloadedDirectory, "*", SearchOption.AllDirectories)
+            .Where(LoosePakMods.IsPakFamily).ToArray();
+        var incomingPaks = LoosePakMods.Scan(incomingPakFiles.Select(file => Path.GetFileName(file)!))
+            .ToDictionary(pak => pak.BaseName, StringComparer.OrdinalIgnoreCase);
+        var incomingScripts = Directory.EnumerateDirectories(downloadedDirectory, "Scripts", SearchOption.AllDirectories)
+            .Select(dir => Path.GetDirectoryName(dir)!)
+            .ToArray();
+        var scriptGroups = incomingScripts.GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (scriptGroups.Any(group => group.Count() > 1))
+            throw new InvalidDataException("The update contains duplicate UE4SS script folders.");
+        var unknown = incomingPaks.Keys.Concat(scriptGroups.Select(group => group.Key!))
+            .Where(name => !known.Contains(name)).ToArray();
+        if (unknown.Length > 0)
+            throw new InvalidDataException($"The update contains components that are not part of this bundle: {string.Join(", ", unknown)}.");
+
+        // Installed components and their incoming counterparts.
+        var installedPaks = ScanLoosePaks().Where(pak => known.Contains(pak.BaseName)).ToArray();
+        var scriptRoots = new[] { Ue4ssModsDir, CustomUe4ssModsDir }.Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(root => new[] { root, DisabledComponentRoot(root) }).ToArray();
+        var directoryPlan = new List<(string Source, string Destination, bool Schema)>();
+        foreach (var name in identifiers)
+        {
+            var scriptDestinations = scriptRoots.Select(root => Path.Combine(root, name))
+                .Where(Directory.Exists).ToArray();
+            if (scriptDestinations.Length > 1)
+                throw new InvalidDataException($"The bundle component '{name}' exists in more than one UE4SS folder.");
+            if (scriptDestinations.Length == 1)
+            {
+                var source = scriptGroups.FirstOrDefault(group => group.Key!.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    ?.Single() ?? throw new InvalidDataException($"The update is missing the UE4SS script folder '{name}'.");
+                directoryPlan.Add((source, scriptDestinations[0], false));
+                continue;
+            }
+
+            var schemaDestination = PalSchemaPackageRoots
+                .SelectMany(root => new[] { Path.Combine(root, name), Path.Combine(DisabledComponentRoot(root), name) })
+                .FirstOrDefault(Directory.Exists);
+            if (schemaDestination is null)
+                continue;
+            var schemaSources = Directory.EnumerateDirectories(downloadedDirectory, name, SearchOption.AllDirectories)
+                .Where(dir => !incomingScripts.Contains(dir, StringComparer.OrdinalIgnoreCase)
+                    && Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any(IsPalSchemaJsonFile))
+                .ToArray();
+            // A package folder nested inside another match (e.g. Name/Name) resolves to the outermost.
+            schemaSources = schemaSources.Where(dir => !schemaSources.Any(other =>
+                !other.Equals(dir, StringComparison.OrdinalIgnoreCase)
+                && dir.StartsWith(other + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))).ToArray();
+            if (schemaSources.Length != 1)
+                throw new InvalidDataException($"The update is missing the PalSchema package '{name}'.");
+            EnsureNoReparsePoints(schemaDestination);
+            foreach (var file in Directory.EnumerateFiles(schemaSources[0], "*", SearchOption.AllDirectories)
+                         .Where(ModConfigService.IsConfigCandidate))
+            {
+                var existing = Path.Combine(schemaDestination, Path.GetRelativePath(schemaSources[0], file));
+                if (File.Exists(existing) && !FilesEqual(existing, file))
+                    throw new InvalidDataException("The update changes PalSchema configuration files; update it manually to preserve your settings.");
+            }
+            directoryPlan.Add((schemaSources[0], schemaDestination, true));
+        }
+        foreach (var pak in installedPaks)
+            if (!incomingPaks.ContainsKey(pak.BaseName))
+                throw new InvalidDataException($"The update is missing the Pak files for '{pak.BaseName}'.");
+        foreach (var name in incomingPaks.Keys)
+            if (!installedPaks.Any(pak => pak.BaseName.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException($"The update adds Pak files for '{name}' that are not installed.");
+        var newScripts = scriptGroups.Select(group => group.Key!)
+            .Where(name => !directoryPlan.Any(plan => !plan.Schema
+                && Path.GetFileName(plan.Destination).Equals(name, StringComparison.OrdinalIgnoreCase))).ToArray();
+        if (newScripts.Length > 0)
+            throw new InvalidDataException($"The update adds UE4SS scripts that are not installed: {string.Join(", ", newScripts)}.");
+        if (directoryPlan.Count == 0 && installedPaks.Length == 0)
+            throw new InvalidDataException("No installed components were found for this bundled mod.");
+
+        // Back up everything that will change so a failure part-way through can be undone.
+        var backupRoot = Path.Combine(Path.GetTempPath(), $"pal-bundle-backup-{Guid.NewGuid():N}");
+        var pakBackups = new List<(string Directory, IReadOnlyList<string> Files, string BaseName)>();
+        var dirBackups = new List<(string Destination, string Backup)>();
+        try
+        {
+            foreach (var pak in installedPaks)
+            {
+                var staged = Directory.Exists(StagedLoosePaksDir)
+                    && pak.Files.Any(name => File.Exists(Path.Combine(StagedLoosePaksDir, name)));
+                var pakDirectory = staged ? StagedLoosePaksDir : LoosePaksDir;
+                var backup = Path.Combine(backupRoot, "paks", pak.BaseName);
+                Directory.CreateDirectory(backup);
+                foreach (var file in pak.Files)
+                    File.Copy(Path.Combine(pakDirectory, file), Path.Combine(backup, file));
+                pakBackups.Add((pakDirectory, pak.Files, pak.BaseName));
+            }
+            foreach (var (_, destination, _) in directoryPlan)
+            {
+                var backup = Path.Combine(backupRoot, "dirs", dirBackups.Count.ToString());
+                CopyDirectory(destination, backup);
+                dirBackups.Add((destination, backup));
+            }
+
+            var applied = 0;
+            try
+            {
+                foreach (var (name, _) in incomingPaks)
+                {
+                    var files = incomingPakFiles.Where(file => incomingPaks[name].Files
+                        .Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase)).ToArray();
+                    UpdateLoosePak(new ModEntry { FolderName = name }, files);
+                }
+                foreach (var (source, destination, _) in directoryPlan)
+                {
+                    ReplaceModDirectory(source, destination);
+                    applied++;
+                }
+            }
+            catch
+            {
+                RestoreBundleBackup(pakBackups, backupRoot, dirBackups);
+                throw;
+            }
+            _logger.Info($"Updated bundled mod '{entry.ModName}' ({installedPaks.Length} Pak, {applied} folder component(s)).");
+        }
+        finally
+        {
+            if (Directory.Exists(backupRoot))
+            {
+                try { Directory.Delete(backupRoot, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.Info($"Could not remove bundle update backup at '{backupRoot}': {ex.Message}");
+                }
+            }
+        }
+    }
+
+    private void RestoreBundleBackup(
+        IReadOnlyList<(string Directory, IReadOnlyList<string> Files, string BaseName)> pakBackups,
+        string backupRoot,
+        IReadOnlyList<(string Destination, string Backup)> dirBackups)
+    {
+        foreach (var (pakDirectory, files, baseName) in pakBackups)
+        {
+            foreach (var current in LoosePakMods.Scan(Directory.EnumerateFiles(pakDirectory)
+                         .Select(file => Path.GetFileName(file)!))
+                         .Where(pak => pak.BaseName.Equals(baseName, StringComparison.OrdinalIgnoreCase))
+                         .SelectMany(pak => pak.Files))
+                File.Delete(Path.Combine(pakDirectory, current));
+            foreach (var file in files)
+                File.Copy(Path.Combine(backupRoot, "paks", baseName, file), Path.Combine(pakDirectory, file), overwrite: true);
+        }
+        foreach (var (destination, backup) in dirBackups)
+        {
+            if (Directory.Exists(destination))
+                Directory.Delete(destination, recursive: true);
+            CopyDirectory(backup, destination);
+        }
+        _logger.Info("Bundled mod update failed; restored the previous files.");
     }
 
     private void ReplaceModDirectory(string source, string destination)
