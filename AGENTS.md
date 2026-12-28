@@ -40,12 +40,15 @@ dotnet run --project src\PalServerLauncher -- --console
 - Keep UI state and command orchestration in `MainViewModel`; do not move dialog/result behavior into Core unless it is intrinsically server-domain logic.
 - Keep settings serialization in `LauncherConfig`, game INI parsing in `Config/GameSettingsService` and `Config/`, and runtime data under `LauncherConfig.DataRoot`.
 - Add or change user-visible strings in the localization project, normally `Strings.resx`; localized `.resx` files are separate translations.
-- Add focused xUnit tests under `tests/PalServerLauncher.Tests/`.
+- Add focused xUnit tests under the matching concern folder in `tests/PalServerLauncher.Tests/` (`Backend/<Area>` or `Ui`),
+  with a namespace that matches the folder. See the test layout in the [codebase map](docs/codebase-map.md).
 - Preserve `InternalsVisibleTo` in `PalServerLauncher.csproj` for test seams; do not expose internals unnecessarily.
 
 ## Verification
 
-- Run the smallest relevant test filter for localized behavior or a single subsystem.
+- Run the smallest relevant test filter for localized behavior or a single subsystem, for example
+  `dotnet test --filter "FullyQualifiedName~PalServerLauncher.Tests.Backend.Mods"`. Backend-only changes don't need the `Ui` tests
+  until the final full run.
 - Run `dotnet test` after cross-cutting changes or changes to shared config/catalog text.
 - Run `dotnet build` before completion when source or project metadata changed.
 - Existing runtime directories, build output, and server data are not source changes.

@@ -93,6 +93,25 @@ pwsh -File scripts\localization.ps1 validate
 For a focused xUnit run, pass a filter, for example:
 `dotnet test --filter "FullyQualifiedName~ServerControllerTests"`.
 
+Tests are grouped by concern. Each folder under `tests/PalServerLauncher.Tests/` has a matching namespace, so a
+`FullyQualifiedName~` filter can select any level of the tree:
+
+| Folder / namespace suffix | Covers | Filter |
+| --- | --- | --- |
+| `Backend` | Everything that does not create WPF windows | `FullyQualifiedName~PalServerLauncher.Tests.Backend` |
+| `Backend/Mods` | Mod install, update, bundles, Pak store, UE4SS/PalSchema, client sync, Workshop/Nexus/GitHub sources | `FullyQualifiedName~PalServerLauncher.Tests.Backend.Mods` |
+| `Backend/Lifecycle` | Server lifecycle, restarts, announcements, SteamCMD, updates, backups, worlds, monitoring | `FullyQualifiedName~PalServerLauncher.Tests.Backend.Lifecycle` |
+| `Backend/Settings` | Launcher config, game INI parsing, settings catalog/validation, profiles | `FullyQualifiedName~PalServerLauncher.Tests.Backend.Settings` |
+| `Backend/Diagnostics` | Logging, log search/pruning/presentation, file tailing, crash reports | `FullyQualifiedName~PalServerLauncher.Tests.Backend.Diagnostics` |
+| `Backend/Networking` | RCON, REST models, Discord, IPC, port checks | `FullyQualifiedName~PalServerLauncher.Tests.Backend.Networking` |
+| `Backend/App` | App info, launcher self-update, localization smoke tests, shortcuts, version formatting | `FullyQualifiedName~PalServerLauncher.Tests.Backend.App` |
+| `Backend/UiState` | View-model logic that runs without creating windows | `FullyQualifiedName~PalServerLauncher.Tests.Backend.UiState` |
+| `Ui` | WPF windows, pages, and dialogs (STA) | `FullyQualifiedName~PalServerLauncher.Tests.Ui` |
+
+Run the narrowest branch for your change, the `Backend` branch for cross-cutting backend changes, and the full
+suite before completion. Do not use folder names that match production namespaces (`Core`, `Config`, `Logging`,
+`Rest`, `Rcon`, `State`, `Views`, `ViewModels`), because they would hide those namespaces inside test code. Also avoid `Server` and `Logs`, which `.gitignore` excludes as runtime folders.
+
 `scripts/localization.ps1` manages and validates the ten resource files. `scripts/find-broken-pak.ps1` is a
 server-side diagnostic for isolating a loose pak that prevents startup; usage and prerequisites are in the
 [mod guide](mods.md#loose-pak-utoc-and-ucas-mods).
