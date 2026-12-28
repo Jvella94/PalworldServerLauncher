@@ -2,6 +2,15 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.0] - 2026-12-28
+
+### Added
+- **Bundled mods can be updated with the update button.** A mod that installs as a Pak together with a UE4SS script or PalSchema package is updated as one unit instead of being refused. The download has to contain exactly the parts already installed, your script settings and enabled or disabled state are kept, and if anything fails partway the previous files are put back.
+
+### Changed
+- **The configured mods count is broken down.** The overview now shows enabled total / server only / client sync / client only / total, and client-only mods count as enabled.
+- **Client-only mods are always enabled and never synced from the server.** Their Enabled and Sync checkboxes are locked in the mods list, and Enable all / Disable all leaves them alone.
+
 ## [1.6.0] - 2026-12-28
 
 ### Added
