@@ -1618,6 +1618,21 @@ public sealed class ModsDialog : UserControl
                 string.Format(Strings.Mods_ClientOnlyServerWarningBody, Strings.Mods_ClientOnly),
                 Strings.Common_OK);
         };
+        // Client-only mods are always considered enabled; server enable and client sync do not apply to them.
+        void ApplyClientOnlyLock()
+        {
+            var isClientOnly = clientOnly.IsChecked == true;
+            if (isClientOnly)
+            {
+                enabled.IsChecked = true;
+                syncLocal.IsChecked = false;
+            }
+            enabled.IsEnabled = !isClientOnly;
+            syncLocal.IsEnabled = !isClientOnly;
+        }
+        ApplyClientOnlyLock();
+        clientOnly.Checked += (_, _) => ApplyClientOnlyLock();
+        clientOnly.Unchecked += (_, _) => ApplyClientOnlyLock();
         clientOnly.Checked += (_, _) => RefreshPendingStatus();
         clientOnly.Unchecked += (_, _) => RefreshPendingStatus();
 
@@ -2127,7 +2142,7 @@ public sealed class ModsDialog : UserControl
 
     private void SetAllRowsEnabled(bool enabled)
     {
-        foreach (var row in GetFilteredRows())
+        foreach (var row in GetFilteredRows().Where(row => row.ClientOnly.IsChecked != true))
             row.Enabled.IsChecked = enabled;
         RefreshWarning();
         RefreshDependencyStatus();
@@ -2138,7 +2153,7 @@ public sealed class ModsDialog : UserControl
     {
         if (_pendingStatus is null)
             return;
-        var enabled = _rows.Count(row => row.Enabled.IsChecked == true);
+        var enabled = _rows.Count(row => row.Enabled.IsChecked == true || row.ClientOnly.IsChecked == true);
         var clientSync = _rows.Count(row => row.SyncLocal.IsChecked == true || row.ClientOnly.IsChecked == true);
         var pending = new List<string>();
 
