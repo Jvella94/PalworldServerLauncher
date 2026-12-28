@@ -2762,6 +2762,9 @@ Importar dessa forma?</value>
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve">
     <value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value>
   </data>
+  <data name="Mods_RemoteGitHubFilterHint" xml:space="preserve"><value>Somente GitHub: para repositórios que publicam vários mods, informe o prefixo de tag das versões deste mod (por exemplo "BetterCapture-"). Opcionalmente, filtre os arquivos da versão por nome com curingas, separando padrões com ";" (por exemplo "BetterCapture*.zip"). Deixe ambos vazios para usar a versão mais recente.</value></data>
+  <data name="Mods_RemoteTagPrefixLabel" xml:space="preserve"><value>Prefixo da tag de versão</value></data>
+  <data name="Mods_RemoteAssetFilterLabel" xml:space="preserve"><value>Filtro de nome de arquivo</value></data>
   <data name="Mods_RemoteSourceInvalid" xml:space="preserve">
     <value>Enter a supported HTTPS source URL, or leave it empty.</value>
   </data>

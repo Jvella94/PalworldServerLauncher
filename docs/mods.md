@@ -136,7 +136,9 @@ API downloads; download errors are shown in the launcher.
    ZIP downloads can use extensionless URLs; individual Pak-family downloads need their file extension in the URL.
 3. Save the Mods page. Use **Check updates** to check versioned sources, or the row's **Update** button
    to download and install an update. For GitHub, the latest non-prerelease release and its supported assets
-   are used. Direct URLs are manually re-downloaded and cannot report whether a new version exists.
+   are used. If one GitHub repository publishes several mods, set **Release tag prefix** (for example`r
+   `BetterCapture-`) so only that mod's releases are checked, and optionally an **Asset name filter** with`r
+   `*`/`?` wildcards separated by `;` (for example `BetterCapture*.zip`). Direct URLs are manually re-downloaded and cannot report whether a new version exists.
 4. Choose the file when multiple Nexus release variants or GitHub assets are available. Restart the server
    after a successful update.
 

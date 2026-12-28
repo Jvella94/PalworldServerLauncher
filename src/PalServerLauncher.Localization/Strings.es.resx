@@ -2762,6 +2762,9 @@ Para cargar una de ellas, en GameUserSettings.ini establezca DedicatedServerName
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve">
     <value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value>
   </data>
+  <data name="Mods_RemoteGitHubFilterHint" xml:space="preserve"><value>Solo GitHub: para repositorios que publican varios mods, introduce el prefijo de etiqueta de las versiones de este mod (por ejemplo "BetterCapture-"). Opcionalmente, filtra los archivos de la versión por nombre con comodines, separando patrones con ";" (por ejemplo "BetterCapture*.zip"). Déjalos vacíos para usar la versión más reciente.</value></data>
+  <data name="Mods_RemoteTagPrefixLabel" xml:space="preserve"><value>Prefijo de etiqueta de versión</value></data>
+  <data name="Mods_RemoteAssetFilterLabel" xml:space="preserve"><value>Filtro de nombre de archivo</value></data>
   <data name="Mods_RemoteSourceInvalid" xml:space="preserve">
     <value>Enter a supported HTTPS source URL, or leave it empty.</value>
   </data>

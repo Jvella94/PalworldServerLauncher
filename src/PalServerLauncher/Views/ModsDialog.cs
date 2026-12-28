@@ -1015,7 +1015,7 @@ public sealed class ModsDialog : UserControl
                     case RemoteModSourceKind.GitHub:
                     {
                         using var github = new GitHubModClient();
-                        var release = await github.GetLatestReleaseAsync(source.Url);
+                        var release = await github.GetLatestReleaseAsync(source.Url, entry.RemoteTagPrefix, entry.RemoteAssetFilter);
                         if (release.Files.Count == 0)
                         {
                             unavailable.Add(string.Format(Strings.Mods_RemoteCheckUnavailable, name));
@@ -1848,12 +1848,22 @@ public sealed class ModsDialog : UserControl
     private void EditRemoteSource(ModEntry entry)
     {
         var oldUrl = RemoteModSource.GetUrl(entry);
-        var value = RemoteSourceDialog.Show(_owner, oldUrl);
-        if (value is null || value.Equals(oldUrl, StringComparison.Ordinal)
-            || value.Equals(entry.RemoteSourceUrl, StringComparison.Ordinal))
+        var oldPrefix = entry.RemoteTagPrefix;
+        var result = RemoteSourceDialog.Show(_owner, oldUrl, entry.RemoteTagPrefix, entry.RemoteAssetFilter);
+        if (result is null)
             return;
-        entry.RemoteSourceUrl = value;
-        if (!oldUrl.Equals(RemoteModSource.GetUrl(entry), StringComparison.OrdinalIgnoreCase))
+        var urlChanged = !result.Url.Equals(oldUrl, StringComparison.Ordinal)
+            && !result.Url.Equals(entry.RemoteSourceUrl, StringComparison.Ordinal);
+        if (!urlChanged
+            && result.TagPrefix.Equals(entry.RemoteTagPrefix, StringComparison.Ordinal)
+            && result.AssetFilter.Equals(entry.RemoteAssetFilter, StringComparison.Ordinal))
+            return;
+        if (urlChanged)
+            entry.RemoteSourceUrl = result.Url;
+        entry.RemoteTagPrefix = result.TagPrefix;
+        entry.RemoteAssetFilter = result.AssetFilter;
+        if (!oldUrl.Equals(RemoteModSource.GetUrl(entry), StringComparison.OrdinalIgnoreCase)
+            || !oldPrefix.Equals(entry.RemoteTagPrefix, StringComparison.OrdinalIgnoreCase))
         {
             entry.RemoteVersion = "";
             entry.RemoteFileName = "";
@@ -1964,7 +1974,7 @@ public sealed class ModsDialog : UserControl
                 case RemoteModSourceKind.GitHub:
                 {
                     using var github = new GitHubModClient();
-                    var release = await github.GetLatestReleaseAsync(source.Url);
+                    var release = await github.GetLatestReleaseAsync(source.Url, entry.RemoteTagPrefix, entry.RemoteAssetFilter);
                     if (release.Files.Count == 0)
                         throw new InvalidDataException(Strings.Mods_RemoteNoFiles);
                     var selected = release.Files.Count == 1 ? 0
@@ -2212,7 +2222,9 @@ public sealed class ModsDialog : UserControl
                 pending.Add($"{ModLabel(row.Entry)} client sync");
             if (original.ClientOnly != (row.ClientOnly.IsChecked == true))
                 pending.Add($"{ModLabel(row.Entry)} client only");
-            if (!string.Equals(original.RemoteSourceUrl, row.Entry.RemoteSourceUrl, StringComparison.Ordinal))
+            if (!string.Equals(original.RemoteSourceUrl, row.Entry.RemoteSourceUrl, StringComparison.Ordinal)
+                || !string.Equals(original.RemoteTagPrefix, row.Entry.RemoteTagPrefix, StringComparison.Ordinal)
+                || !string.Equals(original.RemoteAssetFilter, row.Entry.RemoteAssetFilter, StringComparison.Ordinal))
                 pending.Add($"{ModLabel(row.Entry)} {Strings.Mods_RemoteChanged}");
         }
         foreach (var original in _config.Mods)

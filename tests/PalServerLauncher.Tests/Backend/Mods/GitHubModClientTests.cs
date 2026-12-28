@@ -40,11 +40,67 @@ public class GitHubModClientTests
             client.GetLatestReleaseAsync(new Uri("https://github.com/example/mod")));
     }
 
-    private sealed class Handler(string response, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
+    private const string MultiModReleases = """
+        [
+          {"tag_name":"FastTravel-v0.5","draft":true,"prerelease":false,"published_at":null,"assets":[]},
+          {"tag_name":"BetterCapture-v1.3-beta","draft":false,"prerelease":true,"published_at":"2026-12-20T00:00:00Z","assets":[]},
+          {"tag_name":"FastTravel-v0.4","draft":false,"prerelease":false,"published_at":"2026-12-10T00:00:00Z","assets":[
+            {"name":"FastTravel.zip","browser_download_url":"https://github.com/example/mod/releases/download/FastTravel-v0.4/FastTravel.zip"}]},
+          {"tag_name":"BetterCapture-v1.2","draft":false,"prerelease":false,"published_at":"2026-12-05T00:00:00Z","assets":[
+            {"name":"BetterCapture.zip","browser_download_url":"https://github.com/example/mod/releases/download/BetterCapture-v1.2/BetterCapture.zip"},
+            {"name":"BetterCapture-Lite.pak","browser_download_url":"https://github.com/example/mod/releases/download/BetterCapture-v1.2/BetterCapture-Lite.pak"},
+            {"name":"Other.zip","browser_download_url":"https://github.com/example/mod/releases/download/BetterCapture-v1.2/Other.zip"}]},
+          {"tag_name":"BetterCapture-v1.1","draft":false,"prerelease":false,"published_at":"2026-11-01T00:00:00Z","assets":[]}
+        ]
+        """;
+
+    [Fact]
+    public async Task Tag_prefix_selects_newest_published_release_for_that_mod()
+    {
+        using var http = new HttpClient(new Handler(MultiModReleases, expectedPath: "releases?per_page=100"));
+        using var client = new GitHubModClient(http);
+        var release = await client.GetLatestReleaseAsync(new Uri("https://github.com/example/mod"), "bettercapture-", null);
+        Assert.Equal("BetterCapture-v1.2", release.Version);
+        Assert.Equal(3, release.Files.Count);
+    }
+
+    [Fact]
+    public async Task Asset_filter_keeps_only_matching_files()
+    {
+        using var http = new HttpClient(new Handler(MultiModReleases, expectedPath: "releases?per_page=100"));
+        using var client = new GitHubModClient(http);
+        var release = await client.GetLatestReleaseAsync(new Uri("https://github.com/example/mod"),
+            "BetterCapture-", "BetterCapture*.zip; *-lite.pak");
+        Assert.Equal(new[] { "BetterCapture.zip", "BetterCapture-Lite.pak" }, release.Files.Select(file => file.Name));
+    }
+
+    [Fact]
+    public async Task Asset_filter_applies_to_latest_release_without_a_prefix()
+    {
+        using var http = new HttpClient(new Handler("""
+            {"tag_name":"v2.0","assets":[
+              {"name":"a.zip","browser_download_url":"https://github.com/example/mod/releases/download/v2.0/a.zip"},
+              {"name":"b.zip","browser_download_url":"https://github.com/example/mod/releases/download/v2.0/b.zip"}]}
+            """));
+        using var client = new GitHubModClient(http);
+        var release = await client.GetLatestReleaseAsync(new Uri("https://github.com/example/mod"), "", "b.*");
+        Assert.Equal(new[] { "b.zip" }, release.Files.Select(file => file.Name));
+    }
+
+    [Fact]
+    public async Task Tag_prefix_without_a_match_is_reported()
+    {
+        using var http = new HttpClient(new Handler(MultiModReleases, expectedPath: "releases?per_page=100"));
+        using var client = new GitHubModClient(http);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            client.GetLatestReleaseAsync(new Uri("https://github.com/example/mod"), "Missing-", null));
+    }
+
+    private sealed class Handler(string response, HttpStatusCode status = HttpStatusCode.OK, string expectedPath = "releases/latest") : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Assert.Equal("https://api.github.com/repos/example/mod/releases/latest", request.RequestUri!.AbsoluteUri);
+            Assert.Equal($"https://api.github.com/repos/example/mod/{expectedPath}", request.RequestUri!.AbsoluteUri);
             return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(response) });
         }
     }

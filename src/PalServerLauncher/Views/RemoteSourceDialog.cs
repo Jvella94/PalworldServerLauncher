@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using PalServerLauncher.Core;
 using PalServerLauncher.Localization;
@@ -6,13 +7,17 @@ using static PalServerLauncher.Views.DarkControls;
 
 namespace PalServerLauncher.Views;
 
+public sealed record RemoteSourceSettings(string Url, string TagPrefix, string AssetFilter);
+
 public sealed class RemoteSourceDialog : Window
 {
     private readonly TextBox _source;
+    private readonly TextBox _tagPrefix;
+    private readonly TextBox _assetFilter;
     private readonly TextBlock _error;
     private bool _accepted;
 
-    private RemoteSourceDialog(string value)
+    private RemoteSourceDialog(string value, string tagPrefix, string assetFilter)
     {
         Title = Strings.Mods_RemoteSourceTitle;
         Background = Theme.Window;
@@ -28,7 +33,15 @@ public sealed class RemoteSourceDialog : Window
             TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Margin = new Thickness(0, 0, 0, 10),
         });
         _source = Field(value);
+        AutomationProperties.SetName(_source, Strings.Mods_RemoteSourceTitle);
         root.Children.Add(_source);
+        root.Children.Add(new TextBlock
+        {
+            Text = Strings.Mods_RemoteGitHubFilterHint, Foreground = Theme.TextMuted,
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Margin = new Thickness(0, 12, 0, 6),
+        });
+        _tagPrefix = AddLabeledField(root, Strings.Mods_RemoteTagPrefixLabel, tagPrefix);
+        _assetFilter = AddLabeledField(root, Strings.Mods_RemoteAssetFilterLabel, assetFilter);
         _error = new TextBlock
         {
             Foreground = Theme.Error, TextWrapping = TextWrapping.Wrap,
@@ -54,10 +67,21 @@ public sealed class RemoteSourceDialog : Window
         Close();
     }
 
-    public static string? Show(Window owner, string value)
+    private static TextBox AddLabeledField(Panel root, string label, string value)
     {
-        var dialog = new RemoteSourceDialog(value) { Owner = owner };
+        root.Children.Add(new TextBlock { Text = label, Foreground = Theme.Text, Margin = new Thickness(0, 4, 0, 2) });
+        var field = Field(value);
+        AutomationProperties.SetName(field, label);
+        root.Children.Add(field);
+        return field;
+    }
+
+    public static RemoteSourceSettings? Show(Window owner, string value, string tagPrefix = "", string assetFilter = "")
+    {
+        var dialog = new RemoteSourceDialog(value, tagPrefix, assetFilter) { Owner = owner };
         dialog.ShowDialog();
-        return dialog._accepted ? dialog._source.Text.Trim() : null;
+        return dialog._accepted
+            ? new RemoteSourceSettings(dialog._source.Text.Trim(), dialog._tagPrefix.Text.Trim(), dialog._assetFilter.Text.Trim())
+            : null;
     }
 }

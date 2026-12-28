@@ -2,6 +2,10 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.4] - 2026-12-28
+
+### Added
+- **GitHub mod sources can share one repository.** The remote source dialog has a new **Release tag prefix** field (for example `BetterCapture-`), so update checks use the newest published release whose tag starts with that prefix instead of the repository's latest release. An optional **Asset name filter** (wildcards, separated by `;`) limits which release files are offered.
 ## [1.7.3] - 2026-12-28
 
 ### Changed

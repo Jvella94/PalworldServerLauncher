@@ -955,7 +955,7 @@ internal static class ModsPageTestAssertions
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
             {
                 var dialog = Application.Current.Windows.OfType<RemoteSourceDialog>().Single();
-                observed = Descendants(dialog).OfType<TextBox>().Single().Text;
+                observed = Descendants(dialog).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == PalServerLauncher.Localization.Strings.Mods_RemoteSourceTitle).Text;
                 Descendants(dialog).OfType<Button>().Single(button =>
                     Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1280,7 +1280,7 @@ internal static class ModsPageTestAssertions
             Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
             {
                 var dialog = Application.Current.Windows.OfType<RemoteSourceDialog>().Single();
-                Descendants(dialog).OfType<TextBox>().Single().Text = "https://example.com/mod.zip";
+                Descendants(dialog).OfType<TextBox>().Single(box => AutomationProperties.GetName(box) == PalServerLauncher.Localization.Strings.Mods_RemoteSourceTitle).Text = "https://example.com/mod.zip";
                 Descendants(dialog).OfType<Button>().Single(button =>
                     Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
                     .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

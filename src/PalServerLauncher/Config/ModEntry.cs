@@ -103,6 +103,10 @@ public sealed class ModEntry
 
     /// <summary>Optional remote source linked to this installed mod.</summary>
     public string RemoteSourceUrl { get; set; } = "";
+    /// <summary>GitHub only: pick the newest release whose tag starts with this prefix (multi-mod repositories).</summary>
+    public string RemoteTagPrefix { get; set; } = "";
+    /// <summary>GitHub only: optional wildcard filter for release asset names, separated by semicolons.</summary>
+    public string RemoteAssetFilter { get; set; } = "";
     public string RemoteVersion { get; set; } = "";
     public string RemoteFileName { get; set; } = "";
     public long RemoteUpdated { get; set; }
@@ -139,6 +143,8 @@ public sealed class ModEntry
         InstallLayout = InstallLayout,
         ExternalId = ExternalId,
         RemoteSourceUrl = RemoteSourceUrl,
+        RemoteTagPrefix = RemoteTagPrefix,
+        RemoteAssetFilter = RemoteAssetFilter,
         RemoteVersion = RemoteVersion,
         RemoteFileName = RemoteFileName,
         RemoteUpdated = RemoteUpdated,

@@ -991,6 +991,9 @@ Full details in:
   <data name="Mods_CheckRemoteUpdatesButton" xml:space="preserve"><value>Check remote updates</value></data>
   <data name="Mods_RemoteSourceTitle" xml:space="preserve"><value>Remote mod source</value></data>
   <data name="Mods_RemoteSourcePrompt" xml:space="preserve"><value>Enter a Nexus Mods, Steam Workshop, GitHub repository, or direct HTTPS archive URL. Leave empty to use the original source, if any. Save the Mods page before updating. URLs are stored in settings and exported profiles, so do not include credentials or secret tokens.</value></data>
+  <data name="Mods_RemoteGitHubFilterHint" xml:space="preserve"><value>GitHub only: for repositories that publish several mods, enter the tag prefix of this mod's releases (for example "BetterCapture-"). Optionally filter the release files by name with wildcards, separating patterns with ";" (for example "BetterCapture*.zip"). Leave both empty to use the latest release.</value></data>
+  <data name="Mods_RemoteTagPrefixLabel" xml:space="preserve"><value>Release tag prefix</value></data>
+  <data name="Mods_RemoteAssetFilterLabel" xml:space="preserve"><value>Asset name filter</value></data>
   <data name="Mods_RemoteSourceInvalid" xml:space="preserve"><value>Enter a supported HTTPS source URL, or leave it empty.</value></data>
   <data name="Mods_RemoteSourceTip" xml:space="preserve"><value>Add or edit the remote source for this mod.</value></data>
   <data name="Mods_RemoteUpdateTip" xml:space="preserve"><value>Download and install an update for this mod from its remote source.</value></data>
