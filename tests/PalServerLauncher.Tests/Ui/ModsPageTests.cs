@@ -252,8 +252,8 @@ internal static class ModsPageTestAssertions
             else
                 Assert.InRange(libraryViewer.ScrollableWidth, 0, 0.1);
             var library = (FrameworkElement)libraryViewer.Content;
-            Assert.InRange(library.ActualWidth, Math.Max(842, libraryViewer.ViewportWidth) - 0.1,
-                Math.Max(842, libraryViewer.ViewportWidth) + 0.1);
+            Assert.InRange(library.ActualWidth, Math.Max(898, libraryViewer.ViewportWidth) - 0.1,
+                Math.Max(898, libraryViewer.ViewportWidth) + 0.1);
             foreach (TabItem tab in sourceTabs.Items)
             {
                 var position = tab.TranslatePoint(new Point(), sourceTabs);

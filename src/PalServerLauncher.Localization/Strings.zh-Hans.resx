@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
@@ -2954,5 +2954,35 @@ Error: {1}</value>
   </data>
   <data name="LauncherSettings_CheckLauncherUpdatesTip" xml:space="preserve">
     <value>打开启动器时在 GitHub 上检查新版本并提供安装。</value>
+  </data>
+  <data name="Mods_FilesButton" xml:space="preserve">
+    <value>文件</value>
+  </data>
+  <data name="Mods_FilesTip" xml:space="preserve">
+    <value>在资源管理器中打开此模组的文件。</value>
+  </data>
+  <data name="Mods_FilesChooseDirectory" xml:space="preserve">
+    <value>此模组是一个包，文件分布在多个目录中。要打开哪一个？</value>
+  </data>
+  <data name="Mods_FilesNotFound" xml:space="preserve">
+    <value>未找到此模组的已安装文件。</value>
+  </data>
+  <data name="ModConfig_Find_Label" xml:space="preserve">
+    <value>查找:</value>
+  </data>
+  <data name="ModConfig_Find_Previous" xml:space="preserve">
+    <value>上一个</value>
+  </data>
+  <data name="ModConfig_Find_Next" xml:space="preserve">
+    <value>下一个</value>
+  </data>
+  <data name="ModConfig_Find_MatchCase" xml:space="preserve">
+    <value>区分大小写</value>
+  </data>
+  <data name="ModConfig_Find_NoMatches" xml:space="preserve">
+    <value>无匹配项</value>
+  </data>
+  <data name="ModConfig_Find_MatchCount" xml:space="preserve">
+    <value>第 {0} 个，共 {1} 个</value>
   </data>
 </root>

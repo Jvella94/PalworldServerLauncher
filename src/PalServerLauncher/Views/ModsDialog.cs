@@ -441,7 +441,7 @@ public sealed class ModsDialog : UserControl
         SpaceButtons(bulk);
         stack.Children.Add(bulk);
 
-        var library = new StackPanel { MinWidth = 842 };
+        var library = new StackPanel { MinWidth = 898 };
         library.Children.Add(ListHeader());
         _modListPanel = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
         library.Children.Add(_modListPanel);
@@ -1689,6 +1689,10 @@ public sealed class ModsDialog : UserControl
         remoteUpdate.MinWidth = 0;
         remoteUpdate.Margin = new Thickness(2);
 
+        var openFiles = MakeButton(Strings.Mods_FilesButton, () => OpenModFiles(entry));
+        openFiles.ToolTip = Strings.Mods_FilesTip;
+        openFiles.MinWidth = 0;
+        openFiles.Margin = new Thickness(2);
         var logs = MakeButton(Strings.Mods_LogButton, () => _ = ShowModLogsAsync(entry));
         logs.ToolTip = Strings.Mods_LogTip;
         logs.MinWidth = 0;
@@ -1738,6 +1742,7 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });                       // source
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });                       // update
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });                       // logs
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });                       // files
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });                       // remove
         Grid.SetColumn(enabled, 0);
         Grid.SetColumn(name, 1);
@@ -1750,7 +1755,8 @@ public sealed class ModsDialog : UserControl
         Grid.SetColumn(remoteSource, 8);
         Grid.SetColumn(remoteUpdate, 9);
         Grid.SetColumn(logs, 10);
-        Grid.SetColumn(remove, 11);
+        Grid.SetColumn(openFiles, 11);
+        Grid.SetColumn(remove, 12);
         grid.Children.Add(enabled);
         grid.Children.Add(name);
         grid.Children.Add(idCell);
@@ -1762,6 +1768,7 @@ public sealed class ModsDialog : UserControl
         grid.Children.Add(remoteSource);
         grid.Children.Add(remoteUpdate);
         grid.Children.Add(logs);
+        grid.Children.Add(openFiles);
         grid.Children.Add(remove);
 
         var border = new Border
@@ -2271,6 +2278,28 @@ public sealed class ModsDialog : UserControl
         RebuildModList();
     }
 
+    /// <summary>Open the mod's files in Explorer, asking which folder to open when it has several.</summary>
+    private void OpenModFiles(ModEntry entry)
+    {
+        var directories = _modService.GetModDirectories(entry);
+        if (directories.Count == 0)
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_FilesButton, Strings.Mods_FilesNotFound, Strings.Common_OK);
+            return;
+        }
+        var target = directories[0];
+        if (directories.Count > 1)
+        {
+            var labels = directories.Select(dir => dir.Label).Append(Strings.Common_Cancel).ToArray();
+            var detail = string.Join(Environment.NewLine, directories.Select(dir => $"{dir.Label}: {dir.Path}"));
+            var choice = ChoiceDialog.ShowWithDetail(_owner, Strings.Mods_FilesButton, Strings.Mods_FilesChooseDirectory, detail, null, labels);
+            if (choice < 0 || choice >= directories.Count)
+                return;
+            target = directories[choice];
+        }
+        _modService.OpenModDirectory(target.Path);
+    }
+
     /// <summary>Confirm, then delete the mod's source and drop it from the list. The server clears its
     /// deployed copy on the next restart.</summary>
     private void DeleteRow(ModEntry entry)
@@ -2471,6 +2500,7 @@ public sealed class ModsDialog : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(68) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
         AddHeaderCell(grid, 0, Strings.Mods_ColOn);
         AddHeaderCell(grid, 1, Strings.Mods_ColName);
@@ -2509,6 +2539,7 @@ public sealed class ModsDialog : UserControl
         AddHeaderCell(grid, 8, Strings.Mods_RemoteSourceButton);
         AddHeaderCell(grid, 9, Strings.Mods_RemoteUpdateButton);
         AddHeaderCell(grid, 10, Strings.Mods_LogButton);
+        AddHeaderCell(grid, 11, Strings.Mods_FilesButton);
         return grid;
     }
 

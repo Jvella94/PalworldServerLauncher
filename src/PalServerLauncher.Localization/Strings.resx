@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!--
     Microsoft ResX Schema
@@ -2865,6 +2865,18 @@ Import it that way?</value>
   <data name="Mods_LogButton" xml:space="preserve">
     <value>Logs</value>
   </data>
+  <data name="Mods_FilesButton" xml:space="preserve">
+    <value>Files</value>
+  </data>
+  <data name="Mods_FilesTip" xml:space="preserve">
+    <value>Open this mod's files in Explorer.</value>
+  </data>
+  <data name="Mods_FilesChooseDirectory" xml:space="preserve">
+    <value>This mod is a bundle with files in several directories. Which one do you want to open?</value>
+  </data>
+  <data name="Mods_FilesNotFound" xml:space="preserve">
+    <value>No installed files were found for this mod.</value>
+  </data>
   <data name="Mods_LogTip" xml:space="preserve">
     <value>Search retained launcher and UE4SS logs for this mod.</value>
   </data>
@@ -3028,5 +3040,23 @@ Download and install it now? The launcher will close and reopen on the new versi
   </data>
   <data name="LauncherSettings_CheckLauncherUpdatesTip" xml:space="preserve">
     <value>Looks for a newer launcher release on GitHub when the launcher opens and offers to install it.</value>
+  </data>
+  <data name="ModConfig_Find_Label" xml:space="preserve">
+    <value>Find:</value>
+  </data>
+  <data name="ModConfig_Find_Previous" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="ModConfig_Find_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="ModConfig_Find_MatchCase" xml:space="preserve">
+    <value>Match case</value>
+  </data>
+  <data name="ModConfig_Find_NoMatches" xml:space="preserve">
+    <value>No matches</value>
+  </data>
+  <data name="ModConfig_Find_MatchCount" xml:space="preserve">
+    <value>{0} of {1}</value>
   </data>
 </root>

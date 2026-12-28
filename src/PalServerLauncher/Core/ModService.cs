@@ -2463,6 +2463,62 @@ public sealed class ModService
     /// "drop your own mods here" workflow.</summary>
     public void OpenModsFolder() => OpenFolder(WorkshopDir);
 
+    internal sealed record ModDirectory(string Label, string Path);
+
+    /// <summary>Existing on-disk directories holding this mod's files. Bundles return one entry per component.</summary>
+    internal IReadOnlyList<ModDirectory> GetModDirectories(ModEntry mod)
+    {
+        var result = new List<ModDirectory>();
+        void Add(string label, string? dir)
+        {
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir)
+                && !result.Any(item => item.Path.Equals(dir, StringComparison.OrdinalIgnoreCase)))
+                result.Add(new ModDirectory(label, dir));
+        }
+        string? PakDirectory(string baseName) =>
+            new[] { StagedLoosePaksDir, LoosePaksDir }.Where(Directory.Exists).FirstOrDefault(dir =>
+                LoosePakMods.Scan(Directory.EnumerateFiles(dir).Select(System.IO.Path.GetFileName)!)
+                    .Any(pak => pak.BaseName.Equals(baseName, StringComparison.OrdinalIgnoreCase)));
+        IEnumerable<string> ScriptDirectories(string name) =>
+            new[] { Ue4ssModsDir, CustomUe4ssModsDir, ClientOnlyUe4ssModsDir }
+                .Where(root => !string.IsNullOrWhiteSpace(root))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .SelectMany(root => new[] { root, DisabledComponentRoot(root) })
+                .Select(root => System.IO.Path.Combine(root, name));
+
+        var identifiers = GetBundleIdentifiers(mod)
+            .Where(name => !string.IsNullOrWhiteSpace(name) && System.IO.Path.GetFileName(name) == name)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (identifiers.Length > 0)
+        {
+            foreach (var id in identifiers)
+            {
+                Add($"Pak: {id}", PakDirectory(id));
+                foreach (var dir in ScriptDirectories(id))
+                    Add($"UE4SS: {id}", dir);
+                Add($"PalSchema: {id}", ResolvePalSchemaPackage(id));
+            }
+            return result;
+        }
+
+        Add(mod.EffectiveLayout, ResolveModSource(mod));
+        foreach (var name in new[] { mod.PackageName, mod.FolderName }
+                     .Where(name => !string.IsNullOrWhiteSpace(name) && System.IO.Path.GetFileName(name) == name)
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (mod.EffectiveLayout.Equals("LoosePak", StringComparison.OrdinalIgnoreCase)
+                || mod.WorkshopId.Length == 0)
+                Add("Pak", PakDirectory(name));
+            if (mod.EffectiveLayout.StartsWith("UE4SS", StringComparison.OrdinalIgnoreCase)
+                || mod.Source.Equals("Nexus", StringComparison.OrdinalIgnoreCase))
+                foreach (var dir in ScriptDirectories(name))
+                    Add("UE4SS", dir);
+        }
+        return result;
+    }
+
+    internal void OpenModDirectory(string dir) => OpenFolder(dir, create: false);
+
     /// <summary>Open the loose-paks folder (creating it first), for raw .pak mods that aren't Workshop-packaged.</summary>
     public void OpenLoosePaksFolder() => OpenFolder(StagedLoosePaksDir);
 
