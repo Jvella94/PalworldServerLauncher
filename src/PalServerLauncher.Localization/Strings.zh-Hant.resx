@@ -2932,4 +2932,27 @@ Error: {1}</value>
   <data name="Mods_ClientSyncReasonError" xml:space="preserve">
     <value>操作失敗：</value>
   </data>
+  <data name="Main_LauncherUpdateTitle" xml:space="preserve">
+    <value>啟動器有可用更新</value>
+  </data>
+  <data name="Main_LauncherUpdateMessage" xml:space="preserve">
+    <value>Palworld Server Launcher v{0} 已發布（目前 v{1}）。
+
+現在下載並安裝嗎？啟動器將關閉並以新版本重新開啟。</value>
+  </data>
+  <data name="Main_LauncherUpdateInstall" xml:space="preserve">
+    <value>安裝並重新啟動</value>
+  </data>
+  <data name="Main_LauncherUpdateLater" xml:space="preserve">
+    <value>稍後</value>
+  </data>
+  <data name="Main_LauncherUpdateFailed" xml:space="preserve">
+    <value>無法安裝更新：{0}</value>
+  </data>
+  <data name="LauncherSettings_CheckLauncherUpdates" xml:space="preserve">
+    <value>啟動時檢查啟動器更新</value>
+  </data>
+  <data name="LauncherSettings_CheckLauncherUpdatesTip" xml:space="preserve">
+    <value>開啟啟動器時在 GitHub 上檢查新版本並提供安裝。</value>
+  </data>
 </root>

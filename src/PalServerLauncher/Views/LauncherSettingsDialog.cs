@@ -29,6 +29,7 @@ public sealed class LauncherSettingsDialog : Window
     private readonly CheckBox _logHealthStats;
     private readonly CheckBox _neverAskUnknownServers;
     private readonly CheckBox _clearLogsOnManualStart;
+    private readonly CheckBox _checkLauncherUpdates;
     private readonly Logger _logger;
     private bool _changed;
 
@@ -99,6 +100,10 @@ public sealed class LauncherSettingsDialog : Window
         _clearLogsOnManualStart.ToolTip = Strings.LauncherSettings_ClearLogsOnManualStartTip;
         root.Children.Add(_clearLogsOnManualStart);
 
+        _checkLauncherUpdates = Check(Strings.LauncherSettings_CheckLauncherUpdates, config.CheckLauncherUpdates, checkGap);
+        _checkLauncherUpdates.ToolTip = Strings.LauncherSettings_CheckLauncherUpdatesTip;
+        root.Children.Add(_checkLauncherUpdates);
+
         var bottom = new DockPanel { LastChildFill = false };
 
         var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -140,6 +145,7 @@ public sealed class LauncherSettingsDialog : Window
         _config.LogHealthStats = _logHealthStats.IsChecked == true;
         _config.WarnUnknownServers = _neverAskUnknownServers.IsChecked != true;
         _config.ClearLogsOnManualStart = _clearLogsOnManualStart.IsChecked == true;
+        _config.CheckLauncherUpdates = _checkLauncherUpdates.IsChecked == true;
 
         if (_languages.SelectedItem is LauncherLanguage lang &&
             !string.Equals(lang.Code, _config.Language, StringComparison.OrdinalIgnoreCase))
@@ -148,7 +154,7 @@ public sealed class LauncherSettingsDialog : Window
             _changed = true; // the caller offers to restart the launcher to apply the new language
         }
         _config.Save();
-        _logger.Action($"Launcher settings saved. Language={_config.Language}, loginOpen={_loginOpen.IsChecked == true}, hideSteamCmd={_config.HideSteamCmdWindow}, logHealthStats={_config.LogHealthStats}, clearLogsOnManualStart={_config.ClearLogsOnManualStart}.");
+        _logger.Action($"Launcher settings saved. Language={_config.Language}, loginOpen={_loginOpen.IsChecked == true}, hideSteamCmd={_config.HideSteamCmdWindow}, logHealthStats={_config.LogHealthStats}, clearLogsOnManualStart={_config.ClearLogsOnManualStart}, checkLauncherUpdates={_config.CheckLauncherUpdates}.");
         Close();
     }
     /// <summary>Toggle the login-open Startup shortcut (no elevation). Applies immediately, reverting the

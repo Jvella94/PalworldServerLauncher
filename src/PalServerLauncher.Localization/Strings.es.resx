@@ -3008,4 +3008,27 @@ Error: {1}</value>
   <data name="Mods_ClientSyncReasonError" xml:space="preserve">
     <value>Error en la operación:</value>
   </data>
+  <data name="Main_LauncherUpdateTitle" xml:space="preserve">
+    <value>Actualización del launcher disponible</value>
+  </data>
+  <data name="Main_LauncherUpdateMessage" xml:space="preserve">
+    <value>Palworld Server Launcher v{0} está disponible (tienes v{1}).
+
+¿Descargar e instalar ahora? El launcher se cerrará y se volverá a abrir con la nueva versión.</value>
+  </data>
+  <data name="Main_LauncherUpdateInstall" xml:space="preserve">
+    <value>Instalar y reiniciar</value>
+  </data>
+  <data name="Main_LauncherUpdateLater" xml:space="preserve">
+    <value>Más tarde</value>
+  </data>
+  <data name="Main_LauncherUpdateFailed" xml:space="preserve">
+    <value>No se pudo instalar la actualización: {0}</value>
+  </data>
+  <data name="LauncherSettings_CheckLauncherUpdates" xml:space="preserve">
+    <value>Buscar actualizaciones del launcher al iniciar</value>
+  </data>
+  <data name="LauncherSettings_CheckLauncherUpdatesTip" xml:space="preserve">
+    <value>Busca una versión más reciente del launcher en GitHub al abrirlo y ofrece instalarla.</value>
+  </data>
 </root>

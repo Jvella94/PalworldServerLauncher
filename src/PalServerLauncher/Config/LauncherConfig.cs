@@ -168,6 +168,8 @@ public sealed class LauncherConfig
     /// download updates on start/restart (an explicit "Update &amp; restart" and auto-update-while-running still apply).</summary>
     public bool UpdateOnStart { get; set; } = true;
     public bool AutoUpdateEnabled { get; set; } = true;
+    /// <summary>Check GitHub on launch for a newer release of the launcher itself.</summary>
+    public bool CheckLauncherUpdates { get; set; } = true;
 
     /// <summary>How often to poll SteamCMD for a new build while running. Editable in the UI (whole minutes);
     /// applies on the next monitor start (mirrors <see cref="HealthProbeInterval"/>).</summary>

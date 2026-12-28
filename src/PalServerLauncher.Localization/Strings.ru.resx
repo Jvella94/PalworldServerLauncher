@@ -3008,4 +3008,27 @@ Error: {1}</value>
   <data name="Mods_ClientSyncReasonError" xml:space="preserve">
     <value>Ошибка операции:</value>
   </data>
+  <data name="Main_LauncherUpdateTitle" xml:space="preserve">
+    <value>Доступно обновление лаунчера</value>
+  </data>
+  <data name="Main_LauncherUpdateMessage" xml:space="preserve">
+    <value>Доступна версия Palworld Server Launcher v{0} (у вас v{1}).
+
+Скачать и установить сейчас? Лаунчер закроется и откроется уже в новой версии.</value>
+  </data>
+  <data name="Main_LauncherUpdateInstall" xml:space="preserve">
+    <value>Установить и перезапустить</value>
+  </data>
+  <data name="Main_LauncherUpdateLater" xml:space="preserve">
+    <value>Позже</value>
+  </data>
+  <data name="Main_LauncherUpdateFailed" xml:space="preserve">
+    <value>Не удалось установить обновление: {0}</value>
+  </data>
+  <data name="LauncherSettings_CheckLauncherUpdates" xml:space="preserve">
+    <value>Проверять обновления лаунчера при запуске</value>
+  </data>
+  <data name="LauncherSettings_CheckLauncherUpdatesTip" xml:space="preserve">
+    <value>При открытии ищет на GitHub новую версию лаунчера и предлагает её установить.</value>
+  </data>
 </root>

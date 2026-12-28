@@ -2,6 +2,13 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.6.0] - 2026-12-28
+
+### Added
+- **The launcher checks for its own updates.** On startup it looks for a newer release on GitHub and, if there is one, offers to install it. Choosing Install and restart downloads the new version, closes the launcher (asking first as usual if a server is running) and reopens on the new version. A failed check, for example while offline, is noted in the log and never holds up startup.
+- **A Launcher Settings option to turn the update check off**, Check for launcher updates on startup. It is on by default.
+- **The version number is shown in the window title.**
+
 ## [1.5.1] - 2026-08-20
 
 ### Fixed

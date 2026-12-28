@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private readonly bool _startServer;
     private readonly bool _ignoreRestApi;
     private bool _forceClose;
+    private readonly bool _checkLauncherUpdates;
 
     // Per-log follow-the-tail state, backing the jump-to-latest button (see HookLogScroll / HookAutoScroll).
     private readonly Dictionary<ListBox, ScrollViewer> _logScrollers = new();
@@ -46,6 +47,8 @@ public partial class MainWindow : Window
         _logger = logger;
         _startServer = startServer;
         _ignoreRestApi = ignoreRestApi;
+        _checkLauncherUpdates = config.CheckLauncherUpdates;
+        Title = $"{Strings.Common_AppName} v{AppInfo.Version}";
         _viewModel = new MainViewModel(logger, config);
         _serverCommandsPanel = new ServerCommandsDialog(
             _viewModel.ServerCommands, _viewModel.RconConnection(), _viewModel.IsRestApiReady,
@@ -283,6 +286,46 @@ public partial class MainWindow : Window
             await AutoStartServerAsync();
         else
             PromptRestSetupIfNeeded();
+
+        if (_checkLauncherUpdates)
+            await CheckForLauncherUpdateAsync();
+    }
+
+    /// <summary>Best-effort: offer to install a newer launcher release. A failed check never disturbs startup.</summary>
+    private async Task CheckForLauncherUpdateAsync()
+    {
+        LauncherRelease? release;
+        try { release = await new LauncherUpdateChecker().CheckAsync(AppInfo.Version); }
+        catch (Exception ex) { _logger.Info($"Launcher update check skipped: {ex.Message}"); return; }
+        if (release is null) return;
+
+        _logger.Info($"Launcher update available: v{release.Version} (you have v{AppInfo.Version}). {release.Page}");
+        var exe = Environment.ProcessPath;
+        if (release.Download is null || exe is null
+            || !System.IO.Path.GetFileName(exe).Equals(LauncherSelfUpdater.ExeName, StringComparison.OrdinalIgnoreCase))
+            return; // no installable asset, or running from dotnet run: the log line is enough
+
+        var choice = ChoiceDialog.Show(this, Strings.Main_LauncherUpdateTitle,
+            string.Format(Strings.Main_LauncherUpdateMessage, release.Version, AppInfo.Version),
+            Strings.Main_LauncherUpdateInstall, Strings.Main_LauncherUpdateLater);
+        if (choice != 0) return;
+
+        try
+        {
+            _logger.Action($"Installing launcher v{release.Version}.");
+            var staged = await LauncherSelfUpdater.StageAsync(release.Download, exe);
+            LauncherSelfUpdater.LaunchSwap(staged, exe, Environment.ProcessId);
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Launcher update failed: {ex.Message}");
+            ChoiceDialog.Show(this, Strings.Main_LauncherUpdateTitle,
+                string.Format(Strings.Main_LauncherUpdateFailed, ex.Message), Strings.Common_OK);
+            return;
+        }
+        // Normal close so a running server still gets the shutdown / leave-running prompt. The swap script waits
+        // for this process to exit, so cancelling the close just defers the update to the next exit.
+        Close();
     }
 
     /// <summary>--start-server: bring the server up on load, enabling the REST API with a random admin password
