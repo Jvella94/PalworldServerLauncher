@@ -2,6 +2,16 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.2] - 2026-12-28
+
+### Added
+- **A Files button on each mod row** opens the mod's folder on disk. If a bundled mod spans several folders, you choose which one to open.
+- **A Find bar in the mod config editor** for searching inside a mod's settings file.
+
+### Fixed
+- **Client mod sync no longer fails with "Access denied" on its manifest file.** Saving `.palworld-launcher-mods.json` now retries briefly when antivirus or the game is holding it open, and the file is written half as often during a sync.
+- **Mod save files are no longer synced or reported.** Files a mod writes while you play, such as FTVModController's journal, places, scenes and timers, and any `.bak` backups, belong to each install. Sync leaves them alone and stops listing them as "AlreadyExists".
+
 ## [1.7.1] - 2026-12-28
 
 ### Fixed
