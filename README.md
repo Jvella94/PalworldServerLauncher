@@ -83,6 +83,7 @@ Since branching from upstream 1.5.1, this fork has added:
 
 - **More ways to install and manage mods.** Use Workshop, Nexus Mods, GitHub releases, or other remote sources;
   install ZIP and 7z archives, multi-file Nexus releases, loose Pak mods, UE4SS, and PalSchema content.
+  Loose Paks are kept in a managed store and deployed to the server only when enabled.
 - **Mod configuration and sharing.** Edit mod config files, organize load order, save profiles, and optionally
   sync mods to a local Palworld client.
 - **Better mod updates and diagnostics.** Check Nexus mods for updates, inspect framework-specific logs, and

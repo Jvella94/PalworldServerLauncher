@@ -205,8 +205,9 @@ The only thing the launcher changes is where the server lives: it's installed at
 have.) So follow whatever your mod or mod loader documents, and wherever a guide tells you to use your
 `Palworld` / `PalServer` folder, use that one instead. A few common cases:
 
-- **Loose `.pak` mods:** these usually go in `...\PalServer\Pal\Content\Paks\~mods`, but follow
-  the mod author's own instructions.
+- **Loose `.pak` mods:** put them in the launcher's `...\PalServer\managed-loose-paks` folder (**Open loose
+  Paks folder** in **Frameworks**). The launcher deploys enabled sets to `Pal\Content\Paks\~mods` for you; see
+  the [mod guide](mods.md#loose-pak-utoc-and-ucas-mods).
 - **UE4SS you install yourself:** UE4SS goes into `...\PalServer\Pal\Binaries\Win64`, and its
   mods live under its own `ue4ss\Mods` folder there, per UE4SS's instructions.
 - **A UE4SS mod that isn't on Steam Workshop, when you got UE4SS through Workshop:** put it in

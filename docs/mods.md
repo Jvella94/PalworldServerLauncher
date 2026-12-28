@@ -157,7 +157,8 @@ Use **Install archive** in the **Other Mod Sources > Nexus / Archives** tab to s
 archive. Nexus downloads and remote mod updates also support ZIP, RAR, and 7z. Imports support:
 
 - server mods containing `Info.json`, which are copied into `Mods\Workshop`
-- loose `.pak`, `.utoc`, or `.ucas` sets, which are copied into `Pal\Content\Paks\~mods`
+- loose `.pak`, `.utoc`, or `.ucas` sets, which are staged in `<server root>\managed-loose-paks` and deployed
+  to `Pal\Content\Paks\~mods` when enabled for the server
 - bundled UE4SS/Pak packages, which copy `.pak` files into `Pal\Content\Paks\~mods` and copy
   `Pal/Binaries/Win64/ue4ss/Mods/<mod>` scripts into the active server UE4SS Mods folder
 - standalone UE4SS script packages containing `enabled.txt` and `Scripts`, which are copied into the active
@@ -213,6 +214,21 @@ unchanged launcher-owned server copies, not the staged originals. Conflicting or
 preserved and reported; server startup is blocked until the conflict is resolved. Hover over the group
 name to see the latest local modification time among its files; this is not necessarily the mod's release date.
 To clear a broken entry whose files are already missing, delete it from the library and select **Save**.
+
+### How the managed loose Pak store works
+
+- **Staged originals.** `<server root>\managed-loose-paks\` holds the launcher's source copy of every tracked
+  loose Pak file. These files are never deleted when a mod is disabled.
+- **Deployment manifest.** `<server root>\.palworld-server-paks.json` records each file the launcher has copied
+  into `~mods` and its SHA-256 hash. Only files listed there are treated as launcher-owned.
+- **Reconciliation.** On **Save** and before server start, enabled sets are copied to `~mods` and disabled sets
+  have their unchanged launcher-owned copies removed. Changes are recorded in the manifest before files are
+  touched, so an interrupted deployment is detected on the next run and flagged for review.
+- **Safety checks.** If a deployed file was edited, its staged original is missing, or an untracked file in
+  `~mods` conflicts with a staged copy, the launcher preserves the server file, reports the problem, and blocks
+  server start until it is resolved.
+- **Local client sync.** Client copies are taken from the staged originals, so client-only Paks never need to be
+  deployed to the server.
 
 When a loose `.pak` mod prevents the server from finishing launch, use the included diagnostic script:
 
@@ -487,7 +503,8 @@ dependency-sensitive mods should be placed according to the framework or mod aut
 
 ### Paks are not detected
 
-- Confirm the files are in `Pal\Content\Paks\~mods`.
+- Confirm the files are in `<server root>\managed-loose-paks` (or in `~mods` for legacy files that have not
+  yet been migrated by **Save**).
 - Keep `.pak`, `.utoc`, and `.ucas` files with the same base name.
-- Use **Rescan** in the loose Paks section after moving or renaming files.
+- Use **Refresh directories** after moving or renaming files.
 - Enable or disable tracked Pak sets through the launcher rather than changing deployed files individually.
