@@ -1618,21 +1618,37 @@ public sealed class ModsDialog : UserControl
                 string.Format(Strings.Mods_ClientOnlyServerWarningBody, Strings.Mods_ClientOnly),
                 Strings.Common_OK);
         };
-        // Client-only mods are always considered enabled; server enable and client sync do not apply to them.
-        void ApplyClientOnlyLock()
+        // "On" means enabled on the server, and Sync means copied from the server set. Neither applies to a
+        // client-only mod, so both are cleared and locked (Enabled is saved as false). The backend only ever reads
+        // Enabled together with !ClientOnly, but saving true would silently enable the mod on the server if
+        // client-only were later unticked. The previous choices come back when client-only is unticked.
+        AutomationProperties.SetName(enabled, Strings.Mods_ColOn);
+        bool? enabledBeforeClientOnly = null, syncBeforeClientOnly = null;
+        void ApplyClientOnlyLock(bool initial)
         {
             var isClientOnly = clientOnly.IsChecked == true;
             if (isClientOnly)
             {
-                enabled.IsChecked = true;
+                if (!initial)
+                {
+                    enabledBeforeClientOnly = enabled.IsChecked;
+                    syncBeforeClientOnly = syncLocal.IsChecked;
+                }
+                enabled.IsChecked = false;
                 syncLocal.IsChecked = false;
+            }
+            else if (enabledBeforeClientOnly is not null)
+            {
+                enabled.IsChecked = enabledBeforeClientOnly;
+                syncLocal.IsChecked = syncBeforeClientOnly;
+                enabledBeforeClientOnly = syncBeforeClientOnly = null;
             }
             enabled.IsEnabled = !isClientOnly;
             syncLocal.IsEnabled = !isClientOnly;
         }
-        ApplyClientOnlyLock();
-        clientOnly.Checked += (_, _) => ApplyClientOnlyLock();
-        clientOnly.Unchecked += (_, _) => ApplyClientOnlyLock();
+        ApplyClientOnlyLock(initial: true);
+        clientOnly.Checked += (_, _) => ApplyClientOnlyLock(initial: false);
+        clientOnly.Unchecked += (_, _) => ApplyClientOnlyLock(initial: false);
         clientOnly.Checked += (_, _) => RefreshPendingStatus();
         clientOnly.Unchecked += (_, _) => RefreshPendingStatus();
 
@@ -2180,9 +2196,12 @@ public sealed class ModsDialog : UserControl
                 pending.Add($"add {ModLabel(row.Entry)}");
                 continue;
             }
-            if (original.Enabled != (row.Enabled.IsChecked == true))
+            // Enable and sync are forced off while a mod stays client-only, so a stored value from 1.7.0
+            // (which saved Enabled = true) is not a change the user made.
+            var stillClientOnly = original.ClientOnly && row.ClientOnly.IsChecked == true;
+            if (!stillClientOnly && original.Enabled != (row.Enabled.IsChecked == true))
                 pending.Add($"{ModLabel(row.Entry)} enable state");
-            if (original.SyncToLocalClient != (row.SyncLocal.IsChecked == true))
+            if (!stillClientOnly && original.SyncToLocalClient != (row.SyncLocal.IsChecked == true))
                 pending.Add($"{ModLabel(row.Entry)} client sync");
             if (original.ClientOnly != (row.ClientOnly.IsChecked == true))
                 pending.Add($"{ModLabel(row.Entry)} client only");

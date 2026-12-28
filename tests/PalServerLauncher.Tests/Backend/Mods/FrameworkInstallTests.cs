@@ -1372,7 +1372,7 @@ public class FrameworkInstallTests
             Assert.Equal("PalpediaEnhancer", entry.ModName);
             Assert.Equal("UE4SSClientOnly", entry.InstallLayout);
             Assert.True(entry.ClientOnly);
-            Assert.True(entry.Enabled);
+            Assert.False(entry.Enabled);
             var source = Path.Combine(root, "client-only-ue4ss-mods", "PalpediaEnhancer");
             Assert.Equal("main", File.ReadAllText(Path.Combine(source, "dlls", "main.dll")));
             Assert.Equal("icon", File.ReadAllText(Path.Combine(source, "Assets", "icon.png")));

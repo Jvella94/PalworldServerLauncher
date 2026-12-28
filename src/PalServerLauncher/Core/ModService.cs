@@ -847,7 +847,8 @@ public sealed class ModService
             FolderName = modName,
             Source = archiveSource,
             InstallLayout = "UE4SSClientOnly",
-            Enabled = true,
+            // Enabled means enabled on the server; a client-only mod never is.
+            Enabled = false,
             ClientOnly = true,
             TimeInstalled = installedTimestamp,
         };

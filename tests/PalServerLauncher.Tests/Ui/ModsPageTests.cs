@@ -189,6 +189,17 @@ internal static class ModsPageTestAssertions
         var clientOnly = firstModRow.Children.OfType<CheckBox>()
             .Single(box => Equals(box.ToolTip, PalServerLauncher.Localization.Strings.Mods_ClientOnlyTip));
         Assert.False(clientOnly.IsChecked);
+        var serverOn = Descendants(firstModRow).OfType<CheckBox>()
+            .Single(box => AutomationProperties.GetName(box) == PalServerLauncher.Localization.Strings.Mods_ColOn);
+        Assert.True(serverOn.IsChecked);
+        // Client-only clears and locks "On" (enabled on the server), and unticking it restores the previous choice.
+        clientOnly.IsChecked = true;
+        Assert.False(serverOn.IsChecked);
+        Assert.False(serverOn.IsEnabled);
+        clientOnly.IsChecked = false;
+        Assert.True(serverOn.IsChecked);
+        Assert.True(serverOn.IsEnabled);
+        Assert.False(editor.HasUnsavedChanges);
         clientOnly.IsChecked = true;
         Assert.True(editor.HasUnsavedChanges);
         editor.ConfirmUnsavedChanges = _ => true;
@@ -197,6 +208,7 @@ internal static class ModsPageTestAssertions
             .Single(button => Equals(button.Content, PalServerLauncher.Localization.Strings.Common_Save))
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.True(config.Mods[0].ClientOnly);
+        Assert.False(config.Mods[0].Enabled);
 
         Assert.DoesNotContain(Descendants(editor).OfType<CheckBox>(),
             box => Equals(box.ToolTip, PalServerLauncher.Localization.Strings.Mods_ForceHeaderTip));
