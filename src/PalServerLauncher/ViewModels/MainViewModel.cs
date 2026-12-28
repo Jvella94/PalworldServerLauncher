@@ -106,7 +106,7 @@ public partial class MainViewModel : ObservableObject
     /// so the View can offer to enable the REST API. Not raised by re-validate / update on an existing install.</summary>
     public event Action? InstallFinished;
 
-    public Action<IReadOnlyList<string>>? ShowLocalClientSyncNotice { get; set; }
+    internal Action<IReadOnlyList<ClientSyncNotice>>? ShowLocalClientSyncNotice { get; set; }
 
     /// <summary>Set by the View: confirm the first install (a multi-GB SteamCMD download) before it starts.
     /// Returns true to proceed. Only gates the Install button, Validate / Download-update aren't multi-GB.</summary>

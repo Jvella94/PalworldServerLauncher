@@ -912,7 +912,7 @@
     <value>獨立 .pak 模組</value>
   </data>
   <data name="Mods_LoosePakDescription" xml:space="preserve">
-    <value>如果您使用上面的 Steam 創意工坊，則不需要這一項。對於沒有 Info.json 的原始 .pak 模組（許多 NexusMods 下載的模組）：將它們放入獨立 .pak 資料夾，然後在此處切換它們。它們透過重新命名來啟用/停用（絕不刪除），並在下次伺服器啟動時載入。</value>
+    <value>對於沒有 Info.json 的 .pak 模組，請將檔案放入獨立 .pak 資料夾並重新整理清單。儲存時，原始檔案會保存在伺服器 Paks 資料夾之外，並部署已啟用的伺服器副本。</value>
   </data>
   <data name="Mods_OpenLoosePaksFolderButton" xml:space="preserve">
     <value>開啟獨立 .pak 資料夾</value>
@@ -2913,5 +2913,23 @@ Error: {1}</value>
   </data>
   <data name="Main_LogLevelTrace" xml:space="preserve">
     <value>Trace</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeIntro" xml:space="preserve">
+    <value>本機用戶端同步或清理報告如下：</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAlreadyExists" xml:space="preserve">
+    <value>已存在，未覆寫：</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAdded" xml:space="preserve">
+    <value>同步後新增，已保留：</value>
+  </data>
+  <data name="Mods_ClientSyncReasonChanged" xml:space="preserve">
+    <value>同步後變更，已保留：</value>
+  </data>
+  <data name="Mods_ClientSyncReasonUnverified" xml:space="preserve">
+    <value>無法驗證歸屬，檔案已保留：</value>
+  </data>
+  <data name="Mods_ClientSyncReasonError" xml:space="preserve">
+    <value>操作失敗：</value>
   </data>
 </root>

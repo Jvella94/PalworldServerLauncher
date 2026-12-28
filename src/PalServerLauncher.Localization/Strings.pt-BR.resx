@@ -957,7 +957,7 @@ Detalhes completos em:
     <value>Mods .pak Avulsos</value>
   </data>
   <data name="Mods_LoosePakDescription" xml:space="preserve">
-    <value>Você não precisa disso se estiver usando a Oficina Steam acima. Para mods .pak brutos sem Info.json (muitos downloads do NexusMods): coloque-os na pasta loose-paks e ative/desative aqui. Eles são ativados/desativados por meio de renomeação (nunca excluídos) e carregam no próximo início do servidor.</value>
+    <value>Para mods .pak sem Info.json, coloque os arquivos na pasta loose-paks e atualize a lista. Ao salvar, os originais ficam armazenados fora da pasta Paks do servidor e as cópias ativadas para o servidor são instaladas.</value>
   </data>
   <data name="Mods_OpenLoosePaksFolderButton" xml:space="preserve">
     <value>Abrir Pasta Loose-Paks</value>
@@ -2989,5 +2989,23 @@ Error: {1}</value>
   </data>
   <data name="Main_LogLevelTrace" xml:space="preserve">
     <value>Trace</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeIntro" xml:space="preserve">
+    <value>A sincronização ou limpeza do cliente local informou:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAlreadyExists" xml:space="preserve">
+    <value>Já existia e não foi substituído:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAdded" xml:space="preserve">
+    <value>Adicionado após a sincronização e mantido:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonChanged" xml:space="preserve">
+    <value>Alterado após a sincronização e mantido:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonUnverified" xml:space="preserve">
+    <value>Não foi possível verificar a propriedade; o arquivo foi mantido:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonError" xml:space="preserve">
+    <value>Falha na operação:</value>
   </data>
 </root>

@@ -957,7 +957,7 @@ REST API на этом сервере пока не включён, поэтом
     <value>Отдельные .pak-моды</value>
   </data>
   <data name="Mods_LoosePakDescription" xml:space="preserve">
-    <value>Это не нужно, если вы используете Мастерскую Steam выше. Для необработанных .pak-модов без Info.json (многие загрузки с NexusMods): поместите их в папку loose-paks и включайте/выключайте здесь. Они включаются и отключаются переименованием (никогда не удаляются) и загружаются при следующем запуске сервера.</value>
+    <value>Поместите файлы .pak-модов без Info.json в папку loose-paks и обновите список. При сохранении оригиналы переносятся за пределы папки Paks сервера, а включённые серверные копии разворачиваются в ней.</value>
   </data>
   <data name="Mods_OpenLoosePaksFolderButton" xml:space="preserve">
     <value>Открыть папку loose-paks</value>
@@ -2989,5 +2989,23 @@ Error: {1}</value>
   </data>
   <data name="Main_LogLevelTrace" xml:space="preserve">
     <value>Trace</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeIntro" xml:space="preserve">
+    <value>Синхронизация или очистка локального клиента сообщила:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAlreadyExists" xml:space="preserve">
+    <value>Уже существовало и не было перезаписано:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAdded" xml:space="preserve">
+    <value>Добавлено после синхронизации и сохранено:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonChanged" xml:space="preserve">
+    <value>Изменено после синхронизации и сохранено:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonUnverified" xml:space="preserve">
+    <value>Принадлежность не удалось проверить; файл сохранён:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonError" xml:space="preserve">
+    <value>Ошибка операции:</value>
   </data>
 </root>

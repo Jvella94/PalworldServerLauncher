@@ -1524,25 +1524,14 @@ public sealed class ModsDialog : UserControl
 
         WarnOnUe4ssConflict();
 
-        foreach (var row in _rows)
+        try
         {
-            var original = _config.Mods.FirstOrDefault(mod => ReferenceIdsMatch(mod, row.Entry));
-            if (original is not null && original.Enabled == row.Entry.Enabled)
-                continue;
-            try
-            {
-                var pak = FindLoosePak(row.Entry);
-                if (pak is null)
-                    continue;
-                _modService.SetLoosePakEnabled(pak, row.Entry.Enabled);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                ChoiceDialog.Show(_owner, Strings.Mods_ChangeModFailedTitle,
-                    string.Format(row.Entry.Enabled ? Strings.Mods_EnablePakFailed : Strings.Mods_DisablePakFailed,
-                        ModLabel(row.Entry), ex.Message), Strings.Common_OK);
-                return;
-            }
+            _modService.ReconcileManagedModComponents(_rows.Select(row => row.Entry).ToList());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_ChangeModFailedTitle, ex.Message, Strings.Common_OK);
+            return;
         }
 
         _config.ModsEnabled = modsOn;
@@ -1854,7 +1843,11 @@ public sealed class ModsDialog : UserControl
         var loosePak = FindLoosePak(entry);
         if (loosePak is not null)
         {
-            var latest = loosePak.Files.Select(file => Path.Combine(_modService.LoosePaksDir, file))
+            var latest = loosePak.Files.SelectMany(file => new[]
+                {
+                    Path.Combine(_modService.StagedLoosePaksDir, file),
+                    Path.Combine(_modService.LoosePaksDir, file),
+                })
                 .Where(File.Exists)
                 .Select(file => (DateTime?)File.GetLastWriteTime(file))
                 .Max();
@@ -2260,7 +2253,7 @@ public sealed class ModsDialog : UserControl
                 return;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             ChoiceDialog.Show(_owner, Strings.Mods_DeleteFailedTitle,
                 string.Format(Strings.Mods_RemoveFilesFailedDetail, ex.Message), Strings.Common_OK);

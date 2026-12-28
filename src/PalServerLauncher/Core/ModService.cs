@@ -187,8 +187,10 @@ public sealed class ModService
         var schemaRoots = PalSchemaPackageRoots.ToArray();
         var moves = new Dictionary<string, (string Destination, bool Enabled)>(StringComparer.OrdinalIgnoreCase);
         var pakStates = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        foreach (var mod in mods.Where(mod => string.IsNullOrWhiteSpace(mod.WorkshopId) && !mod.ClientOnly))
+        foreach (var mod in mods.Where(mod => string.IsNullOrWhiteSpace(mod.WorkshopId)
+                     && !mod.EffectiveLayout.Equals("UE4SSClientOnly", StringComparison.OrdinalIgnoreCase)))
         {
+            var serverEnabled = mod.Enabled && !mod.ClientOnly;
             var identifiers = string.IsNullOrWhiteSpace(mod.BundleId)
                 ? new[] { mod.FolderName, mod.PackageName }
                 : bundles!.FirstOrDefault(bundle => bundle.Id.Equals(mod.BundleId, StringComparison.OrdinalIgnoreCase))
@@ -200,9 +202,9 @@ public sealed class ModService
                     || name.IndexOfAny([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar, ':']) >= 0)
                     throw new InvalidDataException($"Invalid mod component name '{name}'.");
 
-                if (pakStates.TryGetValue(name, out var pakEnabled) && pakEnabled != mod.Enabled)
+                if (pakStates.TryGetValue(name, out var pakEnabled) && pakEnabled != serverEnabled)
                     throw new InvalidDataException($"Conflicting enable states for mod component '{name}'.");
-                pakStates[name] = mod.Enabled;
+                pakStates[name] = serverEnabled;
                 foreach (var root in scriptRoots.Concat(schemaRoots).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     if (scriptRoots.Contains(root, StringComparer.OrdinalIgnoreCase)
@@ -210,23 +212,18 @@ public sealed class ModService
                         continue;
                     var active = Path.Combine(root, name);
                     var inactive = Path.Combine(DisabledComponentRoot(root), name);
-                    var source = mod.Enabled ? inactive : active;
-                    var destination = mod.Enabled ? active : inactive;
-                    if (moves.TryGetValue(active, out var previous) && previous.Enabled != mod.Enabled)
+                    var source = serverEnabled ? inactive : active;
+                    var destination = serverEnabled ? active : inactive;
+                    if (moves.TryGetValue(active, out var previous) && previous.Enabled != serverEnabled)
                         throw new InvalidDataException($"Conflicting enable states for mod component '{name}'.");
-                    moves[active] = (destination, mod.Enabled);
+                    moves[active] = (destination, serverEnabled);
                     if (Directory.Exists(source) && (Directory.Exists(destination) || File.Exists(destination)))
                         throw new IOException($"Cannot change mod component '{name}': destination already exists: {destination}");
                 }
             }
         }
 
-        foreach (var pak in ScanLoosePaks())
-        {
-            if (pakStates.TryGetValue(pak.BaseName, out var enabled)
-                && LoosePakMods.TogglePlan(pak, enabled).Count > 0)
-                SetLoosePakEnabled(pak, enabled);
-        }
+        new ManagedLoosePakStore(_serverRoot, LoosePaksDir).Reconcile(pakStates);
 
         foreach (var (active, move) in moves)
         {
@@ -599,6 +596,46 @@ public sealed class ModService
     /// mounted by the engine directly, outside the managed Workshop system.</summary>
     public string LoosePaksDir => Path.Combine(LauncherConfig.ServerDir(_serverRoot), "Pal", "Content", "Paks", "~mods");
 
+    internal string StagedLoosePaksDir => new ManagedLoosePakStore(_serverRoot, LoosePaksDir).SourceDirectory;
+
+    private string NewStagedPakPath(string fileName)
+    {
+        var name = Path.GetFileName(fileName);
+        if (LoosePakMods.IsDisabled(name))
+            name = name[..^LoosePakMods.DisabledSuffix.Length];
+        if (!LoosePakMods.IsPakFamily(name))
+            throw new InvalidDataException($"Invalid Pak filename: {fileName}");
+        var destination = Path.Combine(StagedLoosePaksDir, name);
+        if (File.Exists(destination) || Directory.Exists(destination)
+            || File.Exists(Path.Combine(LoosePaksDir, name))
+            || File.Exists(Path.Combine(LoosePaksDir, name + LoosePakMods.DisabledSuffix)))
+            throw new IOException($"A Pak with this name already exists: {name}");
+        return destination;
+    }
+
+    private void ImportLoosePakFiles(IReadOnlyList<string> files)
+    {
+        var destinations = files.Select(file => NewStagedPakPath(file)).ToArray();
+        if (destinations.Distinct(StringComparer.OrdinalIgnoreCase).Count() != destinations.Length)
+            throw new InvalidDataException("The archive contains duplicate Pak filenames.");
+        Directory.CreateDirectory(StagedLoosePaksDir);
+        var created = new List<string>();
+        try
+        {
+            for (var i = 0; i < files.Count; i++)
+            {
+                File.Copy(files[i], destinations[i], overwrite: false);
+                created.Add(destinations[i]);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            foreach (var file in created)
+                File.Delete(file);
+            throw;
+        }
+    }
+
     public string PalSchemaDir => Path.Combine(ModsDir, "PalSchema");
     public string PalSchemaContentDir => Path.Combine(PalSchemaDir, "Content");
 
@@ -723,12 +760,7 @@ public sealed class ModService
             }
             if (infoPath is null && pakFiles.Count > 0)
             {
-                Directory.CreateDirectory(LoosePaksDir);
-                foreach (var file in pakFiles)
-                {
-                    var target = Path.Combine(LoosePaksDir, Path.GetFileName(file));
-                    File.Copy(file, target, overwrite: true);
-                }
+                ImportLoosePakFiles(pakFiles);
                 var baseName = LoosePakMods.Scan(pakFiles.Select(file => Path.GetFileName(file)!)).FirstOrDefault()?.BaseName
                     ?? Path.GetFileNameWithoutExtension(zipPath);
                 _logger.Info($"Installed loose Pak-family mod archive '{Path.GetFileName(zipPath)}'.");
@@ -935,12 +967,7 @@ public sealed class ModService
         if (modName.Length == 0)
             return null;
 
-        Directory.CreateDirectory(LoosePaksDir);
-        foreach (var file in pakFiles)
-        {
-            var target = Path.Combine(LoosePaksDir, Path.GetFileName(file));
-            File.Copy(file, target, overwrite: true);
-        }
+        ImportLoosePakFiles(pakFiles);
 
         var serverModDir = Ue4ssDeployed
             ? Path.Combine(Ue4ssModsDir, modName)
@@ -1126,12 +1153,7 @@ public sealed class ModService
         if (palSchemaEntry is null)
             return null;
 
-        Directory.CreateDirectory(LoosePaksDir);
-        foreach (var file in pakFiles)
-        {
-            var target = Path.Combine(LoosePaksDir, Path.GetFileName(file));
-            File.Copy(file, target, overwrite: true);
-        }
+        ImportLoosePakFiles(pakFiles);
 
         var pakBaseName = LoosePakMods.Scan(pakFiles.Select(file => Path.GetFileName(file)!))
             .FirstOrDefault()?.BaseName;
@@ -1431,19 +1453,22 @@ public sealed class ModService
             || files.Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count)
             throw new InvalidDataException("The downloaded Pak files do not match one existing mod.");
 
+        var staged = Directory.Exists(StagedLoosePaksDir) && installed[0].Files
+            .Any(name => File.Exists(Path.Combine(StagedLoosePaksDir, name)));
+        var pakDirectory = staged ? StagedLoosePaksDir : LoosePaksDir;
         var updates = files.Select(file =>
         {
             var name = Path.GetFileName(file);
             if (LoosePakMods.IsDisabled(name))
                 name = name[..^LoosePakMods.DisabledSuffix.Length];
-            if (!installed[0].Enabled)
+            if (!staged && !installed[0].Enabled)
                 name += LoosePakMods.DisabledSuffix;
             return (Source: file, Name: name);
         }).ToArray();
         if (updates.Select(update => update.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != updates.Length)
             throw new InvalidDataException("The update contains duplicate Pak files.");
-        var backup = Path.Combine(LoosePaksDir, $".mod-backup-{Guid.NewGuid():N}");
-        var next = Path.Combine(LoosePaksDir, $".mod-update-{Guid.NewGuid():N}");
+        var backup = Path.Combine(pakDirectory, $".mod-backup-{Guid.NewGuid():N}");
+        var next = Path.Combine(pakDirectory, $".mod-update-{Guid.NewGuid():N}");
         var movedOld = new List<string>();
         var movedNew = new List<string>();
         try
@@ -1454,7 +1479,7 @@ public sealed class ModService
                 File.Copy(update.Source, Path.Combine(next, update.Name), overwrite: false);
             foreach (var oldName in installed[0].Files)
             {
-                var oldPath = Path.Combine(LoosePaksDir, oldName);
+                var oldPath = Path.Combine(pakDirectory, oldName);
                 if ((File.GetAttributes(oldPath) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException("Linked Pak files cannot be updated.");
                 File.Move(oldPath, Path.Combine(backup, oldName));
@@ -1462,16 +1487,16 @@ public sealed class ModService
             }
             foreach (var update in updates)
             {
-                File.Move(Path.Combine(next, update.Name), Path.Combine(LoosePaksDir, update.Name));
+                File.Move(Path.Combine(next, update.Name), Path.Combine(pakDirectory, update.Name));
                 movedNew.Add(update.Name);
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             foreach (var name in movedNew)
-                File.Delete(Path.Combine(LoosePaksDir, name));
+                File.Delete(Path.Combine(pakDirectory, name));
             foreach (var name in movedOld)
-                File.Move(Path.Combine(backup, name), Path.Combine(LoosePaksDir, name));
+                File.Move(Path.Combine(backup, name), Path.Combine(pakDirectory, name));
             throw;
         }
         finally
@@ -1602,8 +1627,10 @@ public sealed class ModService
                     || extension.Equals(".utoc", StringComparison.OrdinalIgnoreCase)
                     || extension.Equals(".ucas", StringComparison.OrdinalIgnoreCase))
                 {
-                    Directory.CreateDirectory(LoosePaksDir);
-                    File.WriteAllBytes(Path.Combine(LoosePaksDir, safeFileName), archive);
+                    var target = NewStagedPakPath(safeFileName);
+                    Directory.CreateDirectory(StagedLoosePaksDir);
+                    using (var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        output.Write(archive);
                     return new ModEntry
                     {
                         ModName = Path.GetFileNameWithoutExtension(fileName),
@@ -1672,9 +1699,7 @@ public sealed class ModService
                     .ToList();
                 if (pakFiles.Count > 0)
                 {
-                    Directory.CreateDirectory(LoosePaksDir);
-                    foreach (var file in pakFiles)
-                        File.Copy(file, Path.Combine(LoosePaksDir, Path.GetFileName(file)), overwrite: true);
+                    ImportLoosePakFiles(pakFiles);
                     var baseName = LoosePakMods.Scan(pakFiles.Select(file => Path.GetFileName(file)!))
                         .FirstOrDefault()?.BaseName
                         ?? $"Nexus mod {modId}";
@@ -1748,7 +1773,7 @@ public sealed class ModService
     private readonly object _clientSyncGate = new();
     private long _clientSyncGeneration;
     internal long ClientSyncGeneration { get { lock (_clientSyncGate) return _clientSyncGeneration; } }
-    public event Action<IReadOnlyList<string>>? LocalClientSyncNotice;
+    internal event Action<IReadOnlyList<ClientSyncNotice>>? LocalClientSyncNotice;
     private string ClientSyncRegistryPath => Path.Combine(_serverRoot, ".palworld-client-sync.json");
 
     internal static List<ModEntry> SelectLocalClientMods(IEnumerable<ModEntry> mods) =>
@@ -1790,7 +1815,7 @@ public sealed class ModService
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
             {
                 _logger.Error($"Couldn't read local client sync locations: {ex.Message}", ex);
-                LocalClientSyncNotice?.Invoke([ex.Message]);
+                LocalClientSyncNotice?.Invoke([new ClientSyncNotice(ex.Message, ClientSyncNoticeReason.Error)]);
             }
         }
     }
@@ -1853,9 +1878,17 @@ public sealed class ModService
                         : !string.IsNullOrWhiteSpace(mod.PackageName)
                         ? mod.PackageName
                         : mod.FolderName;
-                    if (Directory.Exists(LoosePaksDir))
+                    var stagedPaks = Directory.Exists(StagedLoosePaksDir)
+                        ? Directory.EnumerateFiles(StagedLoosePaksDir, "*", SearchOption.TopDirectoryOnly)
+                            .Where(LoosePakMods.IsPakFamily)
+                            .Where(file => LoosePakMods.Scan([Path.GetFileName(file)!])
+                                .Any(pak => pak.BaseName.Equals(looseBaseName, StringComparison.OrdinalIgnoreCase)))
+                            .ToArray()
+                        : [];
+                    var looseDirectory = stagedPaks.Length > 0 ? StagedLoosePaksDir : LoosePaksDir;
+                    if (Directory.Exists(looseDirectory))
                     {
-                        foreach (var file in Directory.EnumerateFiles(LoosePaksDir, "*", SearchOption.TopDirectoryOnly))
+                        foreach (var file in Directory.EnumerateFiles(looseDirectory, "*", SearchOption.TopDirectoryOnly))
                         {
                             if (!LoosePakMods.IsPakFamily(file))
                                 continue;
@@ -1863,7 +1896,10 @@ public sealed class ModService
                                 .FirstOrDefault()?.BaseName;
                             if (!string.Equals(fileBaseName, looseBaseName, StringComparison.OrdinalIgnoreCase))
                                 continue;
-                            session.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+                            var name = Path.GetFileName(file);
+                            if (LoosePakMods.IsDisabled(name))
+                                name = name[..^LoosePakMods.DisabledSuffix.Length];
+                            session.Copy(file, Path.Combine(target, name));
                         }
                     }
 
@@ -1878,21 +1914,21 @@ public sealed class ModService
             {
                 var operation = enabledMods.Count == 0 ? "cleanup" : "sync";
                 _logger.Error($"Local client mod sync or cleanup failed during {operation} for '{target}': {ex.Message}", ex);
-                LocalClientSyncNotice?.Invoke([ex.Message]);
+                LocalClientSyncNotice?.Invoke([new ClientSyncNotice(ex.Message, ClientSyncNoticeReason.Error)]);
                 return false;
             }
         }
     }
 
-    private void ReportClientSyncNotice(string clientRoot, IReadOnlyList<string> paths)
+    private void ReportClientSyncNotice(string clientRoot, IReadOnlyList<ClientSyncNotice> paths)
     {
-        var absolutePaths = paths.Select(path => Path.GetFullPath(Path.Combine(clientRoot, path)))
-            .Where(path => !Path.GetFileName(path).Equals("config.lua", StringComparison.OrdinalIgnoreCase)
-                || Directory.Exists(path))
+        var absolutePaths = paths.Select(notice => notice with { Path = Path.GetFullPath(Path.Combine(clientRoot, notice.Path)) })
+            .Where(notice => !Path.GetFileName(notice.Path).Equals("config.lua", StringComparison.OrdinalIgnoreCase)
+                || Directory.Exists(notice.Path))
             .ToArray();
         if (absolutePaths.Length == 0)
             return;
-        _logger.Info($"Local client files preserved or added: {string.Join(", ", absolutePaths)}");
+        _logger.Info($"Local client files preserved or added: {string.Join(", ", absolutePaths.Select(item => $"{item.Path} ({item.Reason})"))}");
         LocalClientSyncNotice?.Invoke(absolutePaths);
     }
 
@@ -2043,7 +2079,8 @@ public sealed class ModService
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
             foreach (var scriptRoot in new[] { Ue4ssModsDir, CustomUe4ssModsDir }
-                         .Distinct(StringComparer.OrdinalIgnoreCase))
+                         .Distinct(StringComparer.OrdinalIgnoreCase)
+                         .SelectMany(root => new[] { root, DisabledComponentRoot(root) }))
             {
                 var source = Path.Combine(scriptRoot, candidate);
                 if (!Directory.Exists(source))
@@ -2240,7 +2277,7 @@ public sealed class ModService
     public void OpenModsFolder() => OpenFolder(WorkshopDir);
 
     /// <summary>Open the loose-paks folder (creating it first), for raw .pak mods that aren't Workshop-packaged.</summary>
-    public void OpenLoosePaksFolder() => OpenFolder(LoosePaksDir);
+    public void OpenLoosePaksFolder() => OpenFolder(StagedLoosePaksDir);
 
     /// <summary>Open the mods folder of whichever UE4SS is on disk, preferring the deployed Workshop one since
     /// that's the side the launcher manages. Returns false when there's nothing to open, which covers both no
@@ -2323,6 +2360,13 @@ public sealed class ModService
 
     private bool RemoveModEntrySource(ModEntry entry, IReadOnlyList<string>? bundleComponents)
     {
+        var pakNames = (bundleComponents ?? new[] { entry.FolderName, entry.PackageName })
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var removedStagedPaks = string.IsNullOrWhiteSpace(entry.WorkshopId)
+            && !entry.EffectiveLayout.Equals("UE4SSClientOnly", StringComparison.OrdinalIgnoreCase)
+            && new ManagedLoosePakStore(_serverRoot, LoosePaksDir).RemoveSources(pakNames);
         if (bundleComponents is { Count: > 0 })
         {
             var roots = new List<string> { Ue4ssModsDir, CustomUe4ssModsDir };
@@ -2437,6 +2481,9 @@ public sealed class ModService
             _logger.Info($"Removed loose Pak-family mod '{folder}'.");
             return true;
         }
+
+        if (removedStagedPaks)
+            return true;
 
         var dir = Path.Combine(WorkshopDir, folder);
         if (!Directory.Exists(dir) && !string.IsNullOrWhiteSpace(_customModsDirectory))
@@ -2575,18 +2622,27 @@ public sealed class ModService
         public string lpszProgressTitle;
     }
 
-    /// <summary>Scan the loose-paks folder (<c>~mods</c>) and group the files into mods. Empty when the folder
-    /// doesn't exist yet.</summary>
+    /// <summary>Group staged loose Paks and any legacy files in the server's <c>~mods</c> folder.</summary>
     public IReadOnlyList<LoosePakMods.LoosePakMod> ScanLoosePaks()
     {
-        if (!Directory.Exists(LoosePaksDir))
-            return Array.Empty<LoosePakMods.LoosePakMod>();
-        var names = Directory.EnumerateFiles(LoosePaksDir).Select(f => Path.GetFileName(f)!);
-        return LoosePakMods.Scan(names);
+        var server = Directory.Exists(LoosePaksDir)
+            ? LoosePakMods.Scan(Directory.EnumerateFiles(LoosePaksDir).Select(Path.GetFileName)!)
+            : Array.Empty<LoosePakMods.LoosePakMod>();
+        if (!Directory.Exists(StagedLoosePaksDir))
+            return server;
+        var staged = LoosePakMods.Scan(Directory.EnumerateFiles(StagedLoosePaksDir).Select(Path.GetFileName)!);
+        return staged.Select(pak => pak with
+            {
+                Enabled = server.Any(item => item.BaseName.Equals(pak.BaseName, StringComparison.OrdinalIgnoreCase)
+                    && item.Enabled),
+            })
+            .Concat(server.Where(pak => !staged.Any(item =>
+                item.BaseName.Equals(pak.BaseName, StringComparison.OrdinalIgnoreCase))))
+            .OrderBy(pak => pak.BaseName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
-    /// <summary>Enable or disable a loose pak mod by renaming its files (never deleting them). Takes effect on the
-    /// next server start. Exceptions propagate so the caller can report a failed rename.</summary>
+    /// <summary>Rename a legacy loose Pak family in the server folder. Managed mods use reconciliation instead.</summary>
     public void SetLoosePakEnabled(LoosePakMods.LoosePakMod mod, bool enable)
     {
         var plan = LoosePakMods.TogglePlan(mod, enable);

@@ -39,10 +39,11 @@ The Installed Mod Library includes name/source search, source and enable-state f
 controls, individual local-client sync settings, and an unsaved-change summary. Mod removals use the mod's actual
 source layout: Workshop/Nexus/ZIP folders, loose Pak-family files, or a PalSchema content package.
 
-On the next server start, the launcher reconciles saved selections across all components of a tracked mod.
-Disabled loose Pak files are renamed, while UE4SS and PalSchema folders are kept outside the frameworks' active
-mod directories and restored when re-enabled. If a folder cannot be moved or bundle metadata is missing, the
-server start is cancelled and the error is logged rather than starting with the wrong mods.
+On Save and before server start, the launcher reconciles selections across all components of a tracked mod.
+Managed loose Pak originals are kept outside the server Paks directory; only server-enabled, non-client-only
+files are deployed there. UE4SS and PalSchema folders are kept outside the frameworks' active mod directories
+when disabled. If files cannot be reconciled or bundle metadata is missing, the server start is cancelled and
+the error is logged rather than starting with the wrong mods.
 
 The Overview shows configured enabled and tracked mod counts, not whether the game loaded each mod. In the
 library, **Logs** searches retained launcher session logs and available UE4SS logs for the mod's name, package, folder, or Workshop ID
@@ -186,7 +187,7 @@ stored in the mod profile and displayed in the Mods list.
 Loose pak-family mods do not need a Workshop folder or `Info.json`. Place the mod files in:
 
 ```text
-<server root>\Pal\Content\Paks\~mods\
+<launcher server root>\managed-loose-paks\
 ```
 
 A mod may contain one or more of these file types:
@@ -204,8 +205,12 @@ ExampleMod.ucas
 ```
 
 Use **Open loose Paks folder** in **Frameworks** to reach this location. Use **Refresh directories** to add
-untracked Pak groups to the Installed Mod Library. Enable or disable them there and select **Save**: disabled
-files are renamed with `.disabled` so the engine does not load them; no files are deleted. Hover over the group
+untracked Pak groups to the Installed Mod Library. Newly discovered staged Paks start disabled for the server.
+On **Save**, tracked legacy loose files in the server's `~mods` folder, including older `.disabled` files,
+are moved to staging and active server copies are deployed to `~mods`. Imported loose Paks are staged directly.
+Disabling a tracked mod removes its
+unchanged launcher-owned server copies, not the staged originals. Conflicting or changed server files are
+preserved and reported; server startup is blocked until the conflict is resolved. Hover over the group
 name to see the latest local modification time among its files; this is not necessarily the mod's release date.
 To clear a broken entry whose files are already missing, delete it from the library and select **Save**.
 
@@ -431,6 +436,7 @@ C:\SteamLibrary\steamapps\common\Palworld\Pal\Content\Paks\~mods\
 Each tracked mod has a **Client** checkbox. Enable it for a server-enabled mod that should also be copied
 locally, then click **Sync local client**. Mark a mod **Client only** to keep it out of dedicated-server
 activation and sync it to the local client even when the **Client** checkbox is clear or server mods are off.
+Client-only loose Paks are copied from staging with normal active filenames, independently of server enablement.
 Client-only Workshop mods are downloaded when Workshop launch sync is enabled. Local-client synchronization
 must still be enabled in the mod settings.
 
@@ -439,8 +445,9 @@ Native UE4SS client mods imported from an archive are marked **Client only** aut
 from dedicated-server activation and use the local-client sync setting and configured client folder like other
 client-only mods. Clearing **Client only** for these DLL mods shows a warning and leaves them client-only. Synced
 files are temporary: when the server stops, unchanged files created by the launcher are removed.
-Existing client files are never overwritten, and changed files are kept. A message lists conflicts and files
-or folders added under `~mods` or a synced mod folder. If the launcher was closed when the server stopped,
+Existing client files are never overwritten, and changed files are kept. A resizable message groups
+conflicts, modified files, and files or folders added under `~mods` or a synced mod folder by reason. It also
+shows details when a synchronization or cleanup operation fails. If the launcher was closed when the server stopped,
 cleanup runs when it next starts and finds no running server. The launcher remembers synced client locations
 even if the configured location changes.
 
@@ -483,4 +490,4 @@ dependency-sensitive mods should be placed according to the framework or mod aut
 - Confirm the files are in `Pal\Content\Paks\~mods`.
 - Keep `.pak`, `.utoc`, and `.ucas` files with the same base name.
 - Use **Rescan** in the loose Paks section after moving or renaming files.
-- Remove `.disabled` from a file set through the launcher rather than renaming individual files.
+- Enable or disable tracked Pak sets through the launcher rather than changing deployed files individually.

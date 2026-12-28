@@ -957,7 +957,7 @@ REST API를 활성화하시겠습니까? 이는 런처가 서버를 제어하는
     <value>낱개 .pak 모드</value>
   </data>
   <data name="Mods_LoosePakDescription" xml:space="preserve">
-    <value>위의 Steam 창작마당을 사용 중이라면 필요하지 않습니다. Info.json이 없는 원시 .pak 모드(NexusMods에서 다운로드한 경우가 많음)의 경우: loose-paks 폴더에 넣고 여기서 켜고 끄십시오. 이름 변경으로 활성화/비활성화되며(삭제되지 않음) 다음 서버 시작 시 로드됩니다.</value>
+    <value>Info.json이 없는 .pak 모드는 loose-paks 폴더에 넣고 목록을 새로 고치세요. 저장하면 원본은 서버 Paks 폴더 밖에서 관리되고 활성화된 서버 복사본이 배포됩니다.</value>
   </data>
   <data name="Mods_OpenLoosePaksFolderButton" xml:space="preserve">
     <value>낱개 .pak 폴더 열기</value>
@@ -2989,5 +2989,23 @@ Error: {1}</value>
   </data>
   <data name="Main_LogLevelTrace" xml:space="preserve">
     <value>Trace</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeIntro" xml:space="preserve">
+    <value>로컬 클라이언트 동기화 또는 정리 알림:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAlreadyExists" xml:space="preserve">
+    <value>이미 존재하여 덮어쓰지 않음:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAdded" xml:space="preserve">
+    <value>동기화 후 추가되어 유지됨:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonChanged" xml:space="preserve">
+    <value>동기화 후 변경되어 유지됨:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonUnverified" xml:space="preserve">
+    <value>소유권을 확인할 수 없어 파일을 유지함:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonError" xml:space="preserve">
+    <value>작업 실패:</value>
   </data>
 </root>

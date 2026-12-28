@@ -35,7 +35,7 @@ public class FrameworkInstallTests
             Assert.False(Directory.Exists(script));
             Assert.False(Directory.Exists(schema));
             Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "Example_P.pak")));
-            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "Example_P.pak.disabled")));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "Example_P.pak")));
             Assert.Equal(2, new ModConfigService(service).Discover(entry).Count);
             Assert.False(Assert.Single(service.ScanDetectedModEntries()).Enabled);
 
@@ -143,12 +143,12 @@ public class FrameworkInstallTests
             service.ValidateAdditionalNexusArchive([2], "Respawn.pak", 2574, 11, [first]);
             var second = service.InstallNexusArchive([2], "Respawn.pak", 2574, 11)!;
             Assert.NotEqual(first.FolderName, second.FolderName);
-            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(service.LoosePaksDir, "Catch.pak")));
-            Assert.Equal(new byte[] { 2 }, File.ReadAllBytes(Path.Combine(service.LoosePaksDir, "Respawn.pak")));
+            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(service.StagedLoosePaksDir, "Catch.pak")));
+            Assert.Equal(new byte[] { 2 }, File.ReadAllBytes(Path.Combine(service.StagedLoosePaksDir, "Respawn.pak")));
 
             Assert.Throws<InvalidDataException>(() =>
                 service.ValidateAdditionalNexusArchive([3], "Catch.pak", 2574, 12, [first, second]));
-            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(service.LoosePaksDir, "Catch.pak")));
+            Assert.Equal(new byte[] { 1 }, File.ReadAllBytes(Path.Combine(service.StagedLoosePaksDir, "Catch.pak")));
         }
         finally
         {
@@ -524,8 +524,8 @@ public class FrameworkInstallTests
             Assert.NotNull(entry);
             Assert.Equal("Nexus", entry.Source);
             Assert.Equal("Example", entry.FolderName);
-            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")).Trim());
-            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc")).Trim());
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.pak")).Trim());
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.utoc")).Trim());
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -545,8 +545,8 @@ public class FrameworkInstallTests
 
             Assert.NotNull(entry);
             Assert.Equal("Example", entry.FolderName);
-            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")).Trim());
-            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc")).Trim());
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.pak")).Trim());
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.utoc")).Trim());
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -565,8 +565,8 @@ public class FrameworkInstallTests
             Assert.NotNull(entry);
             Assert.Equal("7Z", entry.Source);
             Assert.Equal("Example", entry.FolderName);
-            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")));
-            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc")));
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.pak")));
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.utoc")));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -585,8 +585,8 @@ public class FrameworkInstallTests
             Assert.NotNull(entry);
             Assert.Equal("Nexus", entry.Source);
             Assert.Equal("Example", entry.FolderName);
-            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")));
-            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.utoc")));
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.pak")));
+            Assert.Equal("new companion", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.utoc")));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -681,7 +681,7 @@ public class FrameworkInstallTests
             var entry = service.InstallNexusArchive(buffer.ToArray(), "example.rar", 4242);
 
             Assert.NotNull(entry);
-            Assert.Equal("zip content", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")));
+            Assert.Equal("zip content", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.pak")));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -701,12 +701,12 @@ public class FrameworkInstallTests
 
             var service = new ModService(root, new Logger(verbose: false));
             var entry = Assert.IsType<ModEntry>(service.InstallLocalModZip(zip));
-            File.Delete(Path.Combine(service.LoosePaksDir, "Glass_P.pak"));
+            File.Delete(Path.Combine(service.StagedLoosePaksDir, "Glass_P.pak"));
             Directory.Delete(Path.Combine(service.CustomUe4ssModsDir, "PalSchema", "mods", "Glass"), recursive: true);
 
             Assert.True(service.MoveModEntrySourceToRecycleBin(entry));
 
-            File.WriteAllText(Path.Combine(service.LoosePaksDir, "Glass_P.pak"), "reinstalled");
+            File.WriteAllText(Path.Combine(service.StagedLoosePaksDir, "Glass_P.pak"), "reinstalled");
             var detected = Assert.Single(service.ScanDetectedModEntries());
             Assert.True(string.IsNullOrEmpty(detected.BundleId));
         }
@@ -922,9 +922,9 @@ public class FrameworkInstallTests
 
             Assert.NotNull(entry);
             Assert.Equal("Nexus", entry!.Source);
-            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "RawMod_P.pak")));
-            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "RawMod_P.utoc")));
-            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "RawMod_P.ucas")));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "RawMod_P.pak")));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "RawMod_P.utoc")));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "RawMod_P.ucas")));
         }
         finally
         {
@@ -1433,13 +1433,7 @@ public class FrameworkInstallTests
             Assert.NotNull(entry);
             Assert.Equal("AntiWaste", entry!.ModName);
             Assert.Equal("AntiWaste_P", entry.FolderName);
-            Assert.True(File.Exists(Path.Combine(
-                LauncherConfig.ServerDir(root),
-                "Pal",
-                "Content",
-                "Paks",
-                "~mods",
-                "AntiWaste_P.Pak")));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "AntiWaste_P.Pak")));
             Assert.True(File.Exists(Path.Combine(
                 LauncherConfig.ServerDir(root),
                 "Pal",

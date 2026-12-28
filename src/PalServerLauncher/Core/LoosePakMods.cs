@@ -5,12 +5,9 @@ using System.Linq;
 namespace PalServerLauncher.Core;
 
 /// <summary>
-/// Pure grouping and toggle logic for loose .pak mods, the raw paks a user drops into
-/// <c>Pal\Content\Paks\~mods</c> outside the managed Workshop system. A UE5 pak mod is a set of files sharing a
-/// base name: <c>Name.pak</c> plus, for IoStore mods, <c>Name.utoc</c> and <c>Name.ucas</c>. It's disabled by
-/// renaming every file with a <c>.disabled</c> suffix (the engine only mounts <c>.pak</c>/<c>.utoc</c>) and
-/// re-enabled by stripping it, so nothing is ever deleted. This does the grouping and the rename plan, the file
-/// I/O lives in <see cref="ModService"/>. Pure, so it's unit-tested.
+/// Groups loose Pak files by shared base name, including legacy files with a <c>.disabled</c> suffix.
+/// A UE5 Pak family can contain <c>Name.pak</c>, <c>Name.utoc</c>, and <c>Name.ucas</c>.
+/// Managed storage and deployment are handled separately by <see cref="ModService"/>.
 /// </summary>
 public static class LoosePakMods
 {

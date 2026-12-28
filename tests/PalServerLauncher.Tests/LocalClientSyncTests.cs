@@ -1,11 +1,65 @@
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Logging;
+using PalServerLauncher.Localization;
 
 namespace PalServerLauncher.Tests;
 
 public class LocalClientSyncTests
 {
+    [Fact]
+    public void Notice_groups_paths_by_reason_and_keeps_errors_separate()
+    {
+        var text = MainWindow.FormatLocalClientSyncNotice(
+        [
+            new("first", ClientSyncNoticeReason.Added),
+            new("changed", ClientSyncNoticeReason.Changed),
+            new("second", ClientSyncNoticeReason.Added),
+            new("access denied", ClientSyncNoticeReason.Error),
+        ]);
+
+        var added = text.IndexOf(Strings.Mods_ClientSyncReasonAdded, StringComparison.Ordinal);
+        var changed = text.IndexOf(Strings.Mods_ClientSyncReasonChanged, StringComparison.Ordinal);
+        var error = text.IndexOf(Strings.Mods_ClientSyncReasonError, StringComparison.Ordinal);
+        Assert.True(added >= 0 && changed > added && error > changed);
+        Assert.True(text.IndexOf("first", StringComparison.Ordinal) < changed);
+        Assert.True(text.IndexOf("second", StringComparison.Ordinal) < changed);
+        Assert.True(text.IndexOf("access denied", StringComparison.Ordinal) > error);
+    }
+
+    [Fact]
+    public void Cleanup_reports_distinct_reasons_for_preserved_files()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-sync-reasons-{Guid.NewGuid():N}");
+        try
+        {
+            var client = Path.Combine(root, "client");
+            var target = Path.Combine(client, "Pal", "Content", "Paks", "~mods");
+            Directory.CreateDirectory(target);
+            var existing = Path.Combine(target, "existing.pak");
+            var changed = Path.Combine(target, "changed.pak");
+            var added = Path.Combine(target, "added.pak");
+            var source = Path.Combine(root, "source.pak");
+            File.WriteAllText(existing, "client");
+            File.WriteAllText(source, "server");
+            var session = LocalClientSyncSession.Start(client, target, root);
+            session.Copy(source, existing);
+            session.Copy(source, changed);
+            File.WriteAllText(changed, "modified");
+            File.WriteAllText(added, "added");
+
+            var notices = LocalClientSyncSession.Cleanup(client, target, root);
+
+            Assert.Contains(notices, notice => notice.Path == Path.GetRelativePath(client, existing)
+                && notice.Reason == ClientSyncNoticeReason.AlreadyExists);
+            Assert.Contains(notices, notice => notice.Path == Path.GetRelativePath(client, changed)
+                && notice.Reason == ClientSyncNoticeReason.Changed);
+            Assert.Contains(notices, notice => notice.Path == Path.GetRelativePath(client, added)
+                && notice.Reason == ClientSyncNoticeReason.Added);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     [Fact]
     public void Existing_client_config_is_preserved_without_a_conflict_notice()
     {
@@ -25,7 +79,7 @@ public class LocalClientSyncTests
             File.WriteAllText(config, "client config");
             File.WriteAllText(script, "client script");
             var notices = new List<string>();
-            service.LocalClientSyncNotice += paths => notices.AddRange(paths);
+            service.LocalClientSyncNotice += paths => notices.AddRange(paths.Select(item => item.Path));
             var mod = new ModEntry { Source = "UE4SS", FolderName = "Example", PackageName = "Example" };
 
             Assert.True(service.SyncToLocalClientPaks([mod], client));
@@ -62,7 +116,7 @@ public class LocalClientSyncTests
             File.WriteAllText(added, "added config");
             File.WriteAllText(other, "added settings");
             var notices = new List<string>();
-            service.LocalClientSyncNotice += paths => notices.AddRange(paths);
+            service.LocalClientSyncNotice += paths => notices.AddRange(paths.Select(item => item.Path));
 
             Assert.True(service.SyncToLocalClientPaks([], client));
 
@@ -112,10 +166,16 @@ public class LocalClientSyncTests
             var mod = new ModEntry { Source = "LoosePak", FolderName = "Example", PackageName = "Example" };
             Assert.True(service.SyncToLocalClientPaks([mod], client));
             var target = Path.Combine(client, "Pal", "Content", "Paks", "~mods", "Example.pak");
+            IReadOnlyList<ClientSyncNotice>? notice = null;
+            service.LocalClientSyncNotice += items => notice = items;
 
             using (File.Open(target, FileMode.Open, FileAccess.Read, FileShare.Read))
                 Assert.False(service.SyncToLocalClientPaks([], client));
 
+            Assert.NotNull(notice);
+            Assert.Contains(notice, item => item.Reason == ClientSyncNoticeReason.Error
+                && item.Path.Contains(target, StringComparison.OrdinalIgnoreCase)
+                && item.Path.Contains("delet", StringComparison.OrdinalIgnoreCase));
             var failure = File.ReadLines(logger.FilePath).Single(line => line.Contains("sync or cleanup failed"));
             Assert.Contains(target, failure, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("delet", failure, StringComparison.OrdinalIgnoreCase);
@@ -186,7 +246,7 @@ public class LocalClientSyncTests
             File.WriteAllText(Path.Combine(source, "Server.LOG"), "server log");
             var mod = new ModEntry { Source = "UE4SS", FolderName = "Example", PackageName = "Example" };
             IReadOnlyList<string>? notice = null;
-            service.LocalClientSyncNotice += paths => notice = paths;
+            service.LocalClientSyncNotice += paths => notice = paths.Select(item => item.Path).ToArray();
 
             Assert.True(service.SyncToLocalClientPaks([mod], client));
             var target = Path.Combine(client, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "Example", "Scripts");
@@ -269,7 +329,7 @@ public class LocalClientSyncTests
             var client = Path.Combine(root, "client");
             var service = new ModService(root, new Logger(verbose: false, logDirectory: Path.Combine(root, "logs")));
             IReadOnlyList<string>? notice = null;
-            service.LocalClientSyncNotice += paths => notice = paths;
+            service.LocalClientSyncNotice += paths => notice = paths.Select(item => item.Path).ToArray();
             Directory.CreateDirectory(service.LoosePaksDir);
             File.WriteAllText(Path.Combine(service.LoosePaksDir, "Example.pak"), "server");
             var scripts = Path.Combine(service.CustomUe4ssModsDir, "Example", "Scripts");
@@ -384,7 +444,7 @@ public class LocalClientSyncTests
             File.WriteAllText(Path.Combine(target, ".palworld-launcher-mods.json"), """{"CopiedFiles":["Example.pak"]}""");
             var service = new ModService(root, new Logger(verbose: false, logDirectory: Path.Combine(root, "logs")));
             IReadOnlyList<string>? notice = null;
-            service.LocalClientSyncNotice += paths => notice = paths;
+            service.LocalClientSyncNotice += paths => notice = paths.Select(item => item.Path).ToArray();
 
             Assert.False(service.SyncToLocalClientPaks([], client));
             Assert.Equal("manual", File.ReadAllText(file));
@@ -408,7 +468,7 @@ public class LocalClientSyncTests
             var target = Path.Combine(client, "Pal", "Content", "Paks", "~mods");
             File.Delete(Path.Combine(target, ".palworld-launcher-mods.json"));
             IReadOnlyList<string>? notice = null;
-            service.LocalClientSyncNotice += paths => notice = paths;
+            service.LocalClientSyncNotice += paths => notice = paths.Select(item => item.Path).ToArray();
 
             Assert.False(service.SyncToLocalClientPaks([], client));
             Assert.True(File.Exists(Path.Combine(target, "Example.pak")));
@@ -473,7 +533,7 @@ public class LocalClientSyncTests
             Assert.False(Directory.Exists(schema));
             Assert.Single(Directory.GetFiles(root, "enabled.txt", SearchOption.AllDirectories));
             Assert.Single(Directory.GetFiles(root, "config.json", SearchOption.AllDirectories));
-            Assert.True(File.Exists(Path.Combine(service.LoosePaksDir, "Example_P.pak.disabled")));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "Example_P.pak")));
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

@@ -9,6 +9,10 @@ using System.Threading;
 
 namespace PalServerLauncher.Core;
 
+internal enum ClientSyncNoticeReason { AlreadyExists, Added, Changed, Unverified, Error }
+
+internal sealed record ClientSyncNotice(string Path, ClientSyncNoticeReason Reason);
+
 /// <summary>Persists the files owned by one temporary local-client sync.</summary>
 internal sealed class LocalClientSyncSession
 {
@@ -25,7 +29,8 @@ internal sealed class LocalClientSyncSession
     private readonly string _root;
     private readonly string _manifestPath;
     private readonly Manifest _manifest;
-    internal IReadOnlyList<string> Conflicts => _manifest.Conflicts;
+    internal IReadOnlyList<ClientSyncNotice> Conflicts =>
+        _manifest.Conflicts.Select(path => new ClientSyncNotice(path, ClientSyncNoticeReason.AlreadyExists)).ToArray();
 
     private LocalClientSyncSession(string root, string manifestPath, Manifest manifest)
     {
@@ -108,7 +113,7 @@ internal sealed class LocalClientSyncSession
         Save();
     }
 
-    internal static IReadOnlyList<string> Cleanup(string root, string pakDirectory, string serverRoot)
+    internal static IReadOnlyList<ClientSyncNotice> Cleanup(string root, string pakDirectory, string serverRoot)
     {
         var path = Path.Combine(pakDirectory, ".palworld-launcher-mods.json");
         var session = new LocalClientSyncSession(root, path, new Manifest());
@@ -129,8 +134,10 @@ internal sealed class LocalClientSyncSession
         foreach (var item in manifest.Files.Keys.Where(file => !IsLogFile(file))
                      .Concat(manifest.Baselines.Keys).Concat(manifest.CreatedDirectories))
             session.EnsureSafePath(session.Absolute(item));
-        var notices = new HashSet<string>(manifest.Conflicts.Where(item =>
-            !IsLogFile(item) || Directory.Exists(session.Absolute(item))), StringComparer.OrdinalIgnoreCase);
+        var notices = new Dictionary<string, ClientSyncNoticeReason>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in manifest.Conflicts.Where(item =>
+                     !IsLogFile(item) || Directory.Exists(session.Absolute(item))))
+            notices[item] = ClientSyncNoticeReason.AlreadyExists;
         var owned = manifest.Files.Keys.Where(file => !IsLogFile(file)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (scope, baseline) in manifest.Baselines)
         {
@@ -139,7 +146,7 @@ internal sealed class LocalClientSyncSession
                 if (!old.Contains(item) && !owned.Contains(item)
                     && !manifest.CreatedDirectories.Contains(item, StringComparer.OrdinalIgnoreCase)
                     && !string.Equals(item, session.Relative(path), StringComparison.OrdinalIgnoreCase))
-                    notices.Add(item);
+                    notices.TryAdd(item, ClientSyncNoticeReason.Added);
         }
         foreach (var (relative, hash) in manifest.Files)
         {
@@ -151,7 +158,7 @@ internal sealed class LocalClientSyncSession
                 continue;
             if (hash is null || !string.Equals(Hash(file), hash, StringComparison.Ordinal))
             {
-                notices.Add(relative);
+                notices[relative] = hash is null ? ClientSyncNoticeReason.Unverified : ClientSyncNoticeReason.Changed;
                 continue;
             }
             FileOperation($"delete '{file}'", () => File.Delete(file));
@@ -166,7 +173,8 @@ internal sealed class LocalClientSyncSession
                     () => Directory.EnumerateFileSystemEntries(absolute).Any()))
                 FileOperation($"delete directory '{absolute}'", () => Directory.Delete(absolute));
         }
-        return notices.OrderBy(item => item, StringComparer.OrdinalIgnoreCase).ToArray();
+        return notices.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(item => new ClientSyncNotice(item.Key, item.Value)).ToArray();
     }
 
     private void EnsureDirectory(string directory)

@@ -13,19 +13,22 @@ public sealed class ChoiceDialog : Window
 {
     private int _result = -1;
 
-    private ChoiceDialog(string title, string message, string? detail, string? footer, string[] buttons)
+    internal ChoiceDialog(string title, string message, string? detail, string? footer, string[] buttons,
+        bool resizable = false)
     {
         Title = title;
         Background = Theme.Window;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        SizeToContent = SizeToContent.WidthAndHeight;
-        ResizeMode = ResizeMode.NoResize;
+        SizeToContent = resizable ? SizeToContent.Height : SizeToContent.WidthAndHeight;
+        ResizeMode = resizable ? ResizeMode.CanResize : ResizeMode.NoResize;
         WindowStyle = WindowStyle.SingleBorderWindow;
         ShowInTaskbar = false;
         MinWidth = 380;
+        if (resizable)
+            Width = 650;
 
         // Another program's output can't be reflowed, so it gets a wider dialog than our own prose needs.
-        var textWidth = detail is null ? 460 : 600;
+        var textWidth = resizable ? double.PositiveInfinity : detail is null ? 460 : 600;
 
         var root = new StackPanel { Margin = Metrics.DialogPadding };
 
@@ -39,8 +42,9 @@ public sealed class ChoiceDialog : Window
             Margin = new Thickness(0, 0, 0, Metrics.S16),
         });
 
-        if (detail is not null)
-            root.Children.Add(MakeDetailBox(detail, textWidth));
+        var detailBox = detail is not null ? MakeDetailBox(detail, textWidth) : null;
+        if (detailBox is not null)
+            root.Children.Add(detailBox);
 
         if (footer is not null)
             root.Children.Add(new TextBlock
@@ -66,7 +70,33 @@ public sealed class ChoiceDialog : Window
         }
 
         root.Children.Add(buttonRow);
-        Content = root;
+        if (resizable && detailBox is not null)
+        {
+            var grid = new Grid { Margin = Metrics.DialogPadding };
+            while (root.Children.Count > 0)
+            {
+                var child = root.Children[0];
+                root.Children.RemoveAt(0);
+                var row = grid.RowDefinitions.Count;
+                grid.RowDefinitions.Add(new RowDefinition
+                {
+                    Height = child == detailBox ? new GridLength(1, GridUnitType.Star) : GridLength.Auto,
+                });
+                Grid.SetRow(child, row);
+                grid.Children.Add(child);
+            }
+            Content = grid;
+            ContentRendered += (_, _) =>
+            {
+                var initialHeight = ActualHeight;
+                MinHeight = initialHeight;
+                Height = initialHeight;
+                SizeToContent = SizeToContent.Manual;
+                detailBox.MaxHeight = double.PositiveInfinity;
+            };
+        }
+        else
+            Content = root;
     }
 
     /// <summary>Verbatim output from another program. A read-only TextBox rather than a TextBlock so the text
@@ -105,6 +135,14 @@ public sealed class ChoiceDialog : Window
         Window? owner, string title, string message, string? detail, string? footer, params string[] buttons)
     {
         var dialog = new ChoiceDialog(title, message, detail, footer, buttons) { Owner = owner };
+        dialog.ShowDialog();
+        return dialog._result;
+    }
+
+    public static int ShowWithResizableDetail(Window? owner, string title, string message, string detail,
+        params string[] buttons)
+    {
+        var dialog = new ChoiceDialog(title, message, detail, null, buttons, resizable: true) { Owner = owner };
         dialog.ShowDialog();
         return dialog._result;
     }

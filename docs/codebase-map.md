@@ -55,6 +55,8 @@ complete user-facing flag behavior is in [advanced usage](advanced-usage.md).
   `PalworldDedicatedServer\`. `LauncherConfig.ServerDir` resolves the existing folder.
 - `steamcmd\`, default `backups\`, and launcher session logs under `LauncherLogs\` are rooted at `ServerRoot`
   or `DataRoot` as defined by their owning services. A custom backup path can override the default.
+- Tracked loose Pak originals live under `<ServerRoot>\managed-loose-paks\`; the launcher records its server
+  deployments in `<ServerRoot>\.palworld-server-paks.json`.
 - The game settings file is under the server install at
   `Pal\Saved\Config\WindowsServer\PalWorldSettings.ini`; `GameSettingsService` and `Config/` own its read/write
   behavior. It is not the same file as launcher preferences.

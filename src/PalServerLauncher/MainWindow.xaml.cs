@@ -103,8 +103,8 @@ public partial class MainWindow : Window
         _viewModel.ShowTerminateFailure = ShowTerminateFailure;
         _viewModel.ConfirmSteamCmdFailure = ConfirmSteamCmdFailure;
         _viewModel.ShowLocalClientSyncNotice = paths =>
-            ChoiceDialog.ShowWithDetail(this, Strings.Mods_ClientSyncNoticeTitle,
-                Strings.Mods_ClientSyncNoticeMessage, string.Join(Environment.NewLine, paths), null, Strings.Common_OK);
+            ChoiceDialog.ShowWithResizableDetail(this, Strings.Mods_ClientSyncNoticeTitle,
+                Strings.Mods_ClientSyncNoticeIntro, FormatLocalClientSyncNotice(paths), Strings.Common_OK);
         _viewModel.PropertyChanged += OnMainViewModelPropertyChanged;
 
         Loaded += OnLoaded;
@@ -113,6 +113,18 @@ public partial class MainWindow : Window
         // Dark title bar before the first paint, so the main window doesn't flash a light bar on launch.
         SourceInitialized += (_, _) => DarkTitleBar.Apply(this);
     }
+
+    internal static string FormatLocalClientSyncNotice(IReadOnlyList<ClientSyncNotice> notices) =>
+        string.Join(Environment.NewLine + Environment.NewLine, notices.GroupBy(notice => notice.Reason)
+            .Select(group => string.Join(Environment.NewLine, new[] { group.Key switch
+            {
+                ClientSyncNoticeReason.AlreadyExists => Strings.Mods_ClientSyncReasonAlreadyExists,
+                ClientSyncNoticeReason.Added => Strings.Mods_ClientSyncReasonAdded,
+                ClientSyncNoticeReason.Changed => Strings.Mods_ClientSyncReasonChanged,
+                ClientSyncNoticeReason.Unverified => Strings.Mods_ClientSyncReasonUnverified,
+                ClientSyncNoticeReason.Error => Strings.Mods_ClientSyncReasonError,
+                _ => throw new ArgumentOutOfRangeException(nameof(notices)),
+            } }.Concat(group.Select(notice => notice.Path)))));
 
     private void ApplyNavigationSelection()
     {

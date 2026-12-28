@@ -434,7 +434,7 @@ internal static class ModsPageTestAssertions
             if (title is null)
                 Dispatcher.PushFrame(frame);
             Assert.Equal("Nexus mod installed", title);
-            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.LoosePaksDir, "Example.pak")).Trim());
+            Assert.Equal("new pak", File.ReadAllText(Path.Combine(service.StagedLoosePaksDir, "Example.pak")).Trim());
         }
         finally
         {
@@ -739,7 +739,7 @@ internal static class ModsPageTestAssertions
             File.WriteAllText(companion, "utoc");
             File.WriteAllText(unrelated, "other");
 
-            void ChangeSelection(bool value, bool save)
+            void ChangeSelection(bool value, bool save, bool? clientOnly = null)
             {
                 var owner = new Window { ShowInTaskbar = false };
                 var saved = false;
@@ -758,8 +758,11 @@ internal static class ModsPageTestAssertions
                         .Single(text => text.Text.StartsWith("Example", StringComparison.Ordinal));
                     var row = (Grid)name.Parent;
                     var enabled = row.Children.OfType<CheckBox>().Single(check => Grid.GetColumn(check) == 0);
+                    var wasDeployed = File.Exists(pak);
                     enabled.IsChecked = value;
-                    Assert.Equal(!value, File.Exists(pak));
+                    if (clientOnly is not null)
+                        row.Children.OfType<CheckBox>().Single(check => Grid.GetColumn(check) == 5).IsChecked = clientOnly.Value;
+                    Assert.Equal(wasDeployed, File.Exists(pak));
                     if (save)
                         Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() =>
                         {
@@ -781,18 +784,25 @@ internal static class ModsPageTestAssertions
             ChangeSelection(false, save: true);
             Assert.False(config.Mods[0].Enabled);
             Assert.False(File.Exists(pak));
-            Assert.True(File.Exists(pak + ".disabled"));
-            Assert.True(File.Exists(companion + ".disabled"));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "Example.pak")));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "Example.utoc")));
             Assert.True(File.Exists(unrelated));
 
             ChangeSelection(true, save: false);
             Assert.False(config.Mods[0].Enabled);
-            Assert.True(File.Exists(pak + ".disabled"));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "Example.pak")));
 
             ChangeSelection(true, save: true);
             Assert.True(config.Mods[0].Enabled);
             Assert.True(File.Exists(pak));
             Assert.True(File.Exists(companion));
+            Assert.True(File.Exists(unrelated));
+
+            ChangeSelection(true, save: true, clientOnly: true);
+            Assert.True(config.Mods[0].ClientOnly);
+            Assert.False(File.Exists(pak));
+            Assert.False(File.Exists(companion));
+            Assert.True(File.Exists(Path.Combine(service.StagedLoosePaksDir, "Example.pak")));
             Assert.True(File.Exists(unrelated));
         }
         finally

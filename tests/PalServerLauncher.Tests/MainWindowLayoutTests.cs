@@ -4,6 +4,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Localization;
@@ -16,6 +18,95 @@ namespace PalServerLauncher.Tests;
 
 public class MainWindowLayoutTests
 {
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [Fact]
+    public void Resizable_detail_dialog_expands_with_native_window_resizing()
+    {
+        RunOnSta(() =>
+        {
+            var dialog = new ChoiceDialog("title", "message", "details", null, ["OK"], resizable: true)
+            {
+                Opacity = 0,
+                ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 100,
+                Top = 100,
+            };
+            try
+            {
+                dialog.Show();
+                DrainDispatcher();
+                var handle = new WindowInteropHelper(dialog).Handle;
+                var detail = Descendants(dialog).OfType<TextBox>().Single();
+                var originalDetailHeight = detail.ActualHeight;
+                Assert.True(GetWindowRect(handle, out var rect));
+                var middleY = (rect.Top + rect.Bottom) / 2;
+                IntPtr HitTest(int x) => SendMessage(handle, 0x0084, IntPtr.Zero,
+                    new IntPtr((middleY << 16) | (x & 0xffff)));
+                Assert.Equal(new IntPtr(10), HitTest(rect.Left + 1));
+                Assert.Equal(new IntPtr(11), HitTest(rect.Right - 2));
+                var middleX = (rect.Left + rect.Right) / 2;
+                IntPtr HitTestVertical(int y) => SendMessage(handle, 0x0084, IntPtr.Zero,
+                    new IntPtr((y << 16) | (middleX & 0xffff)));
+                Assert.Equal(new IntPtr(12), HitTestVertical(rect.Top + 1));
+                Assert.Equal(new IntPtr(15), HitTestVertical(rect.Bottom - 2));
+                Assert.True(SetWindowPos(handle, IntPtr.Zero, 0, 0, rect.Right - rect.Left + 200,
+                    rect.Bottom - rect.Top + 100, 0x0002 | 0x0004 | 0x0010));
+                DrainDispatcher();
+                Assert.True(GetWindowRect(handle, out var resized));
+                Assert.True(resized.Right - resized.Left >= rect.Right - rect.Left + 190);
+                Assert.True(resized.Bottom - resized.Top >= rect.Bottom - rect.Top + 90,
+                    $"Window height did not increase: {rect.Bottom - rect.Top} -> {resized.Bottom - resized.Top}");
+                var pixelToDip = PresentationSource.FromVisual(dialog)!.CompositionTarget!.TransformFromDevice.M22;
+                Assert.True(detail.ActualHeight >= originalDetailHeight + 80 * pixelToDip,
+                    $"Detail height did not increase: {originalDetailHeight} -> {detail.ActualHeight}");
+            }
+            finally { dialog.Close(); }
+        });
+    }
+
+    [Fact]
+    public void Resizable_detail_dialog_expands_its_detail_area_with_width()
+    {
+        RunOnSta(() =>
+        {
+            var dialog = new ChoiceDialog("title", "message", "details", null, ["OK"], resizable: true);
+            try
+            {
+                var detail = Descendants(dialog).OfType<TextBox>().Single();
+                var content = (FrameworkElement)dialog.Content;
+                content.Measure(new Size(650, 400));
+                content.Arrange(new Rect(0, 0, 650, 400));
+                content.UpdateLayout();
+                var initialWidth = detail.ActualWidth;
+                content.Measure(new Size(1000, 400));
+                content.Arrange(new Rect(0, 0, 1000, 400));
+                content.UpdateLayout();
+                Assert.True(detail.ActualWidth > initialWidth + 200,
+                    $"Detail width did not grow: {initialWidth} -> {detail.ActualWidth}");
+                Assert.Equal(ResizeMode.CanResize, dialog.ResizeMode);
+            }
+            finally { dialog.Close(); }
+        });
+    }
+
     private static void AssertModLibraryReadability()
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

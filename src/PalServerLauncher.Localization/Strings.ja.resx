@@ -911,7 +911,7 @@ REST API を有効にしますか？ランチャーはこれを使用してサ�
     <value>単体 .pak Mod</value>
   </data>
   <data name="Mods_LoosePakDescription" xml:space="preserve">
-    <value>上の Steam ワークショップを使用している場合、これは不要です。Info.json のない生の .pak Mod（NexusMods でダウンロードした多くの Mod）の場合：単体 .pak フォルダーに配置し、ここで切り替えます。これらはファイル名の変更によって有効／無効を切り替え（削除はされません）、次回のサーバー起動時に読み込まれます。</value>
+    <value>Info.json のない .pak Mod は単体 .pak フォルダーに配置し、一覧を更新してください。保存すると、元ファイルはサーバーの Paks フォルダー外で管理され、有効なサーバー用コピーが配置されます。</value>
   </data>
   <data name="Mods_OpenLoosePaksFolderButton" xml:space="preserve">
     <value>単体 .pak フォルダーを開く</value>
@@ -2922,5 +2922,23 @@ Error: {1}</value>
   </data>
   <data name="Main_LogLevelTrace" xml:space="preserve">
     <value>Trace</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeIntro" xml:space="preserve">
+    <value>ローカルクライアントの同期またはクリーンアップからの通知:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAlreadyExists" xml:space="preserve">
+    <value>既に存在するため上書きしませんでした:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAdded" xml:space="preserve">
+    <value>同期後に追加されたため保持しました:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonChanged" xml:space="preserve">
+    <value>同期後に変更されたため保持しました:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonUnverified" xml:space="preserve">
+    <value>所有権を確認できないためファイルを保持しました:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonError" xml:space="preserve">
+    <value>操作に失敗しました:</value>
   </data>
 </root>

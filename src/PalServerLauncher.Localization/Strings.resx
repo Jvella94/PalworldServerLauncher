@@ -1083,7 +1083,7 @@ The file could not be installed. Only ZIP/RAR archives and loose .pak/.utoc/.uca
     <value>Loose .pak Mods</value>
   </data>
   <data name="Mods_LoosePakDescription" xml:space="preserve">
-    <value>You don't need this if you're using Steam Workshop above. For raw .pak mods with no Info.json (many NexusMods downloads): drop them into the loose-paks folder and toggle them here. They're enabled/disabled by renaming (never deleted) and load on the next server start.</value>
+    <value>For raw .pak mods without Info.json, drop the files into the loose-paks folder and refresh. Saving moves tracked originals to managed storage outside the server Paks folder and deploys enabled server copies.</value>
   </data>
   <data name="Mods_OpenLoosePaksFolderButton" xml:space="preserve">
     <value>Open Loose-Paks Folder</value>
@@ -2987,5 +2987,23 @@ Error: {1}</value>
   </data>
   <data name="Main_LogLevelTrace" xml:space="preserve">
     <value>Trace</value>
+  </data>
+  <data name="Mods_ClientSyncNoticeIntro" xml:space="preserve">
+    <value>Local client synchronization or cleanup reported the following:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAlreadyExists" xml:space="preserve">
+    <value>Already existed and was not overwritten:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonAdded" xml:space="preserve">
+    <value>Added after synchronization and kept:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonChanged" xml:space="preserve">
+    <value>Changed after synchronization and kept:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonUnverified" xml:space="preserve">
+    <value>Ownership could not be verified and the file was kept:</value>
+  </data>
+  <data name="Mods_ClientSyncReasonError" xml:space="preserve">
+    <value>Operation failed:</value>
   </data>
 </root>
