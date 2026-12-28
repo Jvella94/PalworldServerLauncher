@@ -87,7 +87,7 @@ internal sealed class LocalClientSyncSession
 
     internal void Copy(string source, string destination)
     {
-        if (IsLogFile(source))
+        if (IsRuntimeDataFile(source) || IsRuntimeDataFile(destination))
             return;
         var key = Relative(destination);
         EnsureSafePath(destination);
@@ -106,11 +106,12 @@ internal sealed class LocalClientSyncSession
 
         EnsureDirectory(Path.GetDirectoryName(destination)!);
         var hash = Hash(source);
-        _manifest.Files[key] = null;
-        Save();
-        FileOperation($"copy '{source}' to '{destination}'", () => File.Copy(source, destination, overwrite: false));
+        // Record ownership with the expected hash before copying, in a single manifest write. If the copy is
+        // interrupted, cleanup sees a hash mismatch and keeps the file with a "changed" notice, so it stays as
+        // safe as a separate pending write.
         _manifest.Files[key] = hash;
         Save();
+        FileOperation($"copy '{source}' to '{destination}'", () => File.Copy(source, destination, overwrite: false));
     }
 
     /// <summary>Delete a stale launcher-created file left by an older sync layout. The file is removed only when
@@ -151,14 +152,14 @@ internal sealed class LocalClientSyncSession
             || manifest.Conflicts is null || manifest.Baselines.Values.Any(value => value is null))
             throw new InvalidDataException("The client sync manifest is incomplete. No files were removed.");
         session = new LocalClientSyncSession(root, path, manifest);
-        foreach (var item in manifest.Files.Keys.Where(file => !IsLogFile(file))
+        foreach (var item in manifest.Files.Keys.Where(file => !IsRuntimeDataFile(session.Absolute(file)))
                      .Concat(manifest.Baselines.Keys).Concat(manifest.CreatedDirectories))
             session.EnsureSafePath(session.Absolute(item));
         var notices = new Dictionary<string, ClientSyncNoticeReason>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in manifest.Conflicts.Where(item =>
-                     !IsLogFile(item) || Directory.Exists(session.Absolute(item))))
+                     !IsRuntimeDataFile(session.Absolute(item)) || Directory.Exists(session.Absolute(item))))
             notices[item] = ClientSyncNoticeReason.AlreadyExists;
-        var owned = manifest.Files.Keys.Where(file => !IsLogFile(file)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var owned = manifest.Files.Keys.Where(file => !IsRuntimeDataFile(session.Absolute(file))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var (scope, baseline) in manifest.Baselines)
         {
             var old = baseline.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -170,7 +171,7 @@ internal sealed class LocalClientSyncSession
         }
         foreach (var (relative, hash) in manifest.Files)
         {
-            if (IsLogFile(relative))
+            if (IsRuntimeDataFile(session.Absolute(relative)))
                 continue;
             var file = session.Absolute(relative);
             session.EnsureSafePath(file);
@@ -224,7 +225,7 @@ internal sealed class LocalClientSyncSession
         foreach (var entry in FileOperation($"list '{directory}'", () => Directory.GetFileSystemEntries(directory)))
         {
             var attributes = FileOperation($"inspect '{entry}'", () => File.GetAttributes(entry));
-            if ((attributes & FileAttributes.Directory) != 0 || !IsLogFile(entry))
+            if ((attributes & FileAttributes.Directory) != 0 || !IsRuntimeDataFile(entry))
                 yield return entry;
             if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory)
                 foreach (var child in Snapshot(entry))
@@ -272,7 +273,32 @@ internal sealed class LocalClientSyncSession
     {
         var temporary = _manifestPath + ".tmp";
         FileOperation($"write '{temporary}'", () => File.WriteAllText(temporary, JsonSerializer.Serialize(_manifest)));
-        FileOperation($"move '{temporary}' to '{_manifestPath}'", () => File.Move(temporary, _manifestPath, overwrite: true));
+        FileOperation($"move '{temporary}' to '{_manifestPath}'",
+            () => RetryOnLock(() => File.Move(temporary, _manifestPath, overwrite: true)));
+    }
+
+    internal static readonly TimeSpan[] LockRetryDelays =
+        [TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200),
+         TimeSpan.FromMilliseconds(400)];
+
+    /// <summary>Retry a manifest replace briefly when another process (typically antivirus or the game) holds the
+    /// target open. The final failure propagates unchanged.</summary>
+    internal static void RetryOnLock(Action action, Action<TimeSpan>? sleep = null)
+    {
+        sleep ??= Thread.Sleep;
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception ex) when (attempt < LockRetryDelays.Length
+                                       && ex is IOException or UnauthorizedAccessException)
+            {
+                sleep(LockRetryDelays[attempt]);
+            }
+        }
     }
 
     private static string Hash(string path) => FileOperation($"read '{path}'", () =>
@@ -299,6 +325,33 @@ internal sealed class LocalClientSyncSession
         }
     }
 
-    private static bool IsLogFile(string path) =>
-        Path.GetExtension(path).Equals(".log", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Files a mod or the game writes while running, which belong to whichever install wrote them and are
+    /// never synced: logs, backups, and save files a mod keeps a rolling <c>.bak</c> of (for example
+    /// FTVModController's <c>journal.lua</c> beside <c>journal.lua.bak</c>). Pass an absolute path for the
+    /// backup-sibling check to apply.</summary>
+    internal static bool IsRuntimeDataFile(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return extension.Equals(".log", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".bak", StringComparison.OrdinalIgnoreCase)
+            || IsKnownModSaveFile(path)
+            || (Path.IsPathFullyQualified(path) && File.Exists(path + ".bak"));
+    }
+
+    /// <summary>Per-player save files known to be written at the top level of a mod's folder, skipped even
+    /// before the mod has written their first backup.</summary>
+    internal static readonly IReadOnlyDictionary<string, HashSet<string>> KnownModSaveFiles =
+        new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            // Every name passed to store.save in FTVModController's Scripts.
+            ["FTVModController"] = new(StringComparer.OrdinalIgnoreCase)
+            {
+                "automations.lua", "journal.lua", "magentory.lua", "places.lua", "scenes.lua", "settings.lua",
+                "timers.lua", "wheel.lua",
+            },
+        };
+
+    private static bool IsKnownModSaveFile(string path) =>
+        KnownModSaveFiles.TryGetValue(Path.GetFileName(Path.GetDirectoryName(path)) ?? "", out var names)
+        && names.Contains(Path.GetFileName(path));
 }

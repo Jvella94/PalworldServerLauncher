@@ -8,6 +8,127 @@ namespace PalServerLauncher.Tests.Backend.Mods;
 public class LocalClientSyncTests
 {
     [Fact]
+    public void Manifest_replace_retries_transient_lock_errors()
+    {
+        var attempts = 0;
+        var waits = new List<TimeSpan>();
+        LocalClientSyncSession.RetryOnLock(() =>
+        {
+            if (++attempts < 3)
+                throw new UnauthorizedAccessException("locked");
+        }, waits.Add);
+
+        Assert.Equal(3, attempts);
+        Assert.Equal(LocalClientSyncSession.LockRetryDelays.Take(2), waits);
+    }
+
+    [Fact]
+    public void Manifest_replace_gives_up_after_retry_budget()
+    {
+        var attempts = 0;
+        Assert.Throws<IOException>(() => LocalClientSyncSession.RetryOnLock(() =>
+        {
+            attempts++;
+            throw new IOException("locked");
+        }, _ => { }));
+        Assert.Equal(LocalClientSyncSession.LockRetryDelays.Length + 1, attempts);
+    }
+
+    [Fact]
+    public void Manifest_replace_does_not_retry_unrelated_errors()
+    {
+        var attempts = 0;
+        Assert.Throws<InvalidOperationException>(() => LocalClientSyncSession.RetryOnLock(() =>
+        {
+            attempts++;
+            throw new InvalidOperationException();
+        }, _ => { }));
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public void Mod_save_files_with_a_rolling_backup_are_not_synced_or_reported()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-sync-saves-{Guid.NewGuid():N}");
+        try
+        {
+            var client = Path.Combine(root, "client");
+            var service = new ModService(root, new Logger(verbose: false, logDirectory: Path.Combine(root, "logs")));
+            var source = Path.Combine(service.CustomUe4ssModsDir, "Example");
+            var target = Path.Combine(client, "Pal", "Binaries", "Win64", "ue4ss", "Mods", "Example");
+            Directory.CreateDirectory(source);
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(source, "enabled.txt"), "");
+            File.WriteAllText(Path.Combine(source, "journal.lua"), "server journal");
+            File.WriteAllText(Path.Combine(source, "journal.lua.bak"), "server journal");
+            File.WriteAllText(Path.Combine(source, "places.lua"), "server places");
+            File.WriteAllText(Path.Combine(source, "places.lua.bak"), "server places");
+            var journal = Path.Combine(target, "journal.lua");
+            File.WriteAllText(journal, "client journal");
+            File.WriteAllText(journal + ".bak", "client journal");
+            var notices = new List<string>();
+            service.LocalClientSyncNotice += paths => notices.AddRange(paths.Select(item => item.Path));
+            var mod = new ModEntry { Source = "UE4SS", FolderName = "Example", PackageName = "Example" };
+
+            Assert.True(service.SyncToLocalClientPaks([mod], client));
+
+            Assert.True(File.Exists(Path.Combine(target, "enabled.txt")));
+            Assert.Equal("client journal", File.ReadAllText(journal));
+            Assert.False(File.Exists(Path.Combine(target, "places.lua")));
+            Assert.False(File.Exists(Path.Combine(target, "places.lua.bak")));
+
+            // The client keeps playing and writes its own saves; cleanup leaves and does not report them.
+            File.WriteAllText(Path.Combine(target, "places.lua"), "client places");
+            File.WriteAllText(Path.Combine(target, "places.lua.bak"), "client places");
+            Assert.True(service.SyncToLocalClientPaks([], client));
+
+            Assert.Equal("client journal", File.ReadAllText(journal));
+            Assert.Equal("client places", File.ReadAllText(Path.Combine(target, "places.lua")));
+            Assert.DoesNotContain(notices, path => path.Contains("journal", StringComparison.OrdinalIgnoreCase)
+                                                   || path.Contains("places", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\scenes.lua", true)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\TIMERS.lua", true)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\settings.lua", true)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\wheel.lua", true)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\places.lua", true)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\automations.lua", true)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\journal.lua", true)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\magentory.lua", true)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\Scripts\timers.lua", false)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\enabled.txt", false)]
+    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\OtherMod\scenes.lua", false)]
+    public void Known_mod_save_files_are_runtime_data_without_a_backup(string path, bool expected) =>
+        Assert.Equal(expected, LocalClientSyncSession.IsRuntimeDataFile(path));
+
+    /// <summary>Checks the FTVModController ignore list against the mod's real <c>store.save("name", ...)</c> calls.
+    /// The mod is not part of this repository, so set <c>PALWORLD_FTVMODCONTROLLER_DIR</c> to its folder (the one
+    /// containing <c>Scripts</c>) to run the check; without it the test has nothing to compare and returns.</summary>
+    [Fact]
+    public void Ftv_mod_controller_save_names_match_store_save_calls()
+    {
+        var modDirectory = Environment.GetEnvironmentVariable("PALWORLD_FTVMODCONTROLLER_DIR");
+        if (string.IsNullOrWhiteSpace(modDirectory))
+            return;
+        var scripts = Path.Combine(modDirectory, "Scripts");
+        Assert.True(File.Exists(Path.Combine(scripts, "store.lua")), $"store.lua not found under {scripts}");
+
+        var call = new System.Text.RegularExpressions.Regex(@"\bstore\.save\(\s*""([^""]+)""");
+        var saved = Directory.EnumerateFiles(scripts, "*.lua", SearchOption.AllDirectories)
+            .SelectMany(file => call.Matches(File.ReadAllText(file)).Select(match => match.Groups[1].Value + ".lua"))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Assert.NotEmpty(saved);
+
+        var listed = LocalClientSyncSession.KnownModSaveFiles["FTVModController"];
+        Assert.Empty(saved.Except(listed, StringComparer.OrdinalIgnoreCase));
+        Assert.Empty(listed.Except(saved, StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Notice_groups_paths_by_reason_and_keeps_errors_separate()
     {
         var text = MainWindow.FormatLocalClientSyncNotice(
