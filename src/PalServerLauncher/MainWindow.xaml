@@ -9,7 +9,7 @@
         xmlns:logging="clr-namespace:PalServerLauncher.Logging"
         xmlns:loc="clr-namespace:PalServerLauncher.Localization;assembly=PalServerLauncher.Localization"
         mc:Ignorable="d"
-        Title="{x:Static loc:Strings.Common_AppName}" Height="720" Width="1240" MinWidth="760" MinHeight="480"
+        Title="{x:Static loc:Strings.Common_AppName}" Height="720" Width="1320" MinWidth="760" MinHeight="480"
         Icon="logo.png"
         Background="{x:Static local:Theme.Window}" Foreground="{x:Static local:Theme.Text}"
         FontFamily="Segoe UI" FontSize="{x:Static local:Metrics.FontBody}"
