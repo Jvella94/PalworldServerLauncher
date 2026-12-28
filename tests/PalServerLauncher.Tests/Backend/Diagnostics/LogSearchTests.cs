@@ -29,11 +29,11 @@ public class LogSearchTests
         Assert.True(LogSearch.Matches("bAcKuP", entry));
     }
 
-    [Fact]
-    public void A_substring_matches_mid_word()
-    {
-        Assert.True(LogSearch.Matches("ackup", Entry(LogChannel.General, LogLevel.Info, "Backup complete")));
-    }
+    [Theory]
+    [InlineData("ackup")]       // a substring matches mid-word
+    [InlineData("  backup  ")]  // surrounding whitespace in the query is ignored
+    public void Loose_queries_still_match(string query) =>
+        Assert.True(LogSearch.Matches(query, Entry(LogChannel.General, LogLevel.Info, "Backup complete")));
 
     [Fact]
     public void Every_token_has_to_appear_but_not_in_order_or_adjacent()
@@ -67,11 +67,5 @@ public class LogSearchTests
         // CJK carries no word breaks, so the whole query is a single token by definition.
         Assert.True(LogSearch.Matches("備份", Entry(LogChannel.General, LogLevel.Info, "備份完成")));
         Assert.False(LogSearch.Matches("重啟", Entry(LogChannel.General, LogLevel.Info, "備份完成")));
-    }
-
-    [Fact]
-    public void Surrounding_whitespace_in_the_query_is_ignored()
-    {
-        Assert.True(LogSearch.Matches("  backup  ", Entry(LogChannel.General, LogLevel.Info, "Backup complete")));
     }
 }

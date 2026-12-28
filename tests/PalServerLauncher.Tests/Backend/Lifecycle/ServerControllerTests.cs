@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Logging;
+using PalServerLauncher.Tests.Support;
 
 namespace PalServerLauncher.Tests.Backend.Lifecycle;
 
@@ -10,272 +11,195 @@ public class ServerControllerTests
     [Fact]
     public async Task Client_only_mod_is_not_activated_while_server_mods_remain_active()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-client-only-active-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(root);
-        try
+        using var tempDir = new TempDirectory("pal-client-only-active");
+        var root = tempDir.Path;
+        var logger = new Logger(false, Path.Combine(root, "logs"));
+        var clientOnly = new ModEntry
         {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            var clientOnly = new ModEntry
-            {
-                ModName = "ClientOnly", WorkshopId = "111", Enabled = true, ClientOnly = true,
-            };
-            var serverMod = new ModEntry { ModName = "Server", WorkshopId = "222", Enabled = true };
-            var config = new LauncherConfig
-            {
-                ServerRoot = root,
-                ModsEnabled = true,
-                SyncWorkshopModsOnLaunch = false,
-                Mods = [clientOnly, serverMod],
-            };
-            using var controller = new ServerController(config, logger);
-            foreach (var (mod, package) in new[] { (clientOnly, "ClientPackage"), (serverMod, "ServerPackage") })
-            {
-                var folder = Path.Combine(controller.ModService.WorkshopDir, mod.WorkshopId);
-                Directory.CreateDirectory(folder);
-                File.WriteAllText(Path.Combine(folder, "Info.json"),
-                    $$"""{"PackageName":"{{package}}","InstallRule":[{"IsServer":true}]}""");
-            }
-
-            await controller.UpdateWorkshopModsAsync();
-
-            var settings = File.ReadAllText(controller.ModService.PalModSettingsPath);
-            Assert.DoesNotContain("ActiveModList=ClientPackage", settings);
-            Assert.Contains("ActiveModList=ServerPackage", settings);
+            ModName = "ClientOnly", WorkshopId = "111", Enabled = true, ClientOnly = true,
+        };
+        var serverMod = new ModEntry { ModName = "Server", WorkshopId = "222", Enabled = true };
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            ModsEnabled = true,
+            SyncWorkshopModsOnLaunch = false,
+            Mods = [clientOnly, serverMod],
+        };
+        using var controller = new ServerController(config, logger);
+        foreach (var (mod, package) in new[] { (clientOnly, "ClientPackage"), (serverMod, "ServerPackage") })
+        {
+            var folder = Path.Combine(controller.ModService.WorkshopDir, mod.WorkshopId);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Info.json"),
+                $$"""{"PackageName":"{{package}}","InstallRule":[{"IsServer":true}]}""");
         }
-        finally { Directory.Delete(root, recursive: true); }
+
+        await controller.UpdateWorkshopModsAsync();
+
+        var settings = File.ReadAllText(controller.ModService.PalModSettingsPath);
+        Assert.DoesNotContain("ActiveModList=ClientPackage", settings);
+        Assert.Contains("ActiveModList=ServerPackage", settings);
     }
 
     [Fact]
     public async Task Client_only_installed_mod_syncs_when_server_mods_are_disabled()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-client-only-sync-{Guid.NewGuid():N}");
+        using var tempDir = new TempDirectory("pal-client-only-sync", create: false);
+        var root = tempDir.Path;
         var client = Path.Combine(root, "client");
         Directory.CreateDirectory(root);
-        try
+        var logger = new Logger(false, Path.Combine(root, "logs"));
+        var mod = new ModEntry
         {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            var mod = new ModEntry
-            {
-                ModName = "ClientOnly", FolderName = "ClientOnly", Source = "Nexus",
-                Enabled = false, ClientOnly = true, SyncToLocalClient = false,
-            };
-            var config = new LauncherConfig
-            {
-                ServerRoot = root,
-                ModsEnabled = false,
-                SyncModsToLocalClient = true,
-                LocalClientModsDirectory = client,
-                Mods = [mod],
-            };
-            using var controller = new ServerController(config, logger);
-            var source = Path.Combine(controller.ModService.WorkshopDir, mod.FolderName);
-            Directory.CreateDirectory(source);
-            File.WriteAllText(Path.Combine(source, "ClientOnly.pak"), "client package");
+            ModName = "ClientOnly", FolderName = "ClientOnly", Source = "Nexus",
+            Enabled = false, ClientOnly = true, SyncToLocalClient = false,
+        };
+        var config = new LauncherConfig
+        {
+            ServerRoot = root,
+            ModsEnabled = false,
+            SyncModsToLocalClient = true,
+            LocalClientModsDirectory = client,
+            Mods = [mod],
+        };
+        using var controller = new ServerController(config, logger);
+        var source = Path.Combine(controller.ModService.WorkshopDir, mod.FolderName);
+        Directory.CreateDirectory(source);
+        File.WriteAllText(Path.Combine(source, "ClientOnly.pak"), "client package");
 
-            await controller.UpdateWorkshopModsAsync();
+        await controller.UpdateWorkshopModsAsync();
 
-            var synced = Path.Combine(client, "Pal", "Content", "Paks", "~mods", "ClientOnly.pak");
-            Assert.Equal("client package", File.ReadAllText(synced));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        var synced = Path.Combine(client, "Pal", "Content", "Paks", "~mods", "ClientOnly.pak");
+        Assert.Equal("client package", File.ReadAllText(synced));
     }
 
-    [Fact]
-    public async Task Disabled_client_only_workshop_mod_remains_a_launch_download_candidate()
+    /// <summary>A client-only Workshop mod is downloaded on launch only when local client sync is on, whether or not
+    /// it or server mods are enabled. Reaching the download step without a Steam account logs "no Steam account is
+    /// connected", which is the observable sign the mod was a download candidate.</summary>
+    [Theory]
+    [InlineData(true, false, true, true)]    // disabled mod, sync on: still a download candidate
+    [InlineData(false, false, false, false)] // sync off: not downloaded
+    [InlineData(true, true, false, false)]   // enabled mod, sync off: not downloaded
+    public async Task Client_only_workshop_mod_is_downloaded_only_with_local_sync(
+        bool modsEnabled, bool modEnabled, bool syncToClient, bool downloaded)
     {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-client-only-download-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(root);
-        try
+        using var tempDir = new TempDirectory("pal-client-only-download");
+        var logger = new Logger(false, tempDir.Combine("logs"));
+        var config = new LauncherConfig
         {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            var config = new LauncherConfig
+            ServerRoot = tempDir.Path,
+            ModsEnabled = modsEnabled,
+            SyncWorkshopModsOnLaunch = true,
+            SyncModsToLocalClient = syncToClient,
+            Mods = [new ModEntry
             {
-                ServerRoot = root,
-                ModsEnabled = true,
-                SyncWorkshopModsOnLaunch = true,
-                SyncModsToLocalClient = true,
-                Mods = [new ModEntry
-                {
-                    ModName = "ClientOnly", WorkshopId = "123", Enabled = false, ClientOnly = true,
-                }],
-            };
-            using var controller = new ServerController(config, logger);
+                ModName = "ClientOnly", WorkshopId = "123", Enabled = modEnabled, ClientOnly = true,
+            }],
+        };
+        using var controller = new ServerController(config, logger);
 
-            await controller.UpdateWorkshopModsAsync();
+        await controller.UpdateWorkshopModsAsync();
 
-            Assert.Contains("no Steam account is connected", File.ReadAllText(logger.FilePath));
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public async Task Client_only_workshop_mod_is_not_downloaded_when_local_sync_is_disabled()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-client-only-no-sync-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(root);
-        try
-        {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            var config = new LauncherConfig
-            {
-                ServerRoot = root,
-                ModsEnabled = false,
-                SyncWorkshopModsOnLaunch = true,
-                SyncModsToLocalClient = false,
-                Mods = [new ModEntry
-                {
-                    ModName = "ClientOnly", WorkshopId = "123", Enabled = false, ClientOnly = true,
-                }],
-            };
-            using var controller = new ServerController(config, logger);
-
-            await controller.UpdateWorkshopModsAsync();
-
-            Assert.DoesNotContain("no Steam account is connected", File.ReadAllText(logger.FilePath));
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
-    [Fact]
-    public async Task Enabled_client_only_workshop_mod_is_not_downloaded_when_local_sync_is_disabled()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-client-only-enabled-no-sync-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(root);
-        try
-        {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            var config = new LauncherConfig
-            {
-                ServerRoot = root,
-                ModsEnabled = true,
-                SyncWorkshopModsOnLaunch = true,
-                SyncModsToLocalClient = false,
-                Mods = [new ModEntry
-                {
-                    ModName = "ClientOnly", WorkshopId = "123", Enabled = true, ClientOnly = true,
-                }],
-            };
-            using var controller = new ServerController(config, logger);
-
-            await controller.UpdateWorkshopModsAsync();
-
-            Assert.DoesNotContain("no Steam account is connected", File.ReadAllText(logger.FilePath));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        Assert.Equal(downloaded, File.ReadAllText(logger.FilePath).Contains("no Steam account is connected"));
     }
 
     [Fact]
     public async Task Loose_paks_do_not_produce_missing_info_json_warnings()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-mod-sync-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(root);
-        try
+        using var tempDir = new TempDirectory("pal-mod-sync");
+        var root = tempDir.Path;
+        var logger = new Logger(false, Path.Combine(root, "logs"));
+        var config = new LauncherConfig
         {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            var config = new LauncherConfig
-            {
-                ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false,
-                Mods =
-                [
-                    new ModEntry { ModName = "RawPak", FolderName = "RawPak", Source = "Nexus", ExternalId = "42" },
-                    new ModEntry { ModName = "MissingWorkshop", WorkshopId = "123", Source = "Steam" },
-                ],
-            };
-            using var controller = new ServerController(config, logger);
-            Directory.CreateDirectory(controller.ModService.LoosePaksDir);
-            File.WriteAllText(Path.Combine(controller.ModService.LoosePaksDir, "RawPak.pak"), "pak");
+            ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false,
+            Mods =
+            [
+                new ModEntry { ModName = "RawPak", FolderName = "RawPak", Source = "Nexus", ExternalId = "42" },
+                new ModEntry { ModName = "MissingWorkshop", WorkshopId = "123", Source = "Steam" },
+            ],
+        };
+        using var controller = new ServerController(config, logger);
+        Directory.CreateDirectory(controller.ModService.LoosePaksDir);
+        File.WriteAllText(Path.Combine(controller.ModService.LoosePaksDir, "RawPak.pak"), "pak");
 
-            await controller.UpdateWorkshopModsAsync();
+        await controller.UpdateWorkshopModsAsync();
 
-            var log = File.ReadAllText(logger.FilePath);
-            Assert.DoesNotContain("Mod 'RawPak' has no readable Info.json", log);
-            Assert.Contains("Mod 'MissingWorkshop' has no readable Info.json", log);
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        var log = File.ReadAllText(logger.FilePath);
+        Assert.DoesNotContain("Mod 'RawPak' has no readable Info.json", log);
+        Assert.Contains("Mod 'MissingWorkshop' has no readable Info.json", log);
     }
 
     [Fact]
     public async Task Previously_forced_mod_is_not_activated_without_a_clean_original()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-force-sync-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(root);
-        try
+        using var tempDir = new TempDirectory("pal-force-sync");
+        var root = tempDir.Path;
+        var logger = new Logger(false, Path.Combine(root, "logs"));
+        var config = new LauncherConfig
         {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            var config = new LauncherConfig
-            {
-                ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false,
-                Mods = [new ModEntry { ModName = "Forced", WorkshopId = "123", ForceServerInstall = true }],
-            };
-            using var controller = new ServerController(config, logger);
-            var folder = Path.Combine(controller.ModService.WorkshopDir, "123");
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "Info.json"),
-                """{"PackageName":"ForcedPackage","InstallRule":[{"IsServer":true}]}""");
+            ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false,
+            Mods = [new ModEntry { ModName = "Forced", WorkshopId = "123", ForceServerInstall = true }],
+        };
+        using var controller = new ServerController(config, logger);
+        var folder = Path.Combine(controller.ModService.WorkshopDir, "123");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "Info.json"),
+            """{"PackageName":"ForcedPackage","InstallRule":[{"IsServer":true}]}""");
 
-            await controller.UpdateWorkshopModsAsync();
+        await controller.UpdateWorkshopModsAsync();
 
-            Assert.DoesNotContain("ActiveModList=ForcedPackage",
-                File.ReadAllText(controller.ModService.PalModSettingsPath));
-            Assert.True(config.Mods[0].ForceServerInstall);
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        Assert.DoesNotContain("ActiveModList=ForcedPackage",
+            File.ReadAllText(controller.ModService.PalModSettingsPath));
+        Assert.True(config.Mods[0].ForceServerInstall);
     }
 
     [Fact]
     public async Task Previously_forced_local_mod_is_not_activated_without_an_original()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-local-force-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(root);
-        try
+        using var tempDir = new TempDirectory("pal-local-force");
+        var root = tempDir.Path;
+        var logger = new Logger(false, Path.Combine(root, "logs"));
+        var mod = new ModEntry { ModName = "Local", FolderName = "Local", Source = "Local", ForceServerInstall = true };
+        var config = new LauncherConfig
         {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            var mod = new ModEntry { ModName = "Local", FolderName = "Local", Source = "Local", ForceServerInstall = true };
-            var config = new LauncherConfig
-            {
-                ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false, Mods = [mod],
-            };
-            using var controller = new ServerController(config, logger);
-            var folder = Path.Combine(controller.ModService.WorkshopDir, "Local");
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "Info.json"),
-                """{"PackageName":"LocalPackage","InstallRule":[{"IsServer":true}]}""");
+            ServerRoot = root, ModsEnabled = true, SyncWorkshopModsOnLaunch = false, Mods = [mod],
+        };
+        using var controller = new ServerController(config, logger);
+        var folder = Path.Combine(controller.ModService.WorkshopDir, "Local");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "Info.json"),
+            """{"PackageName":"LocalPackage","InstallRule":[{"IsServer":true}]}""");
 
-            await controller.UpdateWorkshopModsAsync();
+        await controller.UpdateWorkshopModsAsync();
 
-            Assert.DoesNotContain("ActiveModList=LocalPackage",
-                File.ReadAllText(controller.ModService.PalModSettingsPath));
-            Assert.True(mod.ForceServerInstall);
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        Assert.DoesNotContain("ActiveModList=LocalPackage",
+            File.ReadAllText(controller.ModService.PalModSettingsPath));
+        Assert.True(mod.ForceServerInstall);
     }
 
     [Fact]
     public void Restore_original_workshop_info_requires_readable_metadata()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"pal-restore-info-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(root);
-        try
-        {
-            var logger = new Logger(false, Path.Combine(root, "logs"));
-            using var controller = new ServerController(new LauncherConfig { ServerRoot = root }, logger);
-            var destination = Path.Combine(controller.ModService.WorkshopDir, "123", "Info.json");
-            var original = Path.Combine(new SteamCmd(root).WorkshopContentDir("123"), "Info.json");
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            Directory.CreateDirectory(Path.GetDirectoryName(original)!);
-            const string forced = """{"PackageName":"Test","InstallRule":[{"IsServer":true}]}""";
-            const string clean = """{"PackageName":"Test","InstallRule":[{"IsServer":false}]}""";
-            File.WriteAllText(destination, forced);
-            File.WriteAllText(original, "invalid");
+        using var tempDir = new TempDirectory("pal-restore-info");
+        var root = tempDir.Path;
+        var logger = new Logger(false, Path.Combine(root, "logs"));
+        using var controller = new ServerController(new LauncherConfig { ServerRoot = root }, logger);
+        var destination = Path.Combine(controller.ModService.WorkshopDir, "123", "Info.json");
+        var original = Path.Combine(new SteamCmd(root).WorkshopContentDir("123"), "Info.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(original)!);
+        const string forced = """{"PackageName":"Test","InstallRule":[{"IsServer":true}]}""";
+        const string clean = """{"PackageName":"Test","InstallRule":[{"IsServer":false}]}""";
+        File.WriteAllText(destination, forced);
+        File.WriteAllText(original, "invalid");
 
-            Assert.False(controller.RestoreOriginalModInfoCore("123"));
-            Assert.Equal(forced, File.ReadAllText(destination));
+        Assert.False(controller.RestoreOriginalModInfoCore("123"));
+        Assert.Equal(forced, File.ReadAllText(destination));
 
-            File.WriteAllText(original, clean);
-            Assert.True(controller.RestoreOriginalModInfoCore("123"));
-            Assert.Equal(clean, File.ReadAllText(destination));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        File.WriteAllText(original, clean);
+        Assert.True(controller.RestoreOriginalModInfoCore("123"));
+        Assert.Equal(clean, File.ReadAllText(destination));
     }
 
     [Fact]
@@ -409,11 +333,11 @@ public class ServerControllerTests
             ServerController.Redact($"/moderator {password} please", password));
     }
 
-    [Fact]
-    public void Redact_blanks_every_occurrence_in_one_line()
-    {
-        Assert.Equal("*** and ***", ServerController.Redact("hunter2hunter2 and hunter2hunter2", "hunter2hunter2"));
-    }
+    [Theory]
+    [InlineData("hunter2hunter2 and hunter2hunter2", "hunter2hunter2", "*** and ***")] // every occurrence in one line
+    [InlineData("login PASSWORD1", "password1", "login PASSWORD1")]                   // case-sensitive, like the password
+    public void Redact_blanks_exact_matches_of_the_secret(string line, string secret, string expected) =>
+        Assert.Equal(expected, ServerController.Redact(line, secret));
 
     [Theory]
     [InlineData(null)]
@@ -425,12 +349,6 @@ public class ServerControllerTests
         const string line = "Server started, short 1234567 password";
 
         Assert.Equal(line, ServerController.Redact(line, secret));
-    }
-
-    [Fact]
-    public void Redact_is_case_sensitive_because_the_password_is()
-    {
-        Assert.Equal("login PASSWORD1", ServerController.Redact("login PASSWORD1", "password1"));
     }
 
     [Fact]

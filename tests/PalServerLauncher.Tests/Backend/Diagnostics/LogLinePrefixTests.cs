@@ -78,11 +78,17 @@ public class LogLinePrefixTests
         Assert.Equal(line, rest);
     }
 
-    [Fact]
-    public void Vanilla_chat_loses_its_marker()
-    {
-        Assert.Equal("<SSyl> Testing", LogLinePrefix.StripChatMarkers("[CHAT] <SSyl> Testing"));
-    }
+    /// <summary>The leading chat markers are stripped and nothing else: the scan stops at the first bracket it
+    /// doesn't recognize, which protects the speaker's identity, and a message body is never scanned, so a
+    /// typed "[CHAT]" stays typed.</summary>
+    [Theory]
+    [InlineData("[CHAT] <SSyl> Testing", "<SSyl> Testing")]                                          // vanilla chat loses its marker
+    [InlineData("[Chat::Global]['info' (UserId=abc)]: hi", "[Global] ['info' (UserId=abc)]: hi")]   // bracketed speaker survives
+    [InlineData("[CHAT] <SSyl> [CHAT] [Chat::Global] hi", "<SSyl> [CHAT] [Chat::Global] hi")]       // can't strip own message
+    [InlineData("[Chat::]['SSyl']: hi", "['SSyl']: hi")]                                             // empty channel dropped
+    [InlineData("<SSyl> Testing", "<SSyl> Testing")]                                                 // no marker, untouched
+    public void Chat_markers_are_stripped_from_the_front_only(string line, string expected) =>
+        Assert.Equal(expected, LogLinePrefix.StripChatMarkers(line));
 
     [Theory]
     [InlineData("Global")]
@@ -106,34 +112,6 @@ public class LogLinePrefixTests
     {
         Assert.Equal("[Global] ['SSyl' (UserId=abc)]: Test",
             LogLinePrefix.StripChatMarkers($"[20:03:50][{level}] [Chat::Global]['SSyl' (UserId=abc)]: Test"));
-    }
-
-    [Fact]
-    public void The_bracketed_speaker_survives_the_scan()
-    {
-        // The scan stops at the first bracket it doesn't recognize, which is what protects the player identity.
-        Assert.Equal("[Global] ['info' (UserId=abc)]: hi",
-            LogLinePrefix.StripChatMarkers("[Chat::Global]['info' (UserId=abc)]: hi"));
-    }
-
-    [Fact]
-    public void A_player_cannot_strip_their_own_message_by_naming_themselves_a_marker()
-    {
-        // A message body is never scanned, only the leading brackets, so a typed "[CHAT]" stays typed.
-        Assert.Equal("<SSyl> [CHAT] [Chat::Global] hi",
-            LogLinePrefix.StripChatMarkers("[CHAT] <SSyl> [CHAT] [Chat::Global] hi"));
-    }
-
-    [Fact]
-    public void An_empty_channel_is_dropped_rather_than_rendered_as_empty_brackets()
-    {
-        Assert.Equal("['SSyl']: hi", LogLinePrefix.StripChatMarkers("[Chat::]['SSyl']: hi"));
-    }
-
-    [Fact]
-    public void A_chat_line_with_no_marker_is_untouched()
-    {
-        Assert.Equal("<SSyl> Testing", LogLinePrefix.StripChatMarkers("<SSyl> Testing"));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using PalServerLauncher.Core;
+using PalServerLauncher.Tests.Support;
 
 namespace PalServerLauncher.Tests.Backend.Lifecycle;
 
@@ -16,32 +17,19 @@ public class ProcessScannerTests
     [Fact]
     public void ExpectedExePath_follows_a_legacy_install_folder()
     {
-        var root = Path.Combine(Path.GetTempPath(), $"pal_scan_{Guid.NewGuid():N}");
+        using var tempDir = new TempDirectory("pal_scan", create: false);
+        var root = tempDir.Path;
         Directory.CreateDirectory(Path.Combine(root, "palworlddedicatedserver"));
-        try
-        {
-            Assert.Equal(
-                Path.Combine(root, "palworlddedicatedserver", "Pal", "Binaries", "Win64", "PalServer-Win64-Shipping-Cmd.exe"),
-                ProcessScanner.ExpectedExePath(root));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        Assert.Equal(
+            Path.Combine(root, "palworlddedicatedserver", "Pal", "Binaries", "Win64", "PalServer-Win64-Shipping-Cmd.exe"),
+            ProcessScanner.ExpectedExePath(root));
     }
 
-    [Fact]
-    public void IsUnder_true_for_nested_path()
-    {
-        Assert.True(ProcessScanner.IsUnder(
-            @"D:\Palworld\server\Pal\Binaries\Win64\PalServer-Win64-Shipping-Cmd.exe",
-            @"D:\Palworld"));
-    }
-
-    [Fact]
-    public void IsUnder_is_case_insensitive()
-    {
-        Assert.True(ProcessScanner.IsUnder(
-            @"d:\palworld\SERVER\x.exe",
-            @"D:\Palworld"));
-    }
+    [Theory]
+    [InlineData(@"D:\Palworld\server\Pal\Binaries\Win64\PalServer-Win64-Shipping-Cmd.exe")] // nested path
+    [InlineData(@"d:\palworld\SERVER\x.exe")]                                                // case-insensitive
+    public void IsUnder_true_for_paths_inside_the_root(string path) =>
+        Assert.True(ProcessScanner.IsUnder(path, @"D:\Palworld"));
 
     [Fact]
     public void IsUnder_respects_folder_boundary_no_prefix_bleed()
@@ -74,20 +62,13 @@ public class ProcessScannerTests
             ProcessScanner.ClassifyServerPath(@"d:\palworld\SERVER\x.exe", @"D:\Palworld"));
     }
 
-    [Fact]
-    public void ClassifyServerPath_foreign_when_outside_root()
-    {
-        Assert.Equal(ProcessScanner.ServerOwnership.Foreign,
-            ProcessScanner.ClassifyServerPath(@"C:\OtherServers\Palworld\x.exe", @"D:\Palworld"));
-    }
-
-    [Fact]
-    public void ClassifyServerPath_foreign_for_prefix_sibling_not_under_root()
-    {
-        // A sibling that shares a name prefix is a different install -> Foreign, not Managed (multi-server safety).
-        Assert.Equal(ProcessScanner.ServerOwnership.Foreign,
-            ProcessScanner.ClassifyServerPath(@"D:\Palworld2\server\x.exe", @"D:\Palworld"));
-    }
+    /// <summary>A sibling that shares a name prefix is a different install, so Foreign, not Managed
+    /// (multi-server safety).</summary>
+    [Theory]
+    [InlineData(@"C:\OtherServers\Palworld\x.exe")] // outside the root
+    [InlineData(@"D:\Palworld2\server\x.exe")]      // prefix sibling, not under the root
+    public void ClassifyServerPath_foreign_when_not_under_root(string path) =>
+        Assert.Equal(ProcessScanner.ServerOwnership.Foreign, ProcessScanner.ClassifyServerPath(path, @"D:\Palworld"));
 
     [Theory]
     [InlineData(null)]

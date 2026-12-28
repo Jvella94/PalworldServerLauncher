@@ -1,5 +1,6 @@
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
+using PalServerLauncher.Tests.Support;
 
 namespace PalServerLauncher.Tests.Backend.Lifecycle;
 
@@ -8,34 +9,22 @@ public class ServerImporterTests
     [Fact]
     public void LooksLikeServerInstall_true_when_the_server_exe_is_present()
     {
-        var dir = Path.Combine(Path.GetTempPath(), $"import_ok_{Guid.NewGuid():N}");
-        try
-        {
-            var exeDir = Path.Combine(dir, "Pal", "Binaries", "Win64");
-            Directory.CreateDirectory(exeDir);
-            File.WriteAllText(Path.Combine(exeDir, ProcessScanner.ServerProcessName + ".exe"), "");
+        using var tempDir = new TempDirectory("import_ok", create: false);
+        var dir = tempDir.Path;
+        var exeDir = Path.Combine(dir, "Pal", "Binaries", "Win64");
+        Directory.CreateDirectory(exeDir);
+        File.WriteAllText(Path.Combine(exeDir, ProcessScanner.ServerProcessName + ".exe"), "");
 
-            Assert.True(ServerImporter.LooksLikeServerInstall(dir));
-        }
-        finally
-        {
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-        }
+        Assert.True(ServerImporter.LooksLikeServerInstall(dir));
     }
 
     [Fact]
     public void LooksLikeServerInstall_false_for_a_folder_without_the_exe()
     {
-        var dir = Path.Combine(Path.GetTempPath(), $"import_bad_{Guid.NewGuid():N}");
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(dir, "Pal", "Binaries", "Win64")); // structure but no exe
-            Assert.False(ServerImporter.LooksLikeServerInstall(dir));
-        }
-        finally
-        {
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-        }
+        using var tempDir = new TempDirectory("import_bad", create: false);
+        var dir = tempDir.Path;
+        Directory.CreateDirectory(Path.Combine(dir, "Pal", "Binaries", "Win64")); // structure but no exe
+        Assert.False(ServerImporter.LooksLikeServerInstall(dir));
     }
 
     [Theory]

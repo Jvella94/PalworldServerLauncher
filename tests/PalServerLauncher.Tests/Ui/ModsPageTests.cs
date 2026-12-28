@@ -13,6 +13,8 @@ using PalServerLauncher.Core;
 using PalServerLauncher.Logging;
 using PalServerLauncher.Rest;
 using PalServerLauncher.Views;
+using static PalServerLauncher.Tests.Support.UiTree;
+using PalServerLauncher.Tests.Support;
 
 namespace PalServerLauncher.Tests.Ui;
 
@@ -972,49 +974,42 @@ internal static class ModsPageTestAssertions
 
     private static void AssertUe4ssSourceStatus(Logger logger)
     {
-        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        using var tempDir = new TempDirectory("pal-test", create: false);
+        var root = tempDir.Path;
         var config = new LauncherConfig { ServerRoot = root, Ue4ssNexusFileId = 123, Ue4ssNexusVersion = "4.0" };
         var service = new ModService(root, logger);
-        try
-        {
-            Directory.CreateDirectory(service.CustomUe4ssDir);
-            File.WriteAllText(service.CustomUe4ssLoaderPath, "");
-            var editor = new ModsDialog(new Window(), config, logger, service,
-                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
-                () => Task.CompletedTask, () => { }, () => { });
-            var status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
-            Assert.Contains("Nexus", status.Text);
-            Assert.DoesNotContain("manually", status.Text, StringComparison.OrdinalIgnoreCase);
+        Directory.CreateDirectory(service.CustomUe4ssDir);
+        File.WriteAllText(service.CustomUe4ssLoaderPath, "");
+        var editor = new ModsDialog(new Window(), config, logger, service,
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        var status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
+        Assert.Contains("Nexus", status.Text);
+        Assert.DoesNotContain("manually", status.Text, StringComparison.OrdinalIgnoreCase);
 
-            config.Ue4ssNexusFileId = 0;
-            editor = new ModsDialog(new Window(), config, logger, service,
-                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
-                () => Task.CompletedTask, () => { }, () => { });
-            status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
-            Assert.Contains("manually", status.Text, StringComparison.OrdinalIgnoreCase);
+        config.Ue4ssNexusFileId = 0;
+        editor = new ModsDialog(new Window(), config, logger, service,
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
+        Assert.Contains("manually", status.Text, StringComparison.OrdinalIgnoreCase);
 
-            config.Ue4ssNexusFileId = 123;
-            Directory.CreateDirectory(service.Ue4ssModsDir);
-            editor = new ModsDialog(new Window(), config, logger, service,
-                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
-                () => Task.CompletedTask, () => { }, () => { });
-            status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
-            Assert.Contains("Conflict", status.Text);
+        config.Ue4ssNexusFileId = 123;
+        Directory.CreateDirectory(service.Ue4ssModsDir);
+        editor = new ModsDialog(new Window(), config, logger, service,
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
+        Assert.Contains("Conflict", status.Text);
 
-            Directory.Delete(service.CustomUe4ssDir, recursive: true);
-            Directory.Delete(service.Ue4ssModsDir, recursive: true);
-            editor = new ModsDialog(new Window(), config, logger, service,
-                (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
-                () => Task.CompletedTask, () => { }, () => { });
-            status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
-            Assert.Contains("Not installed", status.Text);
-            Assert.DoesNotContain("Nexus", status.Text);
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-                Directory.Delete(root, recursive: true);
-        }
+        Directory.Delete(service.CustomUe4ssDir, recursive: true);
+        Directory.Delete(service.Ue4ssModsDir, recursive: true);
+        editor = new ModsDialog(new Window(), config, logger, service,
+            (_, _) => Task.FromResult(false), _ => Task.FromResult(false),
+            () => Task.CompletedTask, () => { }, () => { });
+        status = Descendants(editor).OfType<TextBlock>().Single(text => text.Text.StartsWith("UE4SS:"));
+        Assert.Contains("Not installed", status.Text);
+        Assert.DoesNotContain("Nexus", status.Text);
     }
 
     private static void AssertFrameworkNexusErrorsAreShown(Logger logger)
@@ -1587,16 +1582,6 @@ internal static class ModsPageTestAssertions
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
-        }
-    }
-
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
-    {
-        foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
-        {
-            yield return child;
-            foreach (var descendant in Descendants(child))
-                yield return descendant;
         }
     }
 }

@@ -1,4 +1,5 @@
 using PalServerLauncher.Config;
+using PalServerLauncher.Tests.Support;
 
 namespace PalServerLauncher.Tests.Backend.Lifecycle;
 
@@ -14,14 +15,10 @@ public class ServerFolderResolverTests
     [Fact]
     public void Resolve_uses_the_new_name_when_no_legacy_folder_is_there()
     {
-        var root = NewRoot();
-        Directory.CreateDirectory(root);
-        try
-        {
-            Assert.Equal("PalServer", LauncherConfig.ResolveServerFolder(root));
-            Assert.Equal(Path.Combine(root, "PalServer"), LauncherConfig.ServerDir(root));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        using var tempDir = new TempDirectory("pal-test");
+        var root = tempDir.Path;
+        Assert.Equal("PalServer", LauncherConfig.ResolveServerFolder(root));
+        Assert.Equal(Path.Combine(root, "PalServer"), LauncherConfig.ServerDir(root));
     }
 
     [Fact]
@@ -38,56 +35,28 @@ public class ServerFolderResolverTests
     [InlineData("PALWORLDdedicatedSERVER")]
     public void Resolve_reports_the_real_casing_whatever_it_is(string onDisk)
     {
-        var root = NewRoot();
+        using var tempDir = new TempDirectory("pal-test", create: false);
+        var root = tempDir.Path;
         Directory.CreateDirectory(Path.Combine(root, onDisk));
-        try
-        {
-            Assert.Equal(onDisk, LauncherConfig.ResolveServerFolder(root));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        Assert.Equal(onDisk, LauncherConfig.ResolveServerFolder(root));
     }
 
-    /// <summary>Existence decides, not whether a server is installed. A legacy folder holding a broken install (or
-    /// only saves) has to be repaired in place, never abandoned for a fresh install under the new name.</summary>
-    [Fact]
-    public void Resolve_honors_a_legacy_folder_with_no_server_exe_in_it()
+    /// <summary>Which folder wins when something is already under the root. Existence decides, not whether a server
+    /// is installed: a legacy folder holding a broken install (or only saves) is repaired in place, and an empty
+    /// leftover still wins, because pinning a user to the old name is cosmetic where guessing wrong the other way
+    /// risks stranding a world.</summary>
+    [Theory]
+    [InlineData("palworlddedicatedserver", @"palworlddedicatedserver\Pal\Saved\SaveGames\0\ABC")]   // saves, no server exe
+    [InlineData("palworlddedicatedserver", "palworlddedicatedserver")]                               // empty legacy folder
+    [InlineData("palworlddedicatedserver", "palworlddedicatedserver", "PalServer")]                  // legacy beats new name
+    public void Resolve_picks_the_folder_from_what_exists(string expected, params string[] folders)
     {
-        var root = NewRoot();
-        Directory.CreateDirectory(Path.Combine(root, "palworlddedicatedserver", "Pal", "Saved", "SaveGames", "0", "ABC"));
-        try
-        {
-            Assert.Equal("palworlddedicatedserver", LauncherConfig.ResolveServerFolder(root));
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
+        using var root = new TempDirectory("pal_root");
+        foreach (var folder in folders)
+            Directory.CreateDirectory(root.Combine(folder));
 
-    /// <summary>An empty leftover still wins: the user deleted their install, and pinning them to the old name is
-    /// cosmetic, where guessing wrong the other way risks stranding a world.</summary>
-    [Fact]
-    public void Resolve_honors_an_empty_legacy_folder()
-    {
-        var root = NewRoot();
-        Directory.CreateDirectory(Path.Combine(root, "palworlddedicatedserver"));
-        try
-        {
-            Assert.Equal("palworlddedicatedserver", LauncherConfig.ResolveServerFolder(root));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        Assert.Equal(expected, LauncherConfig.ResolveServerFolder(root));
     }
-
-    [Fact]
-    public void Resolve_prefers_the_legacy_folder_when_both_exist()
-    {
-        var root = NewRoot();
-        Directory.CreateDirectory(Path.Combine(root, "palworlddedicatedserver"));
-        Directory.CreateDirectory(Path.Combine(root, "PalServer"));
-        try
-        {
-            Assert.Equal("palworlddedicatedserver", LauncherConfig.ResolveServerFolder(root));
-        }
-        finally { Directory.Delete(root, recursive: true); }
-    }
-
     /// <summary>
     /// The expensive way to be wrong. Listing the root can fail (a root that denies list, a network share that
     /// drops) while the legacy install is right there, and answering "no legacy install" would send SteamCMD off
@@ -99,34 +68,27 @@ public class ServerFolderResolverTests
     [InlineData(typeof(IOException))]
     public void Resolve_still_finds_the_legacy_folder_when_the_root_cannot_be_listed(Type failure)
     {
-        var root = NewRoot();
+        using var tempDir = new TempDirectory("pal-test", create: false);
+        var root = tempDir.Path;
         Directory.CreateDirectory(Path.Combine(root, "palworlddedicatedserver"));
-        try
-        {
-            var resolved = LauncherConfig.ResolveServerFolder(
-                root, (_, _) => throw (Exception)Activator.CreateInstance(failure)!);
+        var resolved = LauncherConfig.ResolveServerFolder(
+            root, (_, _) => throw (Exception)Activator.CreateInstance(failure)!);
 
-            // The fallback can't report the on-disk casing, so it returns the constant. What has to hold is that
-            // the name it returns still lands on the folder that is really there.
-            Assert.Equal("PalworldDedicatedServer", resolved);
-            Assert.True(Directory.Exists(Path.Combine(root, resolved)));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        // The fallback can't report the on-disk casing, so it returns the constant. What has to hold is that
+        // the name it returns still lands on the folder that is really there.
+        Assert.Equal("PalworldDedicatedServer", resolved);
+        Assert.True(Directory.Exists(Path.Combine(root, resolved)));
     }
 
     /// <summary>The same failure with nothing there really is a fresh install, so it takes the new name.</summary>
     [Fact]
     public void Resolve_uses_the_new_name_when_listing_fails_and_no_legacy_folder_exists()
     {
-        var root = NewRoot();
-        Directory.CreateDirectory(root);
-        try
-        {
-            var resolved = LauncherConfig.ResolveServerFolder(root, (_, _) => throw new UnauthorizedAccessException());
+        using var tempDir = new TempDirectory("pal-test");
+        var root = tempDir.Path;
+        var resolved = LauncherConfig.ResolveServerFolder(root, (_, _) => throw new UnauthorizedAccessException());
 
-            Assert.Equal("PalServer", resolved);
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        Assert.Equal("PalServer", resolved);
     }
 
     /// <summary>A root that isn't a directory at all goes through the real lister, so the catch is exercised
@@ -147,13 +109,10 @@ public class ServerFolderResolverTests
     [Fact]
     public void Resolve_does_not_match_a_similarly_named_folder()
     {
-        var root = NewRoot();
+        using var tempDir = new TempDirectory("pal-test", create: false);
+        var root = tempDir.Path;
         Directory.CreateDirectory(Path.Combine(root, "PalworldDedicatedServer.old"));
         Directory.CreateDirectory(Path.Combine(root, "MyPalworldDedicatedServer"));
-        try
-        {
-            Assert.Equal("PalServer", LauncherConfig.ResolveServerFolder(root));
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        Assert.Equal("PalServer", LauncherConfig.ResolveServerFolder(root));
     }
 }

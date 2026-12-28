@@ -108,6 +108,11 @@ Tests are grouped by concern. Each folder under `tests/PalServerLauncher.Tests/`
 | `Backend/UiState` | View-model logic that runs without creating windows | `FullyQualifiedName~PalServerLauncher.Tests.Backend.UiState` |
 | `Ui` | WPF windows, pages, and dialogs (STA) | `FullyQualifiedName~PalServerLauncher.Tests.Ui` |
 
+Shared test helpers live in `Support/` (namespace `PalServerLauncher.Tests.Support`, no tests of its own): use
+`TempDirectory` for scratch folders instead of `Path.GetTempPath()` + GUID + `try/finally`, `TestMods.Service(root)`
+for a `ModService` that logs inside its temp root, and `UiTree.Descendants` (via `using static`) to walk a WPF
+logical tree. Prefer one `[Theory]` with an `[InlineData]` row per case over near-identical `[Fact]`s.
+
 Run the narrowest branch for your change, the `Backend` branch for cross-cutting backend changes, and the full
 suite before completion. Do not use folder names that match production namespaces (`Core`, `Config`, `Logging`,
 `Rest`, `Rcon`, `State`, `Views`, `ViewModels`), because they would hide those namespaces inside test code. Also avoid `Server` and `Logs`, which `.gitignore` excludes as runtime folders.

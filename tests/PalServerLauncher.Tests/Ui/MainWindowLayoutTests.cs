@@ -13,6 +13,7 @@ using PalServerLauncher.Logging;
 using PalServerLauncher.State;
 using PalServerLauncher.ViewModels;
 using PalServerLauncher.Views;
+using static PalServerLauncher.Tests.Support.UiTree;
 
 namespace PalServerLauncher.Tests.Ui;
 
@@ -605,16 +606,6 @@ public class MainWindowLayoutTests
                     Directory.Delete(config.ServerRoot, recursive: true);
             }
         });
-    }
-
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
-    {
-        foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
-        {
-            yield return child;
-            foreach (var descendant in Descendants(child))
-                yield return descendant;
-        }
     }
 
     private static T? FindVisualDescendant<T>(DependencyObject parent) where T : DependencyObject

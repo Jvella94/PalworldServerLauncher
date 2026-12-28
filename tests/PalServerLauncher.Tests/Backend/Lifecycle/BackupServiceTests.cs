@@ -4,6 +4,7 @@ using System.IO.Compression;
 using PalServerLauncher.Config;
 using PalServerLauncher.Core;
 using PalServerLauncher.Logging;
+using PalServerLauncher.Tests.Support;
 
 namespace PalServerLauncher.Tests.Backend.Lifecycle;
 
@@ -144,32 +145,28 @@ public class BackupServiceTests
     {
         // Windows blocks delete, delete-then-rename and ReplaceFile against a handle without
         // FileShare.Delete, the contention reported in issue #18.
-        var dir = Path.Combine(Path.GetTempPath(), $"pal_backup_share_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
+        using var tempDir = new TempDirectory("pal_backup_share");
+        var dir = tempDir.Path;
+        var save = Path.Combine(dir, "Level.sav");
+        var incoming = Path.Combine(dir, "Level.sav.tmp");
+        var discarded = Path.Combine(dir, "Level.sav.bak");
+        File.WriteAllText(save, "old world");
+        File.WriteAllText(incoming, "new world");
+
+        using (var archiving = BackupService.OpenForArchive(save))
         {
-            var save = Path.Combine(dir, "Level.sav");
-            var incoming = Path.Combine(dir, "Level.sav.tmp");
-            var discarded = Path.Combine(dir, "Level.sav.bak");
-            File.WriteAllText(save, "old world");
-            File.WriteAllText(incoming, "new world");
+            File.Replace(incoming, save, discarded);
 
-            using (var archiving = BackupService.OpenForArchive(save))
-            {
-                File.Replace(incoming, save, discarded);
+            File.WriteAllText(incoming, "newer world");
+            File.Delete(save);
+            File.Move(incoming, save);
 
-                File.WriteAllText(incoming, "newer world");
-                File.Delete(save);
-                File.Move(incoming, save);
-
-                // The archive copy still reads the bytes from before the swap.
-                using var reader = new StreamReader(archiving);
-                Assert.Equal("old world", reader.ReadToEnd());
-            }
-
-            Assert.Equal("newer world", File.ReadAllText(save));
+            // The archive copy still reads the bytes from before the swap.
+            using var reader = new StreamReader(archiving);
+            Assert.Equal("old world", reader.ReadToEnd());
         }
-        finally { Directory.Delete(dir, recursive: true); }
+
+        Assert.Equal("newer world", File.ReadAllText(save));
     }
 
     [Fact]
@@ -364,32 +361,26 @@ public class BackupServiceTests
     public void Only_ascii_digits_count_as_our_naming(string fileName, bool expected) =>
         Assert.Equal(expected, BackupService.IsPrunableAutoBackup(fileName));
 
-
-
     [Fact]
     public void A_blocked_rename_reports_failure_and_leaves_no_backup_behind()
     {
         // A directory on the target name blocks the move the way a scanner's handle would. Reporting
         // success here would hand the user an archive under a name nothing manages.
-        var dir = Path.Combine(Path.GetTempPath(), $"pal_promote_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var partial = Path.Combine(dir, "palworld-20260820-030000-scheduled.zip.partial");
-            var wanted = Path.Combine(dir, "palworld-20260820-030000-scheduled.zip");
-            File.WriteAllText(partial, "a complete archive");
-            Directory.CreateDirectory(wanted);
+        using var tempDir = new TempDirectory("pal_promote");
+        var dir = tempDir.Path;
+        var partial = Path.Combine(dir, "palworld-20260820-030000-scheduled.zip.partial");
+        var wanted = Path.Combine(dir, "palworld-20260820-030000-scheduled.zip");
+        File.WriteAllText(partial, "a complete archive");
+        Directory.CreateDirectory(wanted);
 
-            var service = new BackupService(new LauncherConfig { ServerRoot = dir }, new Logger(verbose: false));
-            var landed = service.PromoteArchive(partial, wanted, BackupReason.Scheduled);
+        var service = new BackupService(new LauncherConfig { ServerRoot = dir }, new Logger(verbose: false));
+        var landed = service.PromoteArchive(partial, wanted, BackupReason.Scheduled);
 
-            Assert.Null(landed);
-            // No backup under any name. The half-finished bytes go rather than sit somewhere unmanaged.
-            Assert.False(File.Exists(partial));
-            Assert.False(File.Exists(wanted + ".kept"));
-            Assert.Empty(Directory.EnumerateFiles(dir, "*.zip"));
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        Assert.Null(landed);
+        // No backup under any name. The half-finished bytes go rather than sit somewhere unmanaged.
+        Assert.False(File.Exists(partial));
+        Assert.False(File.Exists(wanted + ".kept"));
+        Assert.Empty(Directory.EnumerateFiles(dir, "*.zip"));
     }
 
     [Fact]
@@ -429,29 +420,25 @@ public class BackupServiceTests
     public void A_name_already_taken_fails_without_burning_the_retries()
     {
         // Waiting cannot free a name another archive owns, and the advice for a held file is wrong here.
-        var dir = Path.Combine(Path.GetTempPath(), $"pal_taken_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
+        using var tempDir = new TempDirectory("pal_taken");
+        var dir = tempDir.Path;
         var lines = new List<string>();
-        try
-        {
-            var partial = Path.Combine(dir, "palworld-20260820-030000-scheduled.zip.partial");
-            var taken = Path.Combine(dir, "palworld-20260820-030000-scheduled.zip");
-            File.WriteAllText(partial, "this run's archive");
-            File.WriteAllText(taken, "an earlier archive");
+        var partial = Path.Combine(dir, "palworld-20260820-030000-scheduled.zip.partial");
+        var taken = Path.Combine(dir, "palworld-20260820-030000-scheduled.zip");
+        File.WriteAllText(partial, "this run's archive");
+        File.WriteAllText(taken, "an earlier archive");
 
-            var logger = new Logger(verbose: false);
-            logger.LineForUi += entry => lines.Add(entry.Text);
-            var service = new BackupService(new LauncherConfig { ServerRoot = dir }, logger);
+        var logger = new Logger(verbose: false);
+        logger.LineForUi += entry => lines.Add(entry.Text);
+        var service = new BackupService(new LauncherConfig { ServerRoot = dir }, logger);
 
-            var landed = service.PromoteArchive(partial, taken, BackupReason.Scheduled);
+        var landed = service.PromoteArchive(partial, taken, BackupReason.Scheduled);
 
-            Assert.Null(landed);
-            Assert.Equal("an earlier archive", File.ReadAllText(taken));
-            Assert.False(File.Exists(partial));
-            Assert.Contains(lines, l => l.Contains("already exists"));
-            Assert.DoesNotContain(lines, l => l.Contains("virus scanner"));
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        Assert.Null(landed);
+        Assert.Equal("an earlier archive", File.ReadAllText(taken));
+        Assert.False(File.Exists(partial));
+        Assert.Contains(lines, l => l.Contains("already exists"));
+        Assert.DoesNotContain(lines, l => l.Contains("virus scanner"));
     }
 
     [Fact]
@@ -562,25 +549,21 @@ public class BackupServiceTests
     {
         // Why AddFile stamps entries from the handle. This pins the framework behavior it relies on, and
         // would not catch AddFile being changed back to the path overload.
-        var dir = Path.Combine(Path.GetTempPath(), $"pal_stamp_{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var save = Path.Combine(dir, "Level.sav");
-            var replacement = Path.Combine(dir, "Level.sav.new");
-            File.WriteAllText(save, "the bytes we will read");
-            File.WriteAllText(replacement, "the replacement");
-            var original = new DateTime(2021, 3, 4, 5, 6, 7);
-            File.SetLastWriteTime(save, original);
-            File.SetLastWriteTime(replacement, new DateTime(2026, 8, 20, 1, 2, 3));
+        using var tempDir = new TempDirectory("pal_stamp");
+        var dir = tempDir.Path;
+        var save = Path.Combine(dir, "Level.sav");
+        var replacement = Path.Combine(dir, "Level.sav.new");
+        File.WriteAllText(save, "the bytes we will read");
+        File.WriteAllText(replacement, "the replacement");
+        var original = new DateTime(2021, 3, 4, 5, 6, 7);
+        File.SetLastWriteTime(save, original);
+        File.SetLastWriteTime(replacement, new DateTime(2026, 8, 20, 1, 2, 3));
 
-            using var source = BackupService.OpenForArchive(save);
-            File.Delete(save);
-            File.Move(replacement, save);
+        using var source = BackupService.OpenForArchive(save);
+        File.Delete(save);
+        File.Move(replacement, save);
 
-            Assert.Equal(original, File.GetLastWriteTime(source.SafeFileHandle));
-            Assert.NotEqual(original, File.GetLastWriteTime(save));
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        Assert.Equal(original, File.GetLastWriteTime(source.SafeFileHandle));
+        Assert.NotEqual(original, File.GetLastWriteTime(save));
     }
 }

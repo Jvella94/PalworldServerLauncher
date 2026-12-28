@@ -1,4 +1,5 @@
 using PalServerLauncher.Logging;
+using PalServerLauncher.Tests.Support;
 
 namespace PalServerLauncher.Tests.Backend.Diagnostics;
 
@@ -12,66 +13,52 @@ public class LoggerTests
     public void Recording_level_controls_launcher_messages_but_not_external_streams(
         LogLevel level, bool info, bool debug, bool trace)
     {
-        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        try
-        {
-            var logger = new Logger(verbose: false, logDirectory: directory);
-            var entries = new List<LogEntry>();
-            logger.LineForUi += entries.Add;
-            logger.MinimumLevel = level;
+        using var tempDir = new TempDirectory("pal-test", create: false);
+        var directory = tempDir.Path;
+        var logger = new Logger(verbose: false, logDirectory: directory);
+        var entries = new List<LogEntry>();
+        logger.LineForUi += entries.Add;
+        logger.MinimumLevel = level;
 
-            logger.Error("error");
-            logger.Info("info");
-            logger.Debug("debug");
-            logger.Trace("trace");
-            logger.Server("server");
-            logger.SteamCmd("steam");
-            logger.Chat("chat");
-            logger.PlayerJoin("player");
+        logger.Error("error");
+        logger.Info("info");
+        logger.Debug("debug");
+        logger.Trace("trace");
+        logger.Server("server");
+        logger.SteamCmd("steam");
+        logger.Chat("chat");
+        logger.PlayerJoin("player");
 
-            var messages = entries.Select(entry => entry.Text).ToArray();
-            Assert.Contains("error", messages);
-            Assert.Equal(info, messages.Contains("info"));
-            Assert.Equal(debug, messages.Contains("debug"));
-            Assert.Equal(trace, messages.Contains("trace"));
-            Assert.Contains("server", messages);
-            Assert.Contains("steam", messages);
-            Assert.Contains("chat", messages);
-            Assert.Contains("player", messages);
-            var file = File.ReadAllText(logger.FilePath);
-            Assert.Equal(info, file.Contains("]   info"));
-            Assert.Equal(debug, file.Contains("]  debug"));
-            Assert.Equal(trace, file.Contains("]  trace"));
-        }
-        finally
-        {
-            if (Directory.Exists(directory))
-                Directory.Delete(directory, recursive: true);
-        }
+        var messages = entries.Select(entry => entry.Text).ToArray();
+        Assert.Contains("error", messages);
+        Assert.Equal(info, messages.Contains("info"));
+        Assert.Equal(debug, messages.Contains("debug"));
+        Assert.Equal(trace, messages.Contains("trace"));
+        Assert.Contains("server", messages);
+        Assert.Contains("steam", messages);
+        Assert.Contains("chat", messages);
+        Assert.Contains("player", messages);
+        var file = File.ReadAllText(logger.FilePath);
+        Assert.Equal(info, file.Contains("]   info"));
+        Assert.Equal(debug, file.Contains("]  debug"));
+        Assert.Equal(trace, file.Contains("]  trace"));
     }
 
     [Fact]
     public void Changing_recording_level_takes_effect_immediately()
     {
-        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        try
-        {
-            var logger = new Logger(verbose: false, logDirectory: directory);
-            var entries = new List<LogEntry>();
-            logger.LineForUi += entries.Add;
-            logger.Debug("before");
-            logger.MinimumLevel = LogLevel.Debug;
-            logger.Debug("during");
-            logger.MinimumLevel = LogLevel.Info;
-            logger.Debug("after");
+        using var tempDir = new TempDirectory("pal-test", create: false);
+        var directory = tempDir.Path;
+        var logger = new Logger(verbose: false, logDirectory: directory);
+        var entries = new List<LogEntry>();
+        logger.LineForUi += entries.Add;
+        logger.Debug("before");
+        logger.MinimumLevel = LogLevel.Debug;
+        logger.Debug("during");
+        logger.MinimumLevel = LogLevel.Info;
+        logger.Debug("after");
 
-            Assert.Equal(new[] { "during" }, entries.Select(entry => entry.Text));
-        }
-        finally
-        {
-            if (Directory.Exists(directory))
-                Directory.Delete(directory, recursive: true);
-        }
+        Assert.Equal(new[] { "during" }, entries.Select(entry => entry.Text));
     }
 
     [Fact]
@@ -110,43 +97,29 @@ public class LoggerTests
     [Fact]
     public void Action_writes_to_the_file_and_ui_log()
     {
-        var logDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        try
-        {
-            var logger = new Logger(verbose: false, logDirectory: logDirectory);
-            LogEntry? uiEntry = null;
-            logger.LineForUi += entry => uiEntry = entry;
+        using var tempDir = new TempDirectory("pal-test", create: false);
+        var logDirectory = tempDir.Path;
+        var logger = new Logger(verbose: false, logDirectory: logDirectory);
+        LogEntry? uiEntry = null;
+        logger.LineForUi += entry => uiEntry = entry;
 
-            logger.Action("Backup location changed.");
+        logger.Action("Backup location changed.");
 
-            Assert.NotNull(uiEntry);
-            Assert.Equal("UI action: Backup location changed.", uiEntry.Text);
-            Assert.Contains("UI action: Backup location changed.", File.ReadAllText(logger.FilePath));
-        }
-        finally
-        {
-            if (Directory.Exists(logDirectory))
-                Directory.Delete(logDirectory, recursive: true);
-        }
+        Assert.NotNull(uiEntry);
+        Assert.Equal("UI action: Backup location changed.", uiEntry.Text);
+        Assert.Contains("UI action: Backup location changed.", File.ReadAllText(logger.FilePath));
     }
 
     [Fact]
     public void Logger_can_write_to_an_isolated_log_directory()
     {
-        var logDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        try
-        {
-            var logger = new Logger(verbose: false, logDirectory: logDirectory);
-            logger.Action("isolated log entry");
+        using var tempDir = new TempDirectory("pal-test", create: false);
+        var logDirectory = tempDir.Path;
+        var logger = new Logger(verbose: false, logDirectory: logDirectory);
+        logger.Action("isolated log entry");
 
-            Assert.Equal(logDirectory, Path.GetDirectoryName(logger.FilePath));
-            Assert.Contains("isolated log entry", File.ReadAllText(logger.FilePath));
-        }
-        finally
-        {
-            if (Directory.Exists(logDirectory))
-                Directory.Delete(logDirectory, recursive: true);
-        }
+        Assert.Equal(logDirectory, Path.GetDirectoryName(logger.FilePath));
+        Assert.Contains("isolated log entry", File.ReadAllText(logger.FilePath));
     }
 
     [Fact]

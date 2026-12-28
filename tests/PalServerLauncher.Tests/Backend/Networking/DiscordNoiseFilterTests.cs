@@ -20,23 +20,14 @@ public class DiscordNoiseFilterTests
             "   at Discord.WebSocket.DiscordSocketClient.ConnectAsync()"));
     }
 
-    [Fact]
-    public void Not_noise_for_a_genuine_app_exception()
-    {
-        Assert.False(DiscordNoiseFilter.IsConnectionNoise(
-            "PalServerLauncher.Core",
-            "   at PalServerLauncher.Core.ServerController.StartAsync()"));
-    }
-
-    [Fact]
-    public void Not_noise_for_an_app_class_named_discord_something()
-    {
-        // Our own DiscordNotifier / DiscordBotService are in a non-Discord namespace and "DiscordNotifier" has no
-        // "Discord." substring, so an app bug thrown from them is still logged as a real error, not swallowed.
-        Assert.False(DiscordNoiseFilter.IsConnectionNoise(
-            "PalServerLauncher.Core",
-            "   at PalServerLauncher.Core.DiscordNotifier.SendAsync()"));
-    }
+    /// <summary>App exceptions are never treated as Discord connection noise. Our own DiscordNotifier /
+    /// DiscordBotService live in a non-Discord namespace and "DiscordNotifier" has no "Discord." substring, so a
+    /// bug thrown from them is still logged as a real error, not swallowed.</summary>
+    [Theory]
+    [InlineData("   at PalServerLauncher.Core.ServerController.StartAsync()")]
+    [InlineData("   at PalServerLauncher.Core.DiscordNotifier.SendAsync()")]
+    public void Not_noise_for_an_app_exception(string stackLine) =>
+        Assert.False(DiscordNoiseFilter.IsConnectionNoise("PalServerLauncher.Core", stackLine));
 
     [Fact]
     public void Not_noise_when_namespace_and_stack_are_both_null()
