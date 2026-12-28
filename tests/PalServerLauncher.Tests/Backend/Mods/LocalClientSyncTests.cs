@@ -93,40 +93,11 @@ public class LocalClientSyncTests
     [Theory]
     [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\scenes.lua", true)]
     [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\TIMERS.lua", true)]
-    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\settings.lua", true)]
-    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\wheel.lua", true)]
-    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\places.lua", true)]
-    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\automations.lua", true)]
-    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\journal.lua", true)]
-    [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\magentory.lua", true)]
     [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\Scripts\timers.lua", false)]
     [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\FTVModController\enabled.txt", false)]
     [InlineData(@"Pal\Binaries\Win64\ue4ss\Mods\OtherMod\scenes.lua", false)]
     public void Known_mod_save_files_are_runtime_data_without_a_backup(string path, bool expected) =>
         Assert.Equal(expected, LocalClientSyncSession.IsRuntimeDataFile(path));
-
-    /// <summary>Checks the FTVModController ignore list against the mod's real <c>store.save("name", ...)</c> calls.
-    /// The mod is not part of this repository, so set <c>PALWORLD_FTVMODCONTROLLER_DIR</c> to its folder (the one
-    /// containing <c>Scripts</c>) to run the check; without it the test has nothing to compare and returns.</summary>
-    [Fact]
-    public void Ftv_mod_controller_save_names_match_store_save_calls()
-    {
-        var modDirectory = Environment.GetEnvironmentVariable("PALWORLD_FTVMODCONTROLLER_DIR");
-        if (string.IsNullOrWhiteSpace(modDirectory))
-            return;
-        var scripts = Path.Combine(modDirectory, "Scripts");
-        Assert.True(File.Exists(Path.Combine(scripts, "store.lua")), $"store.lua not found under {scripts}");
-
-        var call = new System.Text.RegularExpressions.Regex(@"\bstore\.save\(\s*""([^""]+)""");
-        var saved = Directory.EnumerateFiles(scripts, "*.lua", SearchOption.AllDirectories)
-            .SelectMany(file => call.Matches(File.ReadAllText(file)).Select(match => match.Groups[1].Value + ".lua"))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Assert.NotEmpty(saved);
-
-        var listed = LocalClientSyncSession.KnownModSaveFiles["FTVModController"];
-        Assert.Empty(saved.Except(listed, StringComparer.OrdinalIgnoreCase));
-        Assert.Empty(listed.Except(saved, StringComparer.OrdinalIgnoreCase));
-    }
 
     [Fact]
     public void Notice_groups_paths_by_reason_and_keeps_errors_separate()

@@ -340,7 +340,7 @@ internal sealed class LocalClientSyncSession
 
     /// <summary>Per-player save files known to be written at the top level of a mod's folder, skipped even
     /// before the mod has written their first backup.</summary>
-    internal static readonly IReadOnlyDictionary<string, HashSet<string>> KnownModSaveFiles =
+    private static readonly IReadOnlyDictionary<string, HashSet<string>> KnownModSaveFiles =
         new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase)
         {
             // Every name passed to store.save in FTVModController's Scripts.

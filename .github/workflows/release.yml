@@ -36,7 +36,11 @@ jobs:
             throw "csproj <Version> is '$inProject' but you asked to release '$($env:VERSION)'. Bump the csproj first."
           }
 
-      - run: dotnet test --configuration Release
+      # The suite takes about 15 s. A test that hangs is killed after 2 minutes and named in the log
+      # (blame), and the whole step is capped so a stuck run fails instead of sitting until cancelled.
+      - name: Test
+        timeout-minutes: 8
+        run: dotnet test --configuration Release --blame-hang-timeout 2m --blame-hang-dump-type none
 
       - run: dotnet publish src/PalServerLauncher -c Release
 

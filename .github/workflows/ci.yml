@@ -20,7 +20,10 @@ jobs:
 
       - run: dotnet build --configuration Release
 
-      - run: dotnet test --configuration Release --no-build
+      # Same guard as release.yml: name and kill a hanging test, and cap the step.
+      - name: Test
+        timeout-minutes: 8
+        run: dotnet test --configuration Release --no-build --blame-hang-timeout 2m --blame-hang-dump-type none
 
       # A downloadable build from any commit, for testing a fix before committing to a version number.
       # Not a release: release.yml is what produces the zip people actually download.

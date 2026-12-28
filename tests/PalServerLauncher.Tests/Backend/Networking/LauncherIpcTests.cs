@@ -267,8 +267,18 @@ public class LauncherIpcTests
             await handlerFinished.Task.WaitAsync(TimeSpan.FromSeconds(5));
         }
 
-        await WaitForPipeAsync(pipeName);
-        var outcome = await LauncherIpcClient.SendAsync(pipeName, new StopRequest(StopKind.Graceful), _ => { });
+        // The handler finishing doesn't mean the connection is over: the server may still spend up to two write
+        // timeouts on the deaf client before recreating the pipe, and the old instance makes the name look ready
+        // throughout. On a slow runner that outlasts the client's 750 ms connect window, which answers "busy".
+        // Retrying until the listener comes back is the behaviour under test; a dead listener never would.
+        var recovered = Stopwatch.StartNew();
+        StopOutcome? outcome;
+        do
+        {
+            await WaitForPipeAsync(pipeName);
+            outcome = await LauncherIpcClient.SendAsync(pipeName, new StopRequest(StopKind.Graceful), _ => { });
+        }
+        while (outcome is { Succeeded: false } && recovered.Elapsed < TimeSpan.FromSeconds(5));
         Assert.Equal(new StopOutcome(true, "stopped"), outcome);
     }
 
