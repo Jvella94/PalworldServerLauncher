@@ -1492,14 +1492,16 @@ public sealed class ModService
                 dirBackups.Add((destination, backup));
             }
 
+            var appliedPaks = 0;
             var applied = 0;
             try
             {
-                foreach (var (name, _) in incomingPaks)
+                foreach (var pak in pakBackups)
                 {
-                    var files = incomingPakFiles.Where(file => incomingPaks[name].Files
+                    var files = incomingPakFiles.Where(file => incomingPaks[pak.BaseName].Files
                         .Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase)).ToArray();
-                    UpdateLoosePak(new ModEntry { FolderName = name }, files);
+                    UpdateLoosePak(new ModEntry { FolderName = pak.BaseName }, files);
+                    appliedPaks++;
                 }
                 foreach (var (source, destination, _) in directoryPlan)
                 {
@@ -1509,7 +1511,8 @@ public sealed class ModService
             }
             catch
             {
-                RestoreBundleBackup(pakBackups, backupRoot, dirBackups);
+                // Each step is atomic on its own, so only the steps that completed need undoing.
+                RestoreBundleBackup(pakBackups.Take(appliedPaks).ToArray(), backupRoot, dirBackups.Take(applied).ToArray());
                 throw;
             }
             _logger.Info($"Updated bundled mod '{entry.ModName}' ({installedPaks.Length} Pak, {applied} folder component(s)).");

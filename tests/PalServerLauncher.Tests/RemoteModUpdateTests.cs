@@ -386,6 +386,39 @@ public class RemoteModUpdateTests
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public void Restores_already_updated_bundle_components_when_a_later_component_fails()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"pal-remote-{Guid.NewGuid():N}");
+        try
+        {
+            var service = BundleService(root, "Script", "Example");
+            var script = Path.Combine(service.CustomUe4ssModsDir, "Script");
+            Directory.CreateDirectory(Path.Combine(script, "Scripts"));
+            var lua = Path.Combine(script, "Scripts", "main.lua");
+            File.WriteAllText(lua, "old");
+            Directory.CreateDirectory(service.LoosePaksDir);
+            var pak = Path.Combine(service.LoosePaksDir, "Example.pak");
+            File.WriteAllText(pak, "old");
+            var entry = new ModEntry { FolderName = "Example", BundleId = "bundle" };
+            var archive = Archive(("Example.pak", "new"), ("Example.utoc", "new"),
+                ("ue4ss/Mods/Script/Scripts/main.lua", "new"));
+
+            // Pak components are applied first; an open handle makes the script folder swap fail afterwards.
+            Exception? error;
+            using (new FileStream(lua, FileMode.Open, FileAccess.Read, FileShare.Read))
+                error = Record.Exception(() => service.UpdateExistingModArchive(entry, archive, "update.zip"));
+
+            Assert.True(error is IOException or UnauthorizedAccessException, $"Unexpected failure: {error}");
+            Assert.Equal("old", File.ReadAllText(pak));
+            Assert.False(File.Exists(Path.Combine(service.LoosePaksDir, "Example.utoc")));
+            Assert.Equal("old", File.ReadAllText(lua));
+            Assert.Empty(Directory.EnumerateDirectories(service.LoosePaksDir, ".mod-*"));
+            Assert.Empty(Directory.EnumerateDirectories(service.CustomUe4ssModsDir, ".mod-*"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     private static byte[] Archive(params (string Path, string Content)[] files)
     {
         using var buffer = new MemoryStream();
