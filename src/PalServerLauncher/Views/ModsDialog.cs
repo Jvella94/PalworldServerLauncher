@@ -1015,7 +1015,7 @@ public sealed class ModsDialog : UserControl
                     case RemoteModSourceKind.GitHub:
                     {
                         using var github = new GitHubModClient();
-                        var release = await github.GetLatestReleaseAsync(source.Url, entry.RemoteTagPrefix, entry.RemoteAssetFilter);
+                        var release = await github.GetLatestReleaseAsync(source.Url, RemoteModSource.GetGitHubTagPrefix(entry), entry.RemoteAssetFilter);
                         if (release.Files.Count == 0)
                         {
                             unavailable.Add(string.Format(Strings.Mods_RemoteCheckUnavailable, name));
@@ -1974,7 +1974,7 @@ public sealed class ModsDialog : UserControl
                 case RemoteModSourceKind.GitHub:
                 {
                     using var github = new GitHubModClient();
-                    var release = await github.GetLatestReleaseAsync(source.Url, entry.RemoteTagPrefix, entry.RemoteAssetFilter);
+                    var release = await github.GetLatestReleaseAsync(source.Url, RemoteModSource.GetGitHubTagPrefix(entry), entry.RemoteAssetFilter);
                     if (release.Files.Count == 0)
                         throw new InvalidDataException(Strings.Mods_RemoteNoFiles);
                     var selected = release.Files.Count == 1 ? 0

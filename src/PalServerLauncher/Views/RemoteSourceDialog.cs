@@ -62,7 +62,9 @@ public sealed class RemoteSourceDialog : Window
         {
             _error.Text = Strings.Mods_RemoteSourceInvalid;
             return;
-        }
+        }        if (_tagPrefix.Text.Trim().Length == 0
+            && RemoteModSource.TryParse(value, out var source) && source.Kind == RemoteModSourceKind.GitHub)
+            _tagPrefix.Text = RemoteModSource.InferGitHubTagPrefix(source.Url);
         _accepted = true;
         Close();
     }

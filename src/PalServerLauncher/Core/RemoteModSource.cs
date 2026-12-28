@@ -29,6 +29,38 @@ public sealed record RemoteModSource(RemoteModSourceKind Kind, Uri Url)
             : $"https://steamcommunity.com/sharedfiles/filedetails/?id={entry.WorkshopId}";
     }
 
+    /// <summary>
+    /// The tag prefix to use for a GitHub source: the saved prefix, or one inferred from a
+    /// <c>/releases/tag/&lt;tag&gt;</c> URL when none is saved.
+    /// </summary>
+    public static string GetGitHubTagPrefix(ModEntry entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.RemoteTagPrefix))
+            return entry.RemoteTagPrefix.Trim();
+        return TryParse(GetUrl(entry), out var source) && source.Kind == RemoteModSourceKind.GitHub
+            ? InferGitHubTagPrefix(source.Url)
+            : "";
+    }
+
+    /// <summary>
+    /// Infers a multi-mod tag prefix from a GitHub release-tag URL, for example
+    /// <c>.../releases/tag/FasterMountsPS-v1.0.0</c> gives <c>FasterMountsPS-</c>. Returns an empty string when
+    /// the URL has no tag or the tag is only a version such as <c>v2.0</c>.
+    /// </summary>
+    public static string InferGitHubTagPrefix(Uri url)
+    {
+        var parts = url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 5 || !parts[2].Equals("releases", StringComparison.OrdinalIgnoreCase)
+            || !parts[3].Equals("tag", StringComparison.OrdinalIgnoreCase))
+            return "";
+        var tag = Uri.UnescapeDataString(string.Join('/', parts.Skip(4)));
+        var match = System.Text.RegularExpressions.Regex.Match(tag, @"^(?<prefix>.+?[-_. ])[vV]?\d+(\.\d+)*\S*$");
+        if (!match.Success)
+            return "";
+        var prefix = match.Groups["prefix"].Value;
+        return prefix.Any(char.IsLetter) && !System.Text.RegularExpressions.Regex.IsMatch(prefix, @"^[vV]?\d") ? prefix : "";
+    }
+
     public static bool UsesWorkshopSync(ModEntry entry)
     {
         if (string.IsNullOrWhiteSpace(entry.WorkshopId))

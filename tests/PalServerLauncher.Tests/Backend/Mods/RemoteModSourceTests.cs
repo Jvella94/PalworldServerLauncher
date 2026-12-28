@@ -64,4 +64,26 @@ public class RemoteModSourceTests
         };
         Assert.Equal("https://example.com/mod.zip", RemoteModSource.GetUrl(mod));
     }
+
+    [Theory]
+    [InlineData("https://github.com/Jvella94/PalworldMods/releases/tag/FasterMountsPS-v1.0.0", "FasterMountsPS-")]
+    [InlineData("https://github.com/o/r/releases/tag/Better-Capture-v1.2", "Better-Capture-")]
+    [InlineData("https://github.com/o/r/releases/tag/BetterCapture_1.2", "BetterCapture_")]
+    [InlineData("https://github.com/o/r/releases/tag/mod%20name-2.0.1-beta", "mod name-")]
+    [InlineData("https://github.com/o/r/releases/tag/v2.0", "")]
+    [InlineData("https://github.com/o/r/releases/tag/2.0", "")]
+    [InlineData("https://github.com/o/r/releases/tag/nightly", "")]
+    [InlineData("https://github.com/o/r/releases", "")]
+    [InlineData("https://github.com/o/r", "")]
+    public void Infers_github_tag_prefix_from_release_tag_urls(string url, string expected)
+        => Assert.Equal(expected, RemoteModSource.InferGitHubTagPrefix(new Uri(url)));
+
+    [Fact]
+    public void Saved_tag_prefix_wins_over_the_url_tag()
+    {
+        var entry = new ModEntry { RemoteSourceUrl = "https://github.com/o/r/releases/tag/FasterMountsPS-v1.0.0" };
+        Assert.Equal("FasterMountsPS-", RemoteModSource.GetGitHubTagPrefix(entry));
+        entry.RemoteTagPrefix = "Other-";
+        Assert.Equal("Other-", RemoteModSource.GetGitHubTagPrefix(entry));
+    }
 }

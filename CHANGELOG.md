@@ -2,6 +2,11 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.5] - 2026-12-28
+
+### Added
+- **The GitHub release tag prefix is filled in from the URL.** Pasting a release link such as `https://github.com/owner/repo/releases/tag/FasterMountsPS-v1.0.0` with the prefix left empty now uses `FasterMountsPS-`, so update checks follow that mod's releases. A prefix you type yourself still takes priority, and plain version tags like `v2.0` keep using the repository's latest release.
+
 ## [1.7.4] - 2026-12-28
 
 ### Added
