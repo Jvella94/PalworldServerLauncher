@@ -233,13 +233,13 @@ public class MainWindowLayoutTests
                 var failures = new List<string>();
                 var modsMetric = (TextBlock)window.FindName("ConfiguredModsMetric")!;
                 Assert.NotNull(modsMetric);
-                Assert.Equal("1 / 2", viewModel.ConfiguredModsSummary);
+                Assert.Equal("1 / 1 / 0 / 0 / 2", viewModel.ConfiguredModsSummary);
                 config.Mods[1].Enabled = true;
                 viewModel.ApplyModSettings();
-                Assert.Equal("2 / 2", viewModel.ConfiguredModsSummary);
+                Assert.Equal("2 / 2 / 0 / 0 / 2", viewModel.ConfiguredModsSummary);
                 config.ModsEnabled = false;
                 viewModel.ApplyModSettings();
-                Assert.Contains("2 / 2", viewModel.ConfiguredModsSummary);
+                Assert.Contains("2 / 2 / 0 / 0 / 2", viewModel.ConfiguredModsSummary);
                 Assert.Contains("off", viewModel.ConfiguredModsSummary);
                 config.ModsEnabled = true;
                 viewModel.ApplyModSettings();

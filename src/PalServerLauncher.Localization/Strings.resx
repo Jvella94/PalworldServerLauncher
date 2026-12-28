@@ -2881,7 +2881,7 @@ Import it that way?</value>
     <value>Configured mods</value>
   </data>
   <data name="Main_ModsConfiguredTip" xml:space="preserve">
-    <value>Enabled tracked mods / total tracked mods. This does not confirm the mods loaded.</value>
+    <value>Enabled total / Server only / Client sync / Client only / Total mods. Client-only mods count as enabled. This does not confirm the mods loaded.</value>
   </data>
   <data name="Main_ModsManagementOff" xml:space="preserve">
     <value>{0} (mod management off)</value>

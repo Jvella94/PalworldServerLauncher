@@ -347,9 +347,18 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
-            var count = $"{_config.Mods.Count(mod => mod.Enabled)} / {_config.Mods.Count}";
+            var count = FormatModCounts(_config.Mods);
             return _config.ModsEnabled ? count : string.Format(Strings.Main_ModsManagementOff, count);
         }
+    }
+
+    /// <summary>Enabled total / server only / client sync / client only / total mods. Client-only mods count as enabled.</summary>
+    internal static string FormatModCounts(IReadOnlyCollection<ModEntry> mods)
+    {
+        var clientOnly = mods.Count(mod => mod.ClientOnly);
+        var clientSync = mods.Count(mod => !mod.ClientOnly && mod.Enabled && mod.SyncToLocalClient);
+        var serverOnly = mods.Count(mod => !mod.ClientOnly && mod.Enabled && !mod.SyncToLocalClient);
+        return $"{serverOnly + clientSync + clientOnly} / {serverOnly} / {clientSync} / {clientOnly} / {mods.Count}";
     }
 
     public void ApplyModSettings()
