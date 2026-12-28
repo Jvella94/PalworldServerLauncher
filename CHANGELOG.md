@@ -2,6 +2,11 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.3] - Unreleased
+
+### Changed
+- **The launcher window opens wider by default** (1320 px instead of 1240 px), so every button on each mod row stays visible even when a mod's name fills its column.
+
 ## [1.7.2] - 2026-12-28
 
 ### Added
