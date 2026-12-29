@@ -3071,4 +3071,25 @@ Error: {1}</value>
   <data name="ModConfig_Find_MatchCount" xml:space="preserve">
     <value>{0} / {1}</value>
   </data>
+  <data name="Nav_ServerSettings" xml:space="preserve">
+    <value>서버 설정</value>
+  </data>
+  <data name="Main_LaunchPalworld" xml:space="preserve">
+    <value>Palworld 실행</value>
+  </data>
+  <data name="Main_LaunchPalworldTip" xml:space="preserve">
+    <value>Steam을 통해 이 PC에서 Palworld 게임 클라이언트를 열어 서버에 접속할 수 있게 합니다. 전용 서버를 시작하거나 영향을 주지 않습니다.</value>
+  </data>
+  <data name="Main_LaunchPalworldFailed" xml:space="preserve">
+    <value>Steam을 통해 Palworld를 실행할 수 없습니다. Steam이 설치되어 있는지 확인하세요.</value>
+  </data>
+  <data name="ServerSettings_Discard" xml:space="preserve">
+    <value>변경 취소</value>
+  </data>
+  <data name="ServerSettings_DiscardTip" xml:space="preserve">
+    <value>저장하지 않은 변경 사항을 버리고 값을 다시 불러옵니다.</value>
+  </data>
+  <data name="ServerSettings_PageSubtitle" xml:space="preserve">
+    <value>Palworld 게임 설정, 실행 인수, CPU 조정. 변경 사항은 다음 서버 시작 시 적용됩니다.</value>
+  </data>
 </root>

@@ -49,6 +49,10 @@ public partial class MainWindow : Window
         _ignoreRestApi = ignoreRestApi;
         _checkLauncherUpdates = config.CheckLauncherUpdates;
         Title = $"{Strings.Common_AppName} v{AppInfo.Version}";
+#if DEBUG
+        // Debug builds are marked so a dev instance is easy to tell apart from a live install on the same PC.
+        Title += " [DEV]";
+#endif
         _viewModel = new MainViewModel(logger, config);
         _serverCommandsPanel = new ServerCommandsDialog(
             _viewModel.ServerCommands, _viewModel.RconConnection(), _viewModel.IsRestApiReady,
@@ -131,7 +135,7 @@ public partial class MainWindow : Window
 
     private void ApplyNavigationSelection()
     {
-        Button[] buttons = [NavOverview, NavServer, NavLogs, NavSettings, NavMods, NavDiscord, NavDiagnostics, NavMonitoring, NavHealth];
+        Button[] buttons = [NavOverview, NavServer, NavLogs, NavSettings, NavServerSettings, NavMods, NavDiscord, NavDiagnostics, NavMonitoring, NavHealth];
         foreach (var button in buttons)
         {
             button.Background = Brushes.Transparent;
@@ -144,6 +148,7 @@ public partial class MainWindow : Window
             "Server" => NavServer,
             "Logs" => NavLogs,
             "Settings" => NavSettings,
+            "ServerSettings" => NavServerSettings,
             "Mods" => NavMods,
             "Discord" => NavDiscord,
             "Diagnostics" => NavDiagnostics,
@@ -167,6 +172,9 @@ public partial class MainWindow : Window
         ModsPage.Visibility = section == "Mods" ? Visibility.Visible : Visibility.Collapsed;
         if (section == "Mods" && ModsPage.Content is null)
             CreateModsPage();
+        ServerSettingsPage.Visibility = section == "ServerSettings" ? Visibility.Visible : Visibility.Collapsed;
+        if (section == "ServerSettings" && ServerSettingsPage.Content is null)
+            CreateServerSettingsPage();
         DiscordPage.Visibility = section == "Discord" ? Visibility.Visible : Visibility.Collapsed;
         DiagnosticsPage.Visibility = section == "Diagnostics" ? Visibility.Visible : Visibility.Collapsed;
         MonitoringPage.Visibility = section == "Monitoring" ? Visibility.Visible : Visibility.Collapsed;
@@ -224,6 +232,11 @@ public partial class MainWindow : Window
     private void OnNavigateSettings(object sender, RoutedEventArgs e)
     {
         SelectNavigation("Settings");
+    }
+
+    private void OnNavigateServerSettings(object sender, RoutedEventArgs e)
+    {
+        SelectNavigation("ServerSettings");
     }
 
     private void OnNavigateMods(object sender, RoutedEventArgs e)
@@ -723,28 +736,47 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
-    /// <summary>Open Server Settings, feeding it the server's running state for as long as it is open so the
-    /// game-ini tabs lock and unlock with the server instead of freezing at whatever state they opened in.
-    /// IsServerRunning is a pass-through with no change notification of its own, so State is the signal (the VM
-    /// already marshals it to the UI thread, and the controller sets the process before raising it).</summary>
-    private void OnOpenServerSettings(object sender, RoutedEventArgs e)
+    /// <summary>Build (or rebuild from disk) the embedded Server Settings page. The page follows the server's
+    /// running state so the game-ini tabs lock and unlock with the server; State is the signal (the VM already
+    /// marshals it to the UI thread). Save and Cancel both rebuild the page so it reflects what is on disk.</summary>
+    private void CreateServerSettingsPage()
     {
-        _logger.Action("Server settings opened.");
-        SettingsDialog.ShowServerSettings(this, _viewModel.Config, _viewModel.GameSettings, _viewModel.IsServerRunning,
-            onRunningChanged =>
+        _serverSettingsUnsubscribe?.Invoke();
+        _logger.Action("Server settings page opened.");
+        var page = new SettingsDialog(_viewModel.Config, _viewModel.GameSettings, _viewModel.IsServerRunning, _logger,
+            onSaved: () =>
             {
-                void OnStatePropertyChanged(object? source, PropertyChangedEventArgs args)
-                {
-                    if (args.PropertyName == nameof(MainViewModel.State))
-                        onRunningChanged(_viewModel.IsServerRunning);
-                }
-                _viewModel.PropertyChanged += OnStatePropertyChanged;
-                return () => _viewModel.PropertyChanged -= OnStatePropertyChanged;
-            }, _logger);
+                // RESTAPIEnabled / AdminPassword are editable in there, and they gate the unresponsive-check controls.
+                _viewModel.RefreshRestApiState();
+                RefreshServerCommandsState();
+                CreateServerSettingsPage();
+            },
+            onDiscard: CreateServerSettingsPage);
+        void OnStatePropertyChanged(object? source, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(MainViewModel.State))
+                page.SetServerRunning(_viewModel.IsServerRunning);
+        }
+        _viewModel.PropertyChanged += OnStatePropertyChanged;
+        _serverSettingsUnsubscribe = () => _viewModel.PropertyChanged -= OnStatePropertyChanged;
+        ServerSettingsPage.Content = page;
+    }
 
-        // RESTAPIEnabled / AdminPassword are editable in there, and they gate the unresponsive-check controls.
-        _viewModel.RefreshRestApiState();
-        RefreshServerCommandsState();
+    private System.Action? _serverSettingsUnsubscribe;
+
+    /// <summary>Launch the Palworld game client (Steam app 1623730) through the Steam protocol handler.</summary>
+    private void OnLaunchPalworld(object sender, RoutedEventArgs e)
+    {
+        _logger.Action("Launch Palworld requested.");
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = "steam://rungameid/1623730", UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _logger.Error($"Launch Palworld failed: {ex.Message}");
+            ChoiceDialog.Show(this, Strings.Main_LaunchPalworld, Strings.Main_LaunchPalworldFailed, Strings.Common_OK);
+        }
     }
 
     private void CreateModsPage()

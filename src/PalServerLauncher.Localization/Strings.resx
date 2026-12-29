@@ -506,6 +506,18 @@ Save them as fixed messages anyway?</value>
   <data name="Nav_Monitoring" xml:space="preserve">
     <value>Monitoring</value>
   </data>
+  <data name="Nav_ServerSettings" xml:space="preserve">
+    <value>Server Settings</value>
+  </data>
+  <data name="Main_LaunchPalworld" xml:space="preserve">
+    <value>Launch Palworld</value>
+  </data>
+  <data name="Main_LaunchPalworldTip" xml:space="preserve">
+    <value>Opens the Palworld game client on this PC through Steam so you can join your server. This does not start or affect the dedicated server.</value>
+  </data>
+  <data name="Main_LaunchPalworldFailed" xml:space="preserve">
+    <value>Could not launch Palworld through Steam. Make sure Steam is installed.</value>
+  </data>
   <data name="Nav_Health" xml:space="preserve">
     <value>Setup Health</value>
   </data>
@@ -3068,5 +3080,14 @@ Download and install it now? The launcher will close and reopen on the new versi
   </data>
   <data name="ModConfig_Find_MatchCount" xml:space="preserve">
     <value>{0} of {1}</value>
+  </data>
+  <data name="ServerSettings_Discard" xml:space="preserve">
+    <value>Discard changes</value>
+  </data>
+  <data name="ServerSettings_DiscardTip" xml:space="preserve">
+    <value>Throw away unsaved edits and reload the values from disk.</value>
+  </data>
+  <data name="ServerSettings_PageSubtitle" xml:space="preserve">
+    <value>Palworld game settings, launch arguments, and CPU tuning. Changes apply on the next server start.</value>
   </data>
 </root>

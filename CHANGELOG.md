@@ -2,6 +2,14 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.7] - 2026-12-29
+
+### Added
+- **Launch Palworld button.** The Overview page has a new **Launch Palworld** button that opens the game client through Steam, so you can join your server without leaving the launcher. It does not start or affect the dedicated server.
+
+### Changed
+- **Server Settings is now its own page.** Server Settings moved from a pop-up window opened from Setup Health to a **Server Settings** page under Configuration in the sidebar. The page uses the full window, keeps **Save**, **Discard changes**, and **Reset to Defaults** visible at the top, and matches the look of the other pages.
+
 ## [1.7.6] - 2026-12-28
 
 ### Changed

@@ -2995,4 +2995,25 @@ Error: {1}</value>
   <data name="ModConfig_Find_MatchCount" xml:space="preserve">
     <value>第 {0} 個，共 {1} 個</value>
   </data>
+  <data name="Nav_ServerSettings" xml:space="preserve">
+    <value>伺服器設定</value>
+  </data>
+  <data name="Main_LaunchPalworld" xml:space="preserve">
+    <value>啟動 Palworld</value>
+  </data>
+  <data name="Main_LaunchPalworldTip" xml:space="preserve">
+    <value>透過 Steam 在此電腦上開啟 Palworld 遊戲用戶端，以便加入你的伺服器。不會啟動或影響專用伺服器。</value>
+  </data>
+  <data name="Main_LaunchPalworldFailed" xml:space="preserve">
+    <value>無法透過 Steam 啟動 Palworld。請確認已安裝 Steam。</value>
+  </data>
+  <data name="ServerSettings_Discard" xml:space="preserve">
+    <value>捨棄變更</value>
+  </data>
+  <data name="ServerSettings_DiscardTip" xml:space="preserve">
+    <value>捨棄未儲存的變更並重新載入數值。</value>
+  </data>
+  <data name="ServerSettings_PageSubtitle" xml:space="preserve">
+    <value>Palworld 遊戲設定、啟動參數與 CPU 調校。變更將於下次啟動伺服器時生效。</value>
+  </data>
 </root>

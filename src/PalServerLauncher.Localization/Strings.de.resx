@@ -3096,4 +3096,25 @@ Jetzt herunterladen und installieren? Der Launcher wird geschlossen und mit der 
   <data name="ModConfig_Find_MatchCount" xml:space="preserve">
     <value>{0} von {1}</value>
   </data>
+  <data name="Nav_ServerSettings" xml:space="preserve">
+    <value>Servereinstellungen</value>
+  </data>
+  <data name="Main_LaunchPalworld" xml:space="preserve">
+    <value>Palworld starten</value>
+  </data>
+  <data name="Main_LaunchPalworldTip" xml:space="preserve">
+    <value>Öffnet den Palworld-Spielclient auf diesem PC über Steam, damit du deinem Server beitreten kannst. Der dedizierte Server wird dadurch weder gestartet noch beeinflusst.</value>
+  </data>
+  <data name="Main_LaunchPalworldFailed" xml:space="preserve">
+    <value>Palworld konnte nicht über Steam gestartet werden. Stelle sicher, dass Steam installiert ist.</value>
+  </data>
+  <data name="ServerSettings_Discard" xml:space="preserve">
+    <value>Änderungen verwerfen</value>
+  </data>
+  <data name="ServerSettings_DiscardTip" xml:space="preserve">
+    <value>Nicht gespeicherte Änderungen verwerfen und Werte neu laden.</value>
+  </data>
+  <data name="ServerSettings_PageSubtitle" xml:space="preserve">
+    <value>Palworld-Spieleinstellungen, Startargumente und CPU-Optimierung. Änderungen gelten beim nächsten Serverstart.</value>
+  </data>
 </root>

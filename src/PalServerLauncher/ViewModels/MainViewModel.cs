@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -658,7 +658,7 @@ public partial class MainViewModel : ObservableObject
         {
             var normalized = value switch
             {
-                "Server" or "Logs" or "Settings" or "Mods" or "Discord" or "Diagnostics" or "Monitoring" or "Health" => value,
+                "Server" or "Logs" or "Settings" or "ServerSettings" or "Mods" or "Discord" or "Diagnostics" or "Monitoring" or "Health" => value,
                 _ => "Overview",
             };
             if (_config.NavigationSection == normalized)

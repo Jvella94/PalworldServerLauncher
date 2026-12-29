@@ -3071,4 +3071,25 @@ Baixar e instalar agora? O launcher será fechado e reaberto na nova versão.</v
   <data name="ModConfig_Find_MatchCount" xml:space="preserve">
     <value>{0} de {1}</value>
   </data>
+  <data name="Nav_ServerSettings" xml:space="preserve">
+    <value>Configurações do servidor</value>
+  </data>
+  <data name="Main_LaunchPalworld" xml:space="preserve">
+    <value>Iniciar Palworld</value>
+  </data>
+  <data name="Main_LaunchPalworldTip" xml:space="preserve">
+    <value>Abre o cliente do Palworld neste PC pela Steam para você entrar no seu servidor. Isso não inicia nem afeta o servidor dedicado.</value>
+  </data>
+  <data name="Main_LaunchPalworldFailed" xml:space="preserve">
+    <value>Não foi possível iniciar o Palworld pela Steam. Verifique se a Steam está instalada.</value>
+  </data>
+  <data name="ServerSettings_Discard" xml:space="preserve">
+    <value>Descartar alterações</value>
+  </data>
+  <data name="ServerSettings_DiscardTip" xml:space="preserve">
+    <value>Descarta as alterações não salvas e recarrega os valores.</value>
+  </data>
+  <data name="ServerSettings_PageSubtitle" xml:space="preserve">
+    <value>Configurações de jogo do Palworld, argumentos de inicialização e ajuste de CPU. As alterações valem no próximo início do servidor.</value>
+  </data>
 </root>

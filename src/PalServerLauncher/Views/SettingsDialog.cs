@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -25,7 +25,7 @@ namespace PalServerLauncher.Views;
 /// (unedited keys are preserved by the round-trip writer). Typed text fields gate their input and turn red on
 /// invalid values, Save is blocked and lists any failures. Built in code to match the other dark dialogs.
 /// </summary>
-public sealed class SettingsDialog : Window
+public sealed class SettingsDialog : UserControl
 {
     private static readonly Brush NormalBorder = FieldBorder;
     private static readonly Brush ErrorBorder = Theme.Error;
@@ -39,9 +39,8 @@ public sealed class SettingsDialog : Window
     // a scheduled or update restart, crash recovery), and the ini tabs must follow. See SetServerRunning.
     private bool _serverRunning;
     private bool _gameAvailable;
-    private bool _saved;
 
-    // Enable/disable hooks for every control the running server gates: the ini inputs, their ↺ resets, the
+    // Enable/disable hooks for every control the running server gates: the ini inputs, their â†º resets, the
     // difficulty presets, and the bulk reset. Each is re-run by SetServerRunning. Launch Arguments and CPU
     // tuning are launcher.json-backed and stay editable, so they are deliberately NOT registered here.
     private readonly List<System.Action<bool>> _iniGates = new();
@@ -70,7 +69,7 @@ public sealed class SettingsDialog : Window
     private readonly List<ValidatedField> _validated = new();
     private sealed record ValidatedField(string Label, TextBox Box, SettingType Type, double? Min, double? Max, bool Required, int? Precision);
 
-    // Per-field reset-to-default actions (each ↺ button; also driven by the "Reset to defaults" button).
+    // Per-field reset-to-default actions (each â†º button; also driven by the "Reset to defaults" button).
     private readonly List<System.Action> _resetActions = new();
 
     // Server Settings tabs. _tabs is the top strip (Game Settings / Launcher Arguments / CPU Affinity/Priority),
@@ -108,22 +107,29 @@ public sealed class SettingsDialog : Window
         public int LastMatchCount { get; set; }
     }
 
-    private SettingsDialog(LauncherConfig config, GameSettingsService gameSettings, bool serverRunning, Logger? logger)
+    private readonly System.Action? _onSaved;
+    private readonly System.Action? _onDiscard;
+
+    /// <summary>Hosted as a page in the main window. <paramref name="onSaved"/> runs after a successful Save and
+    /// <paramref name="onDiscard"/> when the user discards edits; both normally rebuild the page from disk.</summary>
+    internal SettingsDialog(LauncherConfig config, GameSettingsService gameSettings, bool serverRunning, Logger? logger,
+        System.Action? onSaved = null, System.Action? onDiscard = null)
     {
         _config = config;
         _gameSettings = gameSettings;
         _serverRunning = serverRunning;
         _logger = logger;
+        _onSaved = onSaved;
+        _onDiscard = onDiscard;
 
-        Title = Strings.Settings_ServerTitle;
-        Background = Theme.Window;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Width = 720;
-        Height = 720;
-        ShowInTaskbar = false;
+        Background = Brushes.Transparent;
 
         BuildServerSettings();
     }
+
+    private Window? OwnerWindow => Window.GetWindow(this) ?? Application.Current?.MainWindow;
+
+    private void Close() => _onDiscard?.Invoke();
 
     /// <summary>Whether the game-ini tabs are editable right now: the server must be installed (so there is an
     /// ini to edit) and stopped (a running server overwrites its own config on the way down).</summary>
@@ -288,7 +294,9 @@ public sealed class SettingsDialog : Window
         _tabs.Items.Add(new TabItem { Header = Strings.Settings_TabLaunchArgs, Content = launch });
         _tabs.Items.Add(new TabItem { Header = Strings.Settings_TabCpuAffinity, Content = advanced });
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(18, 10, 18, 14) };
+        // Page header in the main window's language: title + muted description on the left, the page
+        // actions (Reset / Discard / Save) on the right so they stay visible above the scrolling tabs.
+        var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
         if (_resetActions.Count > 0)
         {
             // Bulk reset is scoped to the ini tabs, so it gates with them rather than staying live like Save.
@@ -297,24 +305,46 @@ public sealed class SettingsDialog : Window
             _iniGates.Add(enabled => resetAll.IsEnabled = enabled);
             buttons.Children.Add(resetAll);
         }
-        buttons.Children.Add(MakeButton(Strings.Common_Save, OnSave));
-        buttons.Children.Add(MakeButton(Strings.Common_Cancel, Close));
+        var discard = MakeButton(Strings.ServerSettings_Discard, Close); // rebuilds the page from disk
+        discard.ToolTip = Strings.ServerSettings_DiscardTip;
+        buttons.Children.Add(discard);
+        var save = MakeButton(Strings.Common_Save, OnSave, Theme.Start);
+        save.FontWeight = FontWeights.SemiBold;
+        buttons.Children.Add(save);
 
-        var root = new DockPanel();
+        var title = new TextBlock { Text = Strings.Nav_ServerSettings, Margin = new Thickness(0, 0, 0, 2) };
+        title.SetResourceReference(StyleProperty, "SectionHeader");
+        var subtitle = new TextBlock { Text = Strings.ServerSettings_PageSubtitle, Foreground = Muted, TextWrapping = TextWrapping.Wrap };
+        var titleStack = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+        titleStack.Children.Add(title);
+        titleStack.Children.Add(subtitle);
+
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        DockPanel.SetDock(buttons, Dock.Right);
+        header.Children.Add(buttons);
+        header.Children.Add(titleStack);
+
         // Built unconditionally (and hidden when it has nothing to say) so a server starting or stopping under
-        // the open dialog can show or clear the read-only notice without rebuilding the tree.
+        // the open page can show or clear the read-only notice without rebuilding the tree.
         _banner = Banner("");
+        UpdateBanner();
+
+        // The tabs sit in the same card chrome as the main window's other pages.
+        _tabs.Background = Brushes.Transparent;
+        var card = new Border { Child = _tabs, Padding = new Thickness(0), Margin = new Thickness(0) };
+        card.SetResourceReference(StyleProperty, "Box");
+
+        var root = new DockPanel { Background = Brushes.Transparent };
+        DockPanel.SetDock(header, Dock.Top);
+        root.Children.Add(header);
         DockPanel.SetDock(_banner, Dock.Top);
         root.Children.Add(_banner);
-        UpdateBanner();
-        DockPanel.SetDock(buttons, Dock.Bottom);
-        root.Children.Add(buttons);
-        root.Children.Add(_tabs); // last child fills the remaining space
+        root.Children.Add(card); // last child fills the remaining space
         Content = root;
     }
 
     /// <summary>The search box docked above the tabs: filters the ini tabs by key, label, and description as
-    /// you type (see <see cref="ApplySearch"/>). A placeholder shows when empty, a ✕ clears it.</summary>
+    /// you type (see <see cref="ApplySearch"/>). A placeholder shows when empty, a âœ• clears it.</summary>
     private FrameworkElement BuildSearchRow()
     {
         _searchBox = new TextBox
@@ -336,7 +366,7 @@ public sealed class SettingsDialog : Window
         // A muted clear glyph inside the search box; the app-wide Button style brightens it on hover.
         var clear = new Button
         {
-            Content = "", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10,
+            Content = "îœ‘", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 10,
             Width = 22, Height = 22, Padding = new Thickness(0),
             Foreground = Muted, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
             Margin = new Thickness(6, 0, 2, 0), Visibility = Visibility.Collapsed,
@@ -544,7 +574,7 @@ public sealed class SettingsDialog : Window
         // Tooltip leads with the real ini key (the "true" name) so it's discoverable, then the description.
         var label = CatalogText.Label(setting);
         var desc = CatalogText.Description(setting);
-        // An app-preferred default (e.g. RESTAPIEnabled = True) overrides the game default for reset: the ↺
+        // An app-preferred default (e.g. RESTAPIEnabled = True) overrides the game default for reset: the â†º
         // resets toward it (so it only shows when the value differs, i.e. REST is off) and the key is left out
         // of bulk "Reset to defaults" so a blanket reset can't disable a feature the launcher relies on.
         var resetTarget = setting.AppDefault ?? dv ?? "";
@@ -552,8 +582,8 @@ public sealed class SettingsDialog : Window
         _iniGates.Add(setEnabled);
         if (setting.NoServerEffect && input is ComboBox noEffectCombo)
             WarnNoServerEffectOnUse(setting, noEffectCombo);
-        // No reset (↺) on secret fields, don't let "Reset to defaults" silently blank a password.
-        // Whether the ↺ EXISTS keys off the install (no ini, nothing to reset toward); whether it is usable
+        // No reset (â†º) on secret fields, don't let "Reset to defaults" silently blank a password.
+        // Whether the â†º EXISTS keys off the install (no ini, nothing to reset toward); whether it is usable
         // keys off the running server, so it grays with its row instead of vanishing when the server comes up.
         var offerReset = _gameAvailable && !setting.Secret && (setting.AppDefault is not null || hasDefault);
         var row = Row(label, input, reset: offerReset ? reset : null, doc: setting.Doc,
@@ -575,7 +605,7 @@ public sealed class SettingsDialog : Window
                 return;
             combo.IsDropDownOpen = false;
             // Defer so the modal doesn't open synchronously inside the dropdown-opened event.
-            Dispatcher.BeginInvoke(new System.Action(() => ChoiceDialog.Show(this, Strings.Settings_NoEffectTitle,
+            Dispatcher.BeginInvoke(new System.Action(() => ChoiceDialog.Show(OwnerWindow, Strings.Settings_NoEffectTitle,
                 string.Format(Strings.Settings_NoEffectMessage, CatalogText.Label(setting)), Strings.Settings_GotIt)));
         };
     }
@@ -629,14 +659,14 @@ public sealed class SettingsDialog : Window
 
         if (changes.Count == 0)
         {
-            ChoiceDialog.Show(this, string.Format(Strings.Settings_PresetTitle, label),
+            ChoiceDialog.Show(OwnerWindow, string.Format(Strings.Settings_PresetTitle, label),
                 string.Format(Strings.Settings_PresetNoChanges, label), Strings.Common_OK);
             return;
         }
 
         var list = string.Join("\n", changes.Select(c => $"{c.Key} = {c.Value}"));
         var message = string.Format(Strings.Settings_PresetConfirmMessage, label, list);
-        if (ChoiceDialog.Show(this, string.Format(Strings.Settings_PresetTitle, label), message, Strings.Settings_Yes, Strings.Settings_No) != 0)
+        if (ChoiceDialog.Show(OwnerWindow, string.Format(Strings.Settings_PresetTitle, label), message, Strings.Settings_Yes, Strings.Settings_No) != 0)
             return;
 
         // The confirm above pumps a nested message loop, so re-check: the server can start while it is open,
@@ -665,8 +695,7 @@ public sealed class SettingsDialog : Window
                 _gameInputs[i] = (g.Setting, g.Read, g.Set, val);
             }
         }
-        _saved = true;
-        ChoiceDialog.Show(this, string.Format(Strings.Settings_PresetAppliedTitle, label),
+        ChoiceDialog.Show(OwnerWindow, string.Format(Strings.Settings_PresetAppliedTitle, label),
             string.Format(Strings.Settings_PresetAppliedMessage, label, changes.Count), Strings.Common_OK);
     }
 
@@ -695,7 +724,7 @@ public sealed class SettingsDialog : Window
             InitialDirectory = profiles.PresetDirectory,
             FileName = "world-settings.json",
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(OwnerWindow!) != true)
             return;
         var name = Path.GetFileNameWithoutExtension(dialog.FileName);
         try
@@ -703,12 +732,12 @@ public sealed class SettingsDialog : Window
             Directory.CreateDirectory(Path.GetDirectoryName(dialog.FileName)!);
             File.WriteAllText(dialog.FileName,
                 profiles.ExportProfile(name, ReadProfileValues()));
-            ChoiceDialog.Show(this, "Preset saved",
+            ChoiceDialog.Show(OwnerWindow, "Preset saved",
                 $"Configuration preset saved:\n{dialog.FileName}", Strings.Common_OK);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ChoiceDialog.Show(this, "Preset save failed", ex.Message, Strings.Common_OK);
+            ChoiceDialog.Show(OwnerWindow, "Preset save failed", ex.Message, Strings.Common_OK);
         }
     }
 
@@ -722,13 +751,13 @@ public sealed class SettingsDialog : Window
             Filter = "Configuration preset (*.json)|*.json",
             InitialDirectory = Directory.Exists(profiles.PresetDirectory) ? profiles.PresetDirectory : null,
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(OwnerWindow!) != true)
             return;
         try
         {
             if (!profiles.TryImportProfile(File.ReadAllText(dialog.FileName), out var profile, out var error))
             {
-                ChoiceDialog.Show(this, "Preset import failed", error, Strings.Common_OK);
+                ChoiceDialog.Show(OwnerWindow, "Preset import failed", error, Strings.Common_OK);
                 return;
             }
             if (profile is null)
@@ -743,12 +772,12 @@ public sealed class SettingsDialog : Window
                 if (profile.GameSettings.TryGetValue(input.Key, out var value))
                     input.Set(value ?? "");
             }
-            ChoiceDialog.Show(this, "Preset loaded",
+            ChoiceDialog.Show(OwnerWindow, "Preset loaded",
                 $"Loaded preset '{profile.Name}'. Review the values, then press Save.", Strings.Common_OK);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ChoiceDialog.Show(this, "Preset load failed", ex.Message, Strings.Common_OK);
+            ChoiceDialog.Show(OwnerWindow, "Preset load failed", ex.Message, Strings.Common_OK);
         }
     }
 
@@ -765,7 +794,7 @@ public sealed class SettingsDialog : Window
             ? "No unsaved configuration changes."
             : string.Join("\n\n", differences.Select(diff =>
                 $"{diff.Key}\n- {diff.Before}\n+ {diff.After}"));
-        ChoiceDialog.Show(this, "Configuration comparison",
+        ChoiceDialog.Show(OwnerWindow, "Configuration comparison",
             text, Strings.Common_OK);
     }
 
@@ -778,19 +807,19 @@ public sealed class SettingsDialog : Window
             Filter = "Configuration archive (*.zip)|*.zip",
             FileName = $"palworld-config-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(OwnerWindow!) != true)
             return;
         try
         {
             var archive = ConfigurationProfiles.CreateConfigArchive(Path.GetDirectoryName(dialog.FileName)!);
             if (!string.Equals(archive, dialog.FileName, StringComparison.OrdinalIgnoreCase))
                 File.Copy(archive, dialog.FileName, overwrite: true);
-            ChoiceDialog.Show(this, "Configuration exported",
+            ChoiceDialog.Show(OwnerWindow, "Configuration exported",
                 $"Configuration archive saved:\n{dialog.FileName}", Strings.Common_OK);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ChoiceDialog.Show(this, "Configuration export failed", ex.Message, Strings.Common_OK);
+            ChoiceDialog.Show(OwnerWindow, "Configuration export failed", ex.Message, Strings.Common_OK);
         }
     }
 
@@ -799,7 +828,7 @@ public sealed class SettingsDialog : Window
         _logger?.Action("Server settings archive import requested.");
         if (_serverRunning)
         {
-            ChoiceDialog.Show(this, "Server is running",
+            ChoiceDialog.Show(OwnerWindow, "Server is running",
                 "Stop the server before importing configuration.", Strings.Common_OK);
             return;
         }
@@ -808,14 +837,14 @@ public sealed class SettingsDialog : Window
             Title = "Import configuration archive",
             Filter = "Configuration archive (*.zip)|*.zip",
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(OwnerWindow!) != true)
             return;
-        if (ChoiceDialog.Show(this, "Import configuration?",
+        if (ChoiceDialog.Show(OwnerWindow, "Import configuration?",
             "This replaces launcher.json and Palworld WindowsServer configuration files. A restart may be required.",
             "Import", Strings.Common_Cancel) != 0)
             return;
         var ok = ConfigurationProfiles.TryRestoreConfigArchive(dialog.FileName);
-        ChoiceDialog.Show(this, ok ? "Configuration restored" : "Configuration import failed",
+        ChoiceDialog.Show(OwnerWindow, ok ? "Configuration restored" : "Configuration import failed",
             ok ? "The configuration archive was restored. Reopen Server Settings to verify all values." : "The archive could not be restored.",
             Strings.Common_OK);
     }
@@ -826,12 +855,12 @@ public sealed class SettingsDialog : Window
         try
         {
             var archive = ConfigurationProfiles.CreateConfigBackup();
-            ChoiceDialog.Show(this, "Configuration backup created",
+            ChoiceDialog.Show(OwnerWindow, "Configuration backup created",
                 $"Configuration backup:\n{archive}", Strings.Common_OK);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ChoiceDialog.Show(this, "Configuration backup failed", ex.Message, Strings.Common_OK);
+            ChoiceDialog.Show(OwnerWindow, "Configuration backup failed", ex.Message, Strings.Common_OK);
         }
     }
 
@@ -840,7 +869,7 @@ public sealed class SettingsDialog : Window
         _logger?.Action("Server settings restore requested.");
         if (_serverRunning)
         {
-            ChoiceDialog.Show(this, "Server is running",
+            ChoiceDialog.Show(OwnerWindow, "Server is running",
                 "Stop the server before restoring configuration.", Strings.Common_OK);
             return;
         }
@@ -851,37 +880,16 @@ public sealed class SettingsDialog : Window
             Filter = "Configuration archive (*.zip)|*.zip",
             InitialDirectory = Directory.Exists(directory) ? directory : null,
         };
-        if (dialog.ShowDialog(this) != true)
+        if (dialog.ShowDialog(OwnerWindow!) != true)
             return;
-        if (ChoiceDialog.Show(this, "Restore configuration backup?",
+        if (ChoiceDialog.Show(OwnerWindow, "Restore configuration backup?",
             $"Restore:\n{Path.GetFileName(dialog.FileName)}\n\nA current copy is not automatically created.",
             "Restore", Strings.Common_Cancel) != 0)
             return;
         var ok = ConfigurationProfiles.TryRestoreConfigArchive(dialog.FileName);
-        ChoiceDialog.Show(this, ok ? "Configuration restored" : "Configuration restore failed",
+        ChoiceDialog.Show(OwnerWindow, ok ? "Configuration restored" : "Configuration restore failed",
             ok ? "Reopen Server Settings to verify the restored values." : "The backup could not be restored.",
             Strings.Common_OK);
-    }
-
-    /// <param name="watchRunning">Subscribes the caller's server-state signal to the callback it is handed, and
-    /// returns the matching unsubscribe. The dialog is modal, but the server can still start or stop under it
-    /// (the Discord bot, a scheduled or update restart, crash recovery), and the ini tabs must follow. The
-    /// callback must be invoked on the UI thread.</param>
-    public static bool ShowServerSettings(Window? owner, LauncherConfig config, GameSettingsService gs,
-        bool serverRunning, System.Func<System.Action<bool>, System.Action>? watchRunning = null,
-        Logger? logger = null)
-    {
-        var dialog = new SettingsDialog(config, gs, serverRunning, logger) { Owner = owner };
-        var unsubscribe = watchRunning?.Invoke(dialog.SetServerRunning);
-        try
-        {
-            dialog.ShowDialog();
-        }
-        finally
-        {
-            unsubscribe?.Invoke();
-        }
-        return dialog._saved;
     }
 
     private void BuildLaunchArgs(StackPanel stack)
@@ -932,8 +940,8 @@ public sealed class SettingsDialog : Window
         _queryPort.TextChanged += OnLaunchFieldChanged;
         _logFormat.SelectionChanged += OnLaunchFieldChanged;
 
-        var d = new LauncherConfig(); // built-in defaults for the reset (↺) actions
-        // Launch Arguments (launcher.json) each keep their own ↺ reset but stay out of the bulk "Reset to
+        var d = new LauncherConfig(); // built-in defaults for the reset (â†º) actions
+        // Launch Arguments (launcher.json) each keep their own â†º reset but stay out of the bulk "Reset to
         // defaults", which is scoped to the game ini tabs only (same for the Advanced tab below).
         stack.Children.Add(Row(Strings.Settings_RowListenPort, _port,
             Strings.Settings_TipListenPort,
@@ -1087,7 +1095,7 @@ public sealed class SettingsDialog : Window
         if (current.Length == 0 || current == _extraArgsOriginal.Trim())
             return true;
 
-        var choice = ChoiceDialog.Show(this, Strings.Settings_AdvancedArgsTitle,
+        var choice = ChoiceDialog.Show(OwnerWindow, Strings.Settings_AdvancedArgsTitle,
             Strings.Settings_AdvancedArgsMessage,
             Strings.Settings_Accept, Strings.Common_Cancel);
         if (choice == 0)
@@ -1340,7 +1348,7 @@ public sealed class SettingsDialog : Window
         var body = string.Join("\n", changes.Take(maxShown));
         if (changes.Count > maxShown)
             body += string.Format(Strings.Settings_ConfirmSaveMore, changes.Count - maxShown);
-        if (ChoiceDialog.Show(this, Strings.Settings_ConfirmSaveTitle,
+        if (ChoiceDialog.Show(OwnerWindow, Strings.Settings_ConfirmSaveTitle,
                 string.Format(Strings.Settings_ConfirmSaveMessage, body), Strings.Common_Save, Strings.Common_Cancel) != 0)
             return false; // keep the dialog open so the user can review or cancel
 
@@ -1387,7 +1395,7 @@ public sealed class SettingsDialog : Window
     }
 
     private void ShowCorruptError(string? key) =>
-        ChoiceDialog.Show(this, Strings.Settings_NotSavedTitle,
+        ChoiceDialog.Show(OwnerWindow, Strings.Settings_NotSavedTitle,
             string.Format(Strings.Settings_NotSavedMessage, key), Strings.Common_OK);
 
     /// <summary>Validate every editable text field; block Save and list the failures if any are invalid.</summary>
@@ -1404,7 +1412,7 @@ public sealed class SettingsDialog : Window
         if (errors.Count > 0)
         {
             _logger?.Error("Server settings save rejected because validation failed.");
-            ChoiceDialog.Show(this, Strings.Settings_InvalidSettingsTitle, string.Join("\n", errors), Strings.Common_OK);
+            ChoiceDialog.Show(OwnerWindow, Strings.Settings_InvalidSettingsTitle, string.Join("\n", errors), Strings.Common_OK);
             return; // keep the dialog open so the user can fix the highlighted fields
         }
 
@@ -1415,8 +1423,7 @@ public sealed class SettingsDialog : Window
             return; // Apply showed its own message (e.g. an extra value would corrupt the config)
 
         _logger?.Info("Server settings saved.");
-        _saved = true;
-        Close();
+        _onSaved?.Invoke();
     }
 
     /// <summary>
@@ -1590,7 +1597,7 @@ public sealed class SettingsDialog : Window
     }
 
     /// <summary>A field's reset behavior: set it to its default, report whether it's currently AT the default,
-    /// and subscribe to its changes (so the ↺ button can hide itself when the value equals the default).</summary>
+    /// and subscribe to its changes (so the â†º button can hide itself when the value equals the default).</summary>
     private sealed record ResetSpec(System.Action Reset, System.Func<bool> IsDefault, System.Action<System.Action> Subscribe);
 
     private static ResetSpec TextReset(TextBox box, string defaultValue) => new(
@@ -1608,7 +1615,7 @@ public sealed class SettingsDialog : Window
         () => (combo.SelectedItem as string) == defaultValue,
         cb => combo.SelectionChanged += (_, _) => cb());
 
-    /// <summary>A small "reset to default" (↺) button for one field, shown only while the value differs from
+    /// <summary>A small "reset to default" (â†º) button for one field, shown only while the value differs from
     /// its default; also collected for the "Reset to defaults" button. <paramref name="gateOnServer"/> marks it
     /// as an ini reset, which grays out while the server runs (the launch-arg and CPU resets stay live).</summary>
     private Button ResetButton(ResetSpec spec, bool includeInBulk = true, bool gateOnServer = false)
@@ -1669,7 +1676,7 @@ public sealed class SettingsDialog : Window
     /// <summary>Reset every field in the open panel to its default (confirmed; still needs Save to apply).</summary>
     private void ResetAll()
     {
-        if (ChoiceDialog.Show(this, Strings.Settings_ResetToDefaults,
+        if (ChoiceDialog.Show(OwnerWindow, Strings.Settings_ResetToDefaults,
                 Strings.Settings_ResetAllMessage,
                 Strings.Settings_ResetAllButton, Strings.Common_Cancel) != 0)
             return;

@@ -3071,4 +3071,25 @@ Error: {1}</value>
   <data name="ModConfig_Find_MatchCount" xml:space="preserve">
     <value>{0} из {1}</value>
   </data>
+  <data name="Nav_ServerSettings" xml:space="preserve">
+    <value>Настройки сервера</value>
+  </data>
+  <data name="Main_LaunchPalworld" xml:space="preserve">
+    <value>Запустить Palworld</value>
+  </data>
+  <data name="Main_LaunchPalworldTip" xml:space="preserve">
+    <value>Открывает игровой клиент Palworld на этом ПК через Steam, чтобы вы могли подключиться к своему серверу. Выделенный сервер при этом не запускается и не затрагивается.</value>
+  </data>
+  <data name="Main_LaunchPalworldFailed" xml:space="preserve">
+    <value>Не удалось запустить Palworld через Steam. Убедитесь, что Steam установлен.</value>
+  </data>
+  <data name="ServerSettings_Discard" xml:space="preserve">
+    <value>Отменить изменения</value>
+  </data>
+  <data name="ServerSettings_DiscardTip" xml:space="preserve">
+    <value>Отбросить несохранённые изменения и перезагрузить значения.</value>
+  </data>
+  <data name="ServerSettings_PageSubtitle" xml:space="preserve">
+    <value>Игровые настройки Palworld, аргументы запуска и настройка CPU. Изменения применяются при следующем запуске сервера.</value>
+  </data>
 </root>
