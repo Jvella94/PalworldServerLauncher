@@ -116,6 +116,9 @@ public sealed class ServerController : IDisposable
     private readonly RelaunchGate _relaunchGate = new(); // suppresses auto-recovery / restart relaunch after a deliberate stop, until the next user Start
     private readonly StopGate _stopGate = new();         // one stop ladder at a time; a second caller joins the running one
     private bool _restartInProgress;
+    /// <summary>Set during a manual (button/Discord) restart: only server mods are refreshed; the local client's
+    /// synced mods are left exactly as they are.</summary>
+    private volatile bool _serverModsOnlySync;
     private bool _timedShutdownActive; // true while a timed shutdown's server-side countdown runs (drives the Shutdown Now affordance)
     private CancellationTokenSource? _restartCts; // cancels a pending broadcast countdown on a user Stop
     private bool _disposed;
@@ -1776,7 +1779,7 @@ public sealed class ServerController : IDisposable
         try
         {
             var downloadCandidates = _config.Mods
-                .Where(mod => (mod.ClientOnly && _config.SyncModsToLocalClient)
+                .Where(mod => (mod.ClientOnly && _config.SyncModsToLocalClient && !_serverModsOnlySync)
                     || (_config.ModsEnabled && mod.Enabled && !mod.ClientOnly))
                 .Where(RemoteModSource.UsesWorkshopSync)
                 .ToList();
@@ -1802,7 +1805,7 @@ public sealed class ServerController : IDisposable
                     ModService.ApplyPalModSettings(globalEnable: false, Array.Empty<string>());
                     _logger.Info("Mods are off, disabled them in PalModSettings.ini.");
                 }
-                if (_config.SyncModsToLocalClient)
+                if (_config.SyncModsToLocalClient && !_serverModsOnlySync)
                     ModService.SyncToLocalClientPaks(
                         ModService.SelectLocalClientMods(_config.Mods.Where(mod => mod.ClientOnly)),
                         _config.LocalClientModsDirectory);
@@ -1861,10 +1864,12 @@ public sealed class ServerController : IDisposable
             foreach (var dependencyError in ModProfileService.ValidateModGraph(enabled))
                 _logger.Info($"Mod dependency warning: {dependencyError}");
             ModService.ApplyPalModSettings(globalEnable: true, active);
-            if (_config.SyncModsToLocalClient)
+            if (_config.SyncModsToLocalClient && !_serverModsOnlySync)
                 ModService.SyncToLocalClientPaks(
                     ModService.SelectLocalClientMods(_config.Mods),
                     _config.LocalClientModsDirectory);
+            else if (_serverModsOnlySync)
+                _logger.Info("Manual restart: updated server mods only; local client mods were left unchanged.");
         }
         catch (Exception ex)
         {
@@ -2389,10 +2394,12 @@ public sealed class ServerController : IDisposable
         {
             await StopCoreAsync(graceful: true, shutdownWaitSeconds: 0, restarting: true, ct).ConfigureAwait(false);
             State = ServerState.Restarting; // hold "Restarting" across the update + relaunch (not "Stopped")
+            _serverModsOnlySync = reason == RestartReason.Manual;
             await StartAsync(userInitiated: false, ct: ct).ConfigureAwait(false);
         }
         finally
         {
+            _serverModsOnlySync = false;
             if (!IsRunning())
                 State = ServerState.Stopped;
             ClearRestart();

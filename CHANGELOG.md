@@ -2,6 +2,14 @@
 
 Notable, user-facing changes to the Palworld Server Launcher. Headline features and fixes, not every commit.
 
+## [1.7.8] - 2026-12-29
+
+### Added
+- **Export client mods as a zip.** The Mods page has a new **Export client mods zip** button that packages every mod marked Client or Client-only into one zip, laid out from the Palworld root folder (`Pal\Content\Paks\~mods` for Pak files, `Pal\Binaries\Win64\ue4ss` for UE4SS and PalSchema). Share it with friends and they extract it into the folder containing `Palworld.exe`, even for mods that need both Pak and UE4SS files.
+
+### Changed
+- **Restart no longer resyncs client mods.** Restarting the server with the Restart button (or the Discord restart command) now only refreshes server mods. Mods already synced to your local Palworld client are left untouched, and client-only Workshop mods are not re-downloaded.
+
 ## [1.7.7] - 2026-12-29
 
 ### Added

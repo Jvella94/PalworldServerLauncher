@@ -2946,6 +2946,30 @@ REST API на этом сервере пока не включён, поэтом
   <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
     <value>Не удалось синхронизировать клиент или его папка не настроена. Подробности см. в журнале лаунчера.</value>
   </data>
+  <data name="Mods_ExportClientZipButton" xml:space="preserve">
+    <value>Экспорт клиентских модов в ZIP</value>
+  </data>
+  <data name="Mods_ExportClientZipTip" xml:space="preserve">
+    <value>Упаковывает моды, отмеченные как клиентские или только для клиента, в ZIP со структурой от корневой папки Palworld (файлы Pak и UE4SS), готовый к распаковке в установку другого игрока.</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneTitle" xml:space="preserve">
+    <value>Клиентские моды не выбраны</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneMessage" xml:space="preserve">
+    <value>Перед экспортом отметьте хотя бы один включённый мод как клиентский или добавьте мод только для клиента.</value>
+  </data>
+  <data name="Mods_ExportClientZipDialogTitle" xml:space="preserve">
+    <value>Экспорт клиентских модов</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneTitle" xml:space="preserve">
+    <value>Клиентские моды экспортированы</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneMessage" xml:space="preserve">
+    <value>Экспортировано модов: {0} (файлов: {1}). Распакуйте ZIP в папку установки Palworld (где находится Palworld.exe).</value>
+  </data>
+  <data name="Mods_ExportClientZipFailedTitle" xml:space="preserve">
+    <value>Ошибка экспорта</value>
+  </data>
   <data name="Mods_NexusAllFilesTracked" xml:space="preserve">
     <value>All available files for this Nexus mod are already tracked. Use their Update buttons to update them.</value>
   </data>

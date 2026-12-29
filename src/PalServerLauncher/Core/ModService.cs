@@ -2027,56 +2027,7 @@ public sealed class ModService
                     return true;
 
                 var session = LocalClientSyncSession.Start(clientRoot, target, _serverRoot);
-                foreach (var mod in enabledMods
-                             .OrderBy(mod => mod.LoadOrder)
-                             .ThenBy(mod => mod.ModName, StringComparer.OrdinalIgnoreCase))
-                {
-                    var source = ResolveModSource(mod);
-                    if (Directory.Exists(source))
-                    {
-                        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-                        {
-                            var extension = Path.GetExtension(file);
-                            if (!extension.Equals(".pak", StringComparison.OrdinalIgnoreCase)
-                                && !extension.Equals(".utoc", StringComparison.OrdinalIgnoreCase)
-                                && !extension.Equals(".ucas", StringComparison.OrdinalIgnoreCase))
-                                continue;
-                            session.Copy(file, Path.Combine(target, Path.GetFileName(file)));
-                        }
-                    }
-
-                    var looseBaseName = !string.IsNullOrWhiteSpace(mod.BundleId)
-                        ? mod.FolderName
-                        : !string.IsNullOrWhiteSpace(mod.PackageName)
-                        ? mod.PackageName
-                        : mod.FolderName;
-                    var stagedPaks = Directory.Exists(StagedLoosePaksDir)
-                        ? Directory.EnumerateFiles(StagedLoosePaksDir, "*", SearchOption.TopDirectoryOnly)
-                            .Where(LoosePakMods.IsPakFamily)
-                            .Where(file => LoosePakMods.Scan([Path.GetFileName(file)!])
-                                .Any(pak => pak.BaseName.Equals(looseBaseName, StringComparison.OrdinalIgnoreCase)))
-                            .ToArray()
-                        : [];
-                    var looseDirectory = stagedPaks.Length > 0 ? StagedLoosePaksDir : LoosePaksDir;
-                    if (Directory.Exists(looseDirectory))
-                    {
-                        foreach (var file in Directory.EnumerateFiles(looseDirectory, "*", SearchOption.TopDirectoryOnly))
-                        {
-                            if (!LoosePakMods.IsPakFamily(file))
-                                continue;
-                            var fileBaseName = LoosePakMods.Scan(new[] { Path.GetFileName(file)! })
-                                .FirstOrDefault()?.BaseName;
-                            if (!string.Equals(fileBaseName, looseBaseName, StringComparison.OrdinalIgnoreCase))
-                                continue;
-                            var name = Path.GetFileName(file);
-                            if (LoosePakMods.IsDisabled(name))
-                                name = name[..^LoosePakMods.DisabledSuffix.Length];
-                            session.Copy(file, Path.Combine(target, name));
-                        }
-                    }
-
-                    SyncFrameworkFilesToLocalClient(mod, source, configuredDirectory, session);
-                }
+                CopyClientModFiles(enabledMods, clientRoot, target, session);
 
                 ReportClientSyncNotice(clientRoot, session.Conflicts);
                 _logger.Info($"Synced temporary local client mods to {target}.");
@@ -2089,6 +2040,91 @@ public sealed class ModService
                 LocalClientSyncNotice?.Invoke([new ClientSyncNotice(ex.Message, ClientSyncNoticeReason.Error)]);
                 return false;
             }
+        }
+    }
+
+    private void CopyClientModFiles(IReadOnlyList<ModEntry> enabledMods, string clientRoot, string target, LocalClientSyncSession session)
+    {
+        foreach (var mod in enabledMods
+                     .OrderBy(mod => mod.LoadOrder)
+                     .ThenBy(mod => mod.ModName, StringComparer.OrdinalIgnoreCase))
+        {
+            var source = ResolveModSource(mod);
+            if (Directory.Exists(source))
+            {
+                foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                {
+                    var extension = Path.GetExtension(file);
+                    if (!extension.Equals(".pak", StringComparison.OrdinalIgnoreCase)
+                        && !extension.Equals(".utoc", StringComparison.OrdinalIgnoreCase)
+                        && !extension.Equals(".ucas", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    session.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+                }
+            }
+
+            var looseBaseName = !string.IsNullOrWhiteSpace(mod.BundleId)
+                ? mod.FolderName
+                : !string.IsNullOrWhiteSpace(mod.PackageName)
+                ? mod.PackageName
+                : mod.FolderName;
+            var stagedPaks = Directory.Exists(StagedLoosePaksDir)
+                ? Directory.EnumerateFiles(StagedLoosePaksDir, "*", SearchOption.TopDirectoryOnly)
+                    .Where(LoosePakMods.IsPakFamily)
+                    .Where(file => LoosePakMods.Scan([Path.GetFileName(file)!])
+                        .Any(pak => pak.BaseName.Equals(looseBaseName, StringComparison.OrdinalIgnoreCase)))
+                    .ToArray()
+                : [];
+            var looseDirectory = stagedPaks.Length > 0 ? StagedLoosePaksDir : LoosePaksDir;
+            if (Directory.Exists(looseDirectory))
+            {
+                foreach (var file in Directory.EnumerateFiles(looseDirectory, "*", SearchOption.TopDirectoryOnly))
+                {
+                    if (!LoosePakMods.IsPakFamily(file))
+                        continue;
+                    var fileBaseName = LoosePakMods.Scan(new[] { Path.GetFileName(file)! })
+                        .FirstOrDefault()?.BaseName;
+                    if (!string.Equals(fileBaseName, looseBaseName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var name = Path.GetFileName(file);
+                    if (LoosePakMods.IsDisabled(name))
+                        name = name[..^LoosePakMods.DisabledSuffix.Length];
+                    session.Copy(file, Path.Combine(target, name));
+                }
+            }
+
+            SyncFrameworkFilesToLocalClient(mod, source, clientRoot, session);
+        }
+
+
+    }
+
+    /// <summary>
+    /// Package the given client mods into a zip laid out relative to the Palworld install root
+    /// (<c>Pal\Content\Paks\~mods</c>, <c>Pal\Binaries\Win64\ue4ss</c>, ...) so it can be extracted over another install.
+    /// </summary>
+    public int ExportClientModsZip(IReadOnlyList<ModEntry> mods, string zipPath)
+    {
+        var staging = Path.Combine(Path.GetTempPath(), "PalworldClientModsExport-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var target = ResolveLocalClientPaksDirectory(staging);
+            var session = LocalClientSyncSession.Start(staging, target, _serverRoot);
+            CopyClientModFiles(mods, staging, target, session);
+            File.Delete(Path.Combine(target, ".palworld-launcher-mods.json"));
+            foreach (var leftover in Directory.EnumerateFiles(staging, "*.tmp", SearchOption.AllDirectories))
+                File.Delete(leftover);
+            var count = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories).Count();
+            if (File.Exists(zipPath))
+                File.Delete(zipPath);
+            System.IO.Compression.ZipFile.CreateFromDirectory(staging, zipPath);
+            _logger.Info($"Exported {mods.Count} client mod(s) ({count} file(s)) to '{zipPath}'.");
+            return count;
+        }
+        finally
+        {
+            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 

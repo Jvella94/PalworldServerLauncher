@@ -2879,6 +2879,30 @@ PalSchema MOD では、これらのファイルが通常 MOD 本体です。ダ�
   <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
     <value>クライアントの同期に失敗したか、フォルダーが設定されていません。詳細はランチャーのログを確認してください。</value>
   </data>
+  <data name="Mods_ExportClientZipButton" xml:space="preserve">
+    <value>クライアントModをZIPでエクスポート</value>
+  </data>
+  <data name="Mods_ExportClientZipTip" xml:space="preserve">
+    <value>クライアントまたはクライアント専用としてマークされたModを、Palworldのルートフォルダーを基準にしたZIP(PakとUE4SSファイル)にまとめ、他のプレイヤーのインストール先に展開できるようにします。</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneTitle" xml:space="preserve">
+    <value>クライアントModが選択されていません</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneMessage" xml:space="preserve">
+    <value>エクスポートする前に、有効なModを少なくとも1つクライアントとしてマークするか、クライアント専用Modを追加してください。</value>
+  </data>
+  <data name="Mods_ExportClientZipDialogTitle" xml:space="preserve">
+    <value>クライアントModをエクスポート</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneTitle" xml:space="preserve">
+    <value>クライアントModをエクスポートしました</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneMessage" xml:space="preserve">
+    <value>{0}個のMod({1}個のファイル)をエクスポートしました。ZIPをPalworldのインストールフォルダー(Palworld.exeがあるフォルダー)に展開してください。</value>
+  </data>
+  <data name="Mods_ExportClientZipFailedTitle" xml:space="preserve">
+    <value>エクスポートに失敗しました</value>
+  </data>
   <data name="Mods_NexusAllFilesTracked" xml:space="preserve">
     <value>All available files for this Nexus mod are already tracked. Use their Update buttons to update them.</value>
   </data>

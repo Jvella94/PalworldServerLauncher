@@ -263,6 +263,8 @@ public sealed class ModsDialog : UserControl
             "Discover newly added Workshop, loose Pak, UE4SS, and PalSchema mods from server directories."));
         profileButtons.Children.Add(ButtonWithTooltip(MakeButton("Sync local client", OnSyncLocalClient),
             "Copy enabled Pak-family mod files into the configured local Palworld ~mods folder."));
+        profileButtons.Children.Add(ButtonWithTooltip(MakeButton(Strings.Mods_ExportClientZipButton, OnExportClientModsZip),
+            Strings.Mods_ExportClientZipTip));
         SpaceButtons(profileButtons);
         var nexusPanel = new StackPanel { Margin = new Thickness(10) };
         nexusPanel.Children.Add(new TextBlock
@@ -1141,6 +1143,46 @@ public sealed class ModsDialog : UserControl
                 ? $"Enabled Pak-family mods were synced to {ModService.ResolveLocalClientPaksDirectory(directory)}."
                 : Strings.Mods_ClientSyncFailedMessage,
             Strings.Common_OK);
+    }
+
+    private void OnExportClientModsZip()
+    {
+        _logger.Action("Client mods zip export requested.");
+        var selected = ModService.SelectLocalClientMods(_rows.Select(row =>
+        {
+            var mod = row.Entry.Clone();
+            mod.Enabled = row.Enabled.IsChecked == true;
+            mod.SyncToLocalClient = row.SyncLocal.IsChecked == true;
+            mod.ClientOnly = row.ClientOnly.IsChecked == true;
+            return mod;
+        }));
+        if (selected.Count == 0)
+        {
+            ChoiceDialog.Show(_owner, Strings.Mods_ExportClientZipNoneTitle, Strings.Mods_ExportClientZipNoneMessage, Strings.Common_OK);
+            return;
+        }
+        var dialog = new SaveFileDialog
+        {
+            Title = Strings.Mods_ExportClientZipDialogTitle,
+            Filter = "Zip archive (*.zip)|*.zip",
+            FileName = "palworld-client-mods.zip",
+        };
+        if (dialog.ShowDialog(_owner) != true)
+        {
+            _logger.Action("Client mods zip export canceled.");
+            return;
+        }
+        try
+        {
+            var files = _modService.ExportClientModsZip(selected, dialog.FileName);
+            ChoiceDialog.Show(_owner, Strings.Mods_ExportClientZipDoneTitle,
+                string.Format(Strings.Mods_ExportClientZipDoneMessage, selected.Count, files), Strings.Common_OK);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            _logger.Error($"Client mods zip export failed: {ex.Message}", ex);
+            ChoiceDialog.Show(_owner, Strings.Mods_ExportClientZipFailedTitle, ex.Message, Strings.Common_OK);
+        }
     }
 
     private void OnImportPalSchemaJson()

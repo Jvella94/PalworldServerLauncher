@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!--
     Microsoft ResX Schema
@@ -2967,6 +2967,30 @@ Import it that way?</value>
   </data>
   <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
     <value>Local client sync failed or no client folder was configured. Check the launcher log for details.</value>
+  </data>
+  <data name="Mods_ExportClientZipButton" xml:space="preserve">
+    <value>Export client mods zip</value>
+  </data>
+  <data name="Mods_ExportClientZipTip" xml:space="preserve">
+    <value>Package mods marked Client or Client-only into a zip laid out from the Palworld root folder (Pak and UE4SS files), ready to extract over another player's install.</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneTitle" xml:space="preserve">
+    <value>No client mods selected</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneMessage" xml:space="preserve">
+    <value>Mark at least one enabled mod as Client, or add a Client-only mod, before exporting.</value>
+  </data>
+  <data name="Mods_ExportClientZipDialogTitle" xml:space="preserve">
+    <value>Export client mods</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneTitle" xml:space="preserve">
+    <value>Client mods exported</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneMessage" xml:space="preserve">
+    <value>Exported {0} mod(s) ({1} file(s)). Extract the zip into the Palworld install folder (the one containing Palworld.exe).</value>
+  </data>
+  <data name="Mods_ExportClientZipFailedTitle" xml:space="preserve">
+    <value>Export failed</value>
   </data>
   <data name="Mods_NexusAllFilesTracked" xml:space="preserve">
     <value>All available files for this Nexus mod are already tracked. Use their Update buttons to update them.</value>

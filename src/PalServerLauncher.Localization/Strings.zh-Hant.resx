@@ -2870,6 +2870,30 @@
   <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
     <value>用戶端同步失敗或未設定用戶端資料夾。請查看啟動器記錄以取得詳細資訊。</value>
   </data>
+  <data name="Mods_ExportClientZipButton" xml:space="preserve">
+    <value>匯出用戶端模組 ZIP</value>
+  </data>
+  <data name="Mods_ExportClientZipTip" xml:space="preserve">
+    <value>將標記為用戶端或僅用戶端的模組打包為以 Palworld 根目錄為基準的 ZIP(Pak 與 UE4SS 檔案),可直接解壓縮到其他玩家的安裝資料夾。</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneTitle" xml:space="preserve">
+    <value>未選擇用戶端模組</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneMessage" xml:space="preserve">
+    <value>匯出前,請至少將一個已啟用的模組標記為用戶端,或新增一個僅用戶端模組。</value>
+  </data>
+  <data name="Mods_ExportClientZipDialogTitle" xml:space="preserve">
+    <value>匯出用戶端模組</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneTitle" xml:space="preserve">
+    <value>用戶端模組已匯出</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneMessage" xml:space="preserve">
+    <value>已匯出 {0} 個模組({1} 個檔案)。請將 ZIP 解壓縮到 Palworld 安裝資料夾(包含 Palworld.exe 的資料夾)。</value>
+  </data>
+  <data name="Mods_ExportClientZipFailedTitle" xml:space="preserve">
+    <value>匯出失敗</value>
+  </data>
   <data name="Mods_NexusAllFilesTracked" xml:space="preserve">
     <value>All available files for this Nexus mod are already tracked. Use their Update buttons to update them.</value>
   </data>

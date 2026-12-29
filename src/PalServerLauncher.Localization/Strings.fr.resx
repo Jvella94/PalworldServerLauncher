@@ -2946,6 +2946,30 @@ Pour les mods PalSchema, ces fichiers sont généralement le mod lui-même. Les 
   <data name="Mods_ClientSyncFailedMessage" xml:space="preserve">
     <value>La synchronisation a échoué ou aucun dossier client n'est configuré. Consultez le journal pour plus de détails.</value>
   </data>
+  <data name="Mods_ExportClientZipButton" xml:space="preserve">
+    <value>Exporter les mods client en ZIP</value>
+  </data>
+  <data name="Mods_ExportClientZipTip" xml:space="preserve">
+    <value>Regroupe les mods marqués Client ou Client uniquement dans un ZIP organisé depuis le dossier racine de Palworld (fichiers Pak et UE4SS), prêt à être extrait dans l'installation d'un autre joueur.</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneTitle" xml:space="preserve">
+    <value>Aucun mod client sélectionné</value>
+  </data>
+  <data name="Mods_ExportClientZipNoneMessage" xml:space="preserve">
+    <value>Marquez au moins un mod activé comme Client ou ajoutez un mod Client uniquement avant d'exporter.</value>
+  </data>
+  <data name="Mods_ExportClientZipDialogTitle" xml:space="preserve">
+    <value>Exporter les mods client</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneTitle" xml:space="preserve">
+    <value>Mods client exportés</value>
+  </data>
+  <data name="Mods_ExportClientZipDoneMessage" xml:space="preserve">
+    <value>{0} mod(s) exporté(s) ({1} fichier(s)). Extrayez le ZIP dans le dossier d'installation de Palworld (celui qui contient Palworld.exe).</value>
+  </data>
+  <data name="Mods_ExportClientZipFailedTitle" xml:space="preserve">
+    <value>Échec de l'export</value>
+  </data>
   <data name="Mods_NexusAllFilesTracked" xml:space="preserve">
     <value>All available files for this Nexus mod are already tracked. Use their Update buttons to update them.</value>
   </data>
